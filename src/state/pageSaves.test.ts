@@ -189,6 +189,21 @@ test.each(SIZES)('Should reload rather than write over what someone else saved b
   expect(await page.kept()).toBe('from an AI app')
 })
 
+test.each([
+  ['first', [1, 0]],
+  ['second', [0, 1]],
+])('Should keep what both say when the changes sent as the page is left reach doji %s', async (_when, order) => {
+  const page = await open(HEAVY)
+  page.edit({ holdings: { KO: { quantity: 2, price: 50 } } })
+  page.wait()
+  page.edit({ theme: 'light' })
+  page.sync.flush()
+  expect(page.sent.map((request) => request.method)).toEqual(['PUT', 'PATCH'])
+  for (const index of order) await page.sent[index].deliver()
+  expect(await page.store.read()).toMatchObject({ theme: 'light', holdings: { KO: { quantity: 2, price: 50 } } })
+  expect(page.events).toEqual(['saved'])
+})
+
 test('Should keep what a save still waiting changed when only the changes of the next one are sent', async () => {
   const page = await open(HEAVY)
   const release = page.hold()
