@@ -141,7 +141,7 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
   const kept: string[] = []
   const copies: AppState[] = []
   const replaced: AppState[] = []
-  const account = { saved, refuses: false, failReads: 0, beforeToken: () => undefined as void }
+  const account = { saved, refuses: false, failReads: 0, beforeToken: () => undefined as void, clearing: undefined as Promise<void> | undefined }
   const timers: { run: () => void; ms: number }[] = []
   const gate = { wait: async () => undefined as void }
   const tokens: string[] = []
@@ -201,6 +201,7 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
         account.saved = JSON.parse(JSON.stringify(data))
       },
       clear: async () => {
+        await account.clearing
         account.saved = null
       },
     },
@@ -1710,6 +1711,87 @@ test('Should still sign out when the settings being replaced cannot be written',
   expect(leaving.value).toMatchObject({ sync: 'signedOut' })
   expect(pc.account.saved).toBeNull()
   expect(pc.local.state?.symbol).toBe('KO')
+})
+
+// A sign-out whose record is still being deleted.
+const leaving = (pc: ReturnType<typeof computer>) => {
+  const record = held()
+  pc.account.clearing = record.wait
+  return { done: watched(pc.sync.signOut()), forgotten: record.open }
+}
+
+test.each([
+  ['a newer copy in Drive', (google: Google) => google.put(driveTextOf(stateWith('NVDA')), NOW + MINUTE)],
+  ['a change to upload', (_google: Google, pc: ReturnType<typeof computer>) => pc.edit('MSFT', NOW + MINUTE)],
+])('Should start no look once signing out has begun, though one was queued and there is %s', async (_name, arrange) => {
+  const { google, pc } = await synced()
+  const drive = held()
+  let calls = 0
+  pc.gate.wait = () => ((calls += 1) === 1 ? drive.wait : Promise.resolve())
+  const underway = pc.sync.syncNow()
+  await idle()
+  arrange(google, pc)
+  const queued = pc.sync.syncNow()
+  const before = pc.local.state
+  const { done, forgotten } = leaving(pc)
+  await idle()
+  const looked = pc.tokens.length
+  drive.open()
+  await idle()
+  expect(pc.local.state).toBe(before)
+  expect(pc.replaced).toEqual([])
+  expect(google.uploads).toEqual([])
+  expect(google.refreshes).toEqual([])
+  expect(pc.tokens).toHaveLength(looked)
+  forgotten()
+  await Promise.all([underway, queued])
+  await idle()
+  expect(done.value).toMatchObject({ sync: 'signedOut', replacedRev: null })
+})
+
+test('Should save at once while signing out, without a look at Drive', async () => {
+  const { google, pc } = await synced()
+  google.put(driveTextOf(stateWith('NVDA')), NOW + MINUTE)
+  pc.clock.at = NOW + 2 * MINUTE
+  const { done, forgotten } = leaving(pc)
+  await idle()
+  const looked = pc.tokens.length
+  const saving = watched(pc.change({ symbol: 'MSFT' }))
+  await idle()
+  expect(saving).toMatchObject({ done: true, value: { ok: true } })
+  expect(pc.local.state?.symbol).toBe('MSFT')
+  expect(pc.tokens).toHaveLength(looked)
+  expect(google.refreshes).toEqual([])
+  forgotten()
+  await idle()
+  expect(done.value).toMatchObject({ sync: 'signedOut' })
+  expect(pc.replaced).toEqual([])
+})
+
+test('Should sync as before once signed in again after signing out', async () => {
+  const { google, pc } = await synced()
+  await pc.sync.signOut()
+  await pc.signIn()
+  pc.edit('MSFT', NOW + MINUTE)
+  await pc.fire(3_000)
+  expect(google.uploads).toEqual([driveTextOf(stateWith('MSFT'))])
+})
+
+test('Should not sign in from a Google page that comes back while signing out', async () => {
+  const { pc, syncing, open } = await replacingNow()
+  await pc.sync.signIn()
+  const signingOut = watched(pc.sync.signOut())
+  await idle()
+  const entering = expect(pc.sync.finishSignIn(new URLSearchParams({ code: 'c2', state: 's1' }))).rejects.toSatisfy(
+    (error) => isGoogleError(error) && error.kind === 'invalid_state',
+  )
+  await idle()
+  open()
+  await entering
+  await syncing
+  await idle()
+  expect(signingOut.value).toMatchObject({ sync: 'signedOut' })
+  expect(pc.account.saved).toBeNull()
 })
 
 // Settings lost, and something saved over them, somewhere between asking the question and acting on its answer.

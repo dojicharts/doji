@@ -181,6 +181,8 @@ const accountFrom = (raw: unknown): GoogleAccount | null => {
 export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   // Signing in or out starts a new generation: work begun before it must not save or replace anything.
   let generation = 0
+  // The generation of the sign-in in force. Signing out moves past it at once, so no look starts until the next one.
+  let session = 0
   let access: AccessToken | null = null
   let question: Question | null = null
   let answer: ({ keep: GoogleKeep } & Pick<Question, 'hash' | 'losses'>) | null = null
@@ -393,6 +395,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
 
   const look = async (): Promise<void> => {
     const mine = generation
+    if (mine !== session) return
     const account = await load()
     if (mine !== generation || !account?.refreshToken) return
     await reconcile(mine, account)
@@ -519,6 +522,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       if (mine !== generation) throw googleError('invalid_state')
       generation += 1
       const signedIn = generation
+      session = signedIn
       forget()
       cancel('retry')
       access = tokens
@@ -548,8 +552,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     await inTurn(async () => {
       const asked = question
       // An answer to another question than the one asked now is dropped, and the person sees the new one.
-      if (!asked || asked.choice.id !== shown) return
       const mine = generation
+      if (mine !== session || !asked || asked.choice.id !== shown) return
       // Drive's copy is about to be written over: it is kept here first, and nothing changes if that fails.
       if (keep === 'local') await deps.local.keepCopy(asked.text)
       if (mine !== generation) return
@@ -565,12 +569,13 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   }
 
   const signOut = async (): Promise<GoogleStatus> => {
-    await applying
+    // Nothing starts from here on: only what is already being written is waited for.
     generation += 1
-    cancelAll()
-    forget()
     // A Google page still open must not sign this computer back in.
     deps.auth.cancel()
+    await applying
+    cancelAll()
+    forget()
     replacedRev = null
     failedFast = false
     const refreshToken = (await load())?.refreshToken
