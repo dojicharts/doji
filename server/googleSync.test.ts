@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -1700,13 +1700,70 @@ test('Should record the lineage of the settings it uploads', async () => {
   expect(pc.account.saved).toMatchObject({ lineage: 'mine' })
 })
 
-test('Should record no lineage once there are no settings here to compare', async () => {
+test('Should record that there were no settings here to compare, once they are gone', async () => {
   const { google, pc } = await synced()
   breakSettings(pc)
   google.files[0].trashed = true
   await pc.sync.syncNow()
-  expect(pc.account.saved).toMatchObject({ fileId: 'file-2' })
-  expect(pc.account.saved).not.toHaveProperty('lineage')
+  expect(pc.account.saved).toMatchObject({ fileId: 'file-2', lineage: 'none' })
+})
+
+test('Should record that there were no settings here when Drive already held the default ones', async () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(normalizeState(null)), NOW - MINUTE)
+  const pc = computer(google)
+  await pc.signIn()
+  expect(pc.account.saved).toMatchObject({ lineage: 'none' })
+  expect(google.uploads).toEqual([])
+})
+
+test('Should upload without asking the first edit of a computer that had no settings at the last sync', async () => {
+  const google = fakeGoogle()
+  const pc = computer(google)
+  await pc.signIn()
+  expect(pc.account.saved).toMatchObject({ lineage: 'none' })
+  pc.edit('MSFT', NOW + MINUTE)
+  await pc.fire(3_000)
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+})
+
+// A computer as doji left it before lineages: a record without one, over settings that keep none.
+const fromBeforeLineages = () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - 2 * MINUTE)
+  const hash = hashOf(driveTextOf(stateWith('KO')))
+  const record = { email: 'ana@example.com', refreshToken: 'saved-refresh', syncedHash: hash, localHash: hash }
+  return { google, pc: computer(google, stateWith('KO'), record) }
+}
+
+test('Should upload an edit without asking after a sync recorded before lineages', async () => {
+  const { google, pc } = fromBeforeLineages()
+  pc.edit('MSFT')
+  await pc.fire(3_000)
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.uploads).toEqual([driveTextOf(stateWith('MSFT'))])
+  expect(pc.account.saved).toMatchObject({ lineage: '' })
+})
+
+test('Should ask when settings are lost and saved over before the first sync since lineages', async () => {
+  const { google, pc } = fromBeforeLineages()
+  google.box.down = 'offline'
+  breakSettings(pc)
+  expect(await pc.change({ symbol: 'MSFT' })).toMatchObject({ ok: true })
+  google.box.down = null
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
+  expect(google.uploads).toEqual([])
+  expect(google.stored()).toBe(driveTextOf(stateWith('KO')))
+})
+
+test('Should bring the copy of Drive back to settings found missing at the first sync since lineages', async () => {
+  const { google, pc } = fromBeforeLineages()
+  breakSettings(pc)
+  await pc.sync.syncNow()
+  expect(pc.local.state?.symbol).toBe('KO')
+  expect(google.uploads).toEqual([])
 })
 
 test('Should ask about settings of another lineage than the ones last synced, however they got here', async () => {
@@ -2132,6 +2189,31 @@ test.each([
   expect(await again.sync.status()).toMatchObject({ sync: 'choose' })
   expect(google.uploads).toEqual([])
   expect(google.stored()).toBe(driveTextOf(stateWith('KO')))
+})
+
+const withoutLineage = (value: unknown): unknown => JSON.parse(JSON.stringify({ ...(value as object), lineage: undefined }))
+
+test('Should carry on from the record and the file left before lineages, and ask once that file is lost', async () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
+  const pc = await onDisk(google)
+  pc.record.saved = withoutLineage(pc.record.saved)
+  await writeFile(pc.file, JSON.stringify(withoutLineage(JSON.parse(await readFile(pc.file, 'utf8')))))
+  const again = pc.restart()
+  const shown = await again.saves.read()
+  expect(await again.saves.save({ ...shown, symbol: 'MSFT' }, shown.rev)).toMatchObject({ ok: true })
+  await again.sync.syncNow()
+  expect(await again.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+  expect(pc.record.saved).toMatchObject({ lineage: '' })
+  google.box.down = 'offline'
+  await rm(pc.file)
+  pc.clock.at += 2 * MINUTE
+  expect(await again.saves.save(stateWith('NVDA'), 1)).toMatchObject({ ok: true })
+  google.box.down = null
+  await again.sync.syncNow()
+  expect(await again.sync.status()).toMatchObject({ sync: 'choose' })
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
 })
 
 test('Should upload what is saved after a restart over the settings it last synced, without the lineage', async () => {

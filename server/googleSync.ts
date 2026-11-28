@@ -40,7 +40,7 @@ export type GoogleAccount = {
   fileId?: string
   syncedHash?: string
   localHash?: string
-  // That of the settings of this computer at the last sync: none when it had no settings.
+  // That of the settings of this computer at the last sync, or NO_SETTINGS. Records made before lineages lack it.
   lineage?: string
   lastSyncAt?: string
 }
@@ -97,6 +97,8 @@ const FRESH_MS = 60_000
 const SAVE_WAIT_MS = 5_000
 const QUICK_FAIL_MS = 1_000
 const SAVE_RETRY_MS = 5_000
+// Recorded in place of a lineage when this computer had no settings. doji gives no file this one.
+const NO_SETTINGS = 'none'
 
 // Secrets never live in state.json: they stay in telegram.json, backup.json and google.json, which are never uploaded.
 // Any field of the state that must not leave this computer has to be added to this list.
@@ -169,6 +171,12 @@ const remoteStateFrom = (text: string): AppState | null => {
     return null
   }
 }
+
+// The last sync says nothing about settings of another lineage, as those saved over lost ones are. With no settings
+// here at the time, whatever there is now was written over what Drive held. A record from before lineages speaks only
+// for settings never written over a loss since: their file keeps none.
+const speaksFor = (recorded: string | undefined, lineage: string | null): boolean =>
+  recorded === lineage || recorded === NO_SETTINGS || (recorded === undefined && lineage === '')
 
 const inSync = (hash: string): Pick<GoogleAccount, 'syncedHash' | 'localHash'> => ({ syncedHash: hash, localHash: hash })
 
@@ -290,7 +298,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     const at = changedAt ?? deps.now()
     const stored = file ? await drive.update(file.id, text, at) : await drive.create(folderId, text, at)
     // Drive's own checksum is what the next look compares with, however Drive works it out.
-    await settle(mine, { fileId: stored.id, syncedHash: stored.hash, localHash: hashOf(text), lineage: lineage ?? undefined })
+    await settle(mine, { fileId: stored.id, syncedHash: stored.hash, localHash: hashOf(text), lineage: lineage ?? NO_SETTINGS })
     return true
   }
 
@@ -322,13 +330,11 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     const text = driveTextOf(current)
     const hash = hashOf(text)
     const { file } = place
-    // The last sync says nothing about settings of another lineage, as those saved over lost ones are. With no
-    // settings here at the time, it recorded none: whatever there is now was written on top of what Drive held.
-    const synced = account.lineage === undefined || account.lineage === lineage ? syncedOf(account) : null
+    const synced = speaksFor(account.lineage, lineage) ? syncedOf(account) : null
     const action = decideSync({ local: { exists: changedAt !== null, hash, changedAt }, remote: file, synced })
     if (!file || action === 'upload') return upload(drive, mine, place, text, seen)
     if (action === 'none') {
-      await settle(mine, { ...(file.hash === hash ? inSync(hash) : {}), lineage: lineage ?? undefined })
+      await settle(mine, { ...(file.hash === hash ? inSync(hash) : {}), lineage: lineage ?? NO_SETTINGS })
       return true
     }
     // An answer counts only for the settings it was given about, not for others saved over their loss.
