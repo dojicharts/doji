@@ -18,7 +18,7 @@ doji es una app que cada persona instala en su dispositivo y puede usar siempre,
 A donde queremos llegar:
 
 1. **Una web de presentación** en GitHub Pages: qué es doji, capturas, descarga para cada sistema, guía y privacidad.
-2. **Apps para Mac, Windows, Linux, Android e iOS**, que se instalan con doble clic (o desde la tienda) y se actualizan solas.
+2. **Apps para Mac, Windows y Linux**, que se instalan con doble clic y se actualizan solas. Android e iOS quedan aparcados (ver «Aparcado»), pero todo se hace de forma que añadirlos más adelante no obligue a rehacer nada.
 3. **La versión del repo sigue existiendo** para quien programa: `git clone`, `npm install`, `npm start`.
 4. **Todo al día:** Node LTS más reciente y las últimas versiones de cada dependencia.
 5. **Los mismos datos en todos tus dispositivos**, entrando con Google (tu configuración va a tu Drive).
@@ -42,9 +42,9 @@ A donde queremos llegar:
   - Con varios repos, cada arreglo habría que llevarlo a cinco sitios, y las versiones se desincronizarían.
   - Con uno solo, un cambio se prueba en todas las plataformas en la misma PR y todas salen con la misma versión.
 
-### Tauri 2 para las cinco apps
+### Tauri 2 para las apps
 
-- **Qué:** [Tauri 2](https://v2.tauri.app) envuelve la interfaz web de doji (React) en una app nativa para Mac, Windows, Linux, Android e iOS, desde **un solo proyecto**.
+- **Qué:** [Tauri 2](https://v2.tauri.app) envuelve la interfaz web de doji (React) en una app nativa para Mac, Windows y Linux. **El mismo proyecto** sirve para Android e iOS si algún día se retoman.
 - **Por qué Tauri y no lo demás:**
 
   | Opción | Escritorio | Móvil | Tamaño | Por qué no |
@@ -64,29 +64,28 @@ A donde queremos llegar:
 - **Por qué:** es gratis, no hay servidor y se actualiza con cada cambio en `main`.
 - Hoy la portada y la privacidad están en la rama `gh-pages` (<https://giansegura.github.io/doji/>), porque Google las necesitaba ya. Se pasarán a `site/` en la fase 2.
 
+### Idioma: inglés y español
+
+- La interfaz de doji, en inglés y en español, con selector y eligiendo por defecto la del sistema.
+- La web y la guía, en los dos idiomas.
+
 ### No pagar nunca
 
 - La app, la web, el alojamiento, las compilaciones y las actualizaciones son gratis: GitHub Pages, GitHub Actions y GitHub Releases no cuestan nada en un repo público.
-- Lo único que no se puede tener gratis son las firmas de Apple y Microsoft y las tiendas de pago. Ver «Decisiones pendientes».
+- Lo único que no se puede tener gratis son las firmas de Apple y Microsoft, y por eso las apps de escritorio dan un aviso la primera vez (fase 4).
 
 ## Decisiones pendientes
 
-Hay que decidirlas antes de llegar a la fase indicada.
-
-1. **iOS (antes de la fase 6).**
-   - Publicar en iPhone exige la cuenta de desarrollador de Apple, que cuesta 99 $ al año. Sin ella no hay forma de que la gente lo instale: fuera de la App Store solo existen apps de prueba que caducan cada 7 días.
-   - Opciones: pagar la cuenta, o no hacer versión de iOS.
-   - Esa misma cuenta permite firmar la app de Mac. Sin ella, la de Mac funciona igual, pero el usuario ve un aviso la primera vez (ver fase 4).
-2. **Android en Google Play (antes de la fase 5).**
-   - Play cuesta 25 $ una sola vez.
-   - Gratis: el instalador (APK) en GitHub Releases, y F-Droid, la tienda de apps libres, que la marcaría como «usa un servicio de red no libre» por Yahoo.
-3. **El nombre y la dirección de la web (antes de la fase 2).**
-   - Gratis: `giansegura.github.io/doji`. O crear una organización de GitHub, que también es gratis, para tener algo como `doji-app.github.io` (hay que ver qué nombre está libre).
-   - Un dominio propio (`doji.app`) cuesta unos 10–20 € al año.
-   - Hay que mirar también que «doji» no choque con otra app en las tiendas.
-4. **Idioma (antes de la fase 2).**
-   - Hoy la interfaz está en inglés y la documentación en español.
-   - Para un público mundial propongo: interfaz en inglés y español (con selector), y web y guía en los dos idiomas.
+1. **La dirección de la web (antes de la fase 2).** Recomendación: crear una organización de GitHub gratuita llamada `dojicharts`, mover el repo allí (`dojicharts/doji`) y publicar la web en `https://dojicharts.github.io`.
+   - **Por qué:**
+     - es gratis;
+     - la dirección es corta y dice lo que es («doji charts») en vez de colgar de tu usuario;
+     - deja el proyecto listo por si algún día lo mantiene más gente.
+   - Al mover el repo, GitHub redirige solo los enlaces y los `git clone` antiguos.
+   - Hay que cambiar en Google Cloud la portada, la privacidad y el dominio autorizado a `dojicharts.github.io`. El cliente de Google no cambia.
+   - Nombres comprobados el 28/11/2026: `dojicharts`, `usedoji`, `getdoji` y `dojiapp` estaban libres en GitHub; `doji` y `doji-app`, cogidos. `usedoji` seguiría el patrón de `usecornercase`.
+   - La organización la creas tú, porque es una cuenta nueva.
+   - Un dominio propio (`doji.app`, unos 10–20 € al año) queda descartado por la norma de no pagar nunca.
 
 ---
 
@@ -139,6 +138,7 @@ Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue pa
 - [ ] **Mover la web a `site/`** en `main` y publicarla con GitHub Actions (Settings, Pages, Source «GitHub Actions»). Borrar después la rama `gh-pages`.
   - Mantener las direcciones `/doji/` y `/doji/privacidad`, porque Google las tiene apuntadas.
   - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll y falla; con «GitHub Actions» no pasa.
+- [ ] **En inglés y español**, con selector y el idioma del navegador por defecto. La guía, también en los dos.
 - [ ] **Diseño propio**, no una plantilla (usar la skill de frontend-design). Debe tener:
   - qué es doji, en una frase y una captura o un vídeo corto;
   - lo que hace gratis y en otras plataformas es de pago: indicadores, alertas a Telegram, dibujos, IA por MCP, varios gráficos…;
@@ -155,7 +155,7 @@ Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue pa
 
 ## Fase 3: preparar el código para varias apps
 
-Objetivo: separar lo que es común de lo que depende de cada plataforma. Hoy todo cuelga de un servidor Node que corre en tu ordenador. En un móvil no hay Node, así que la lógica tiene que poder funcionar también sin él.
+Objetivo: separar lo que es común de lo que depende de cada plataforma. Hoy todo cuelga de un servidor Node que corre en tu ordenador; la app de escritorio no lleva Node, así que la lógica tiene que poder funcionar también sin él. Además, así queda lista para el móvil si algún día se retoma.
 
 **Cómo está hoy:**
 
@@ -176,12 +176,12 @@ doji/
 │   └── shared/    lo que hoy está en shared/
 ├── apps/
 │   ├── server/    el doji de siempre: Node + core (npm start)
-│   ├── native/    Tauri 2: Mac, Windows, Linux, Android e iOS
+│   ├── native/    Tauri 2: Mac, Windows y Linux (y móvil, si algún día se retoma)
 │   └── mcp/       el servidor MCP
 └── site/          la web de presentación
 ```
 
-- [ ] **Prueba previa (spike):** antes de mover nada, una app de Tauri mínima que pida a Yahoo el histórico de AAPL y lo pinte, en Mac y en un emulador de Android. Confirma lo que da por hecho todo el plan: que Yahoo responde a la app sin servidor intermedio. También el *streaming* de precios en vivo, que va por WebSocket. Si falla, se replantea aquí, no en la fase 5.
+- [ ] **Prueba previa (spike):** antes de mover nada, una app de Tauri mínima que pida a Yahoo el histórico de AAPL y lo pinte en el Mac. Confirma lo que da por hecho todo el plan: que Yahoo responde a la app sin servidor intermedio. También el *streaming* de precios en vivo, que va por WebSocket. Si falla, se replantea aquí y no a mitad de la fase 4.
 - [ ] **Sacar la lógica a `packages/core`** detrás de «puertos» (interfaces) para todo lo que hoy es de Node:
   - **pedir datos** (HTTP y WebSocket): con `fetch` en Node y con el cliente de Tauri en las apps;
   - **guardar archivos** (`state.json`, caché): con disco en Node y con el almacenamiento de la app en Tauri;
@@ -189,7 +189,6 @@ doji/
   - **reloj y temporizadores**, para que los tests no cambien.
 - [ ] **Que la interfaz no sepa con quién habla:** hoy llama a `/api/…` por HTTP. Crear un «cliente de doji» con dos implementaciones: por HTTP (servidor del repo) y en el mismo proceso (apps, donde core corre dentro de la app).
 - [ ] **Carpeta de datos por sistema:** hoy es `./data`. En las apps irá donde cada sistema guarda los datos de las aplicaciones (`~/Library/Application Support/doji` en Mac, `%APPDATA%\doji` en Windows, `~/.local/share/doji` en Linux). En el repo seguirá siendo `./data`.
-- [ ] **Interfaz para móvil:** hoy está pensada para pantalla grande. Diseñar la versión de móvil (lista y gráfico a pantalla completa, menús táctiles, dibujar con el dedo). Es la tarea más grande de la fase: diseñarla primero y construirla después.
 - [ ] **Mover el código a la nueva estructura sin cambiar nada de lo que hace:** el doji del repo debe funcionar igual que antes, con los mismos tests en verde.
 
 **Hecha cuando:** `npm start` funciona como siempre, `packages/core` no importa nada de Node y la prueba de Tauri pinta datos de Yahoo.
@@ -215,30 +214,11 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 - [ ] **Pasar los datos del doji del repo a la app:** quien ya use el repo importa su `data/state.json` con un botón, o con Google Drive si ha iniciado sesión.
 - [ ] **Probar en los tres sistemas de verdad:** el Mac del centro de mando, Windows en la torre y Linux en el Asus.
 - [ ] La web enlaza a la última versión de cada sistema.
+- [ ] **Interfaz en inglés y español:** sacar los textos a archivos de traducción, con selector en Settings y el idioma del sistema por defecto. Puede hacerse antes, en cuanto acabe la fase 3.
 
 **Hecha cuando:** alguien que no programa descarga doji desde la web en Mac, Windows o Linux, lo abre, ve gráficos, le llegan alertas con la ventana cerrada y se actualiza solo.
 
-## Fase 5: Android
-
-- [ ] **Compilar para Android** con Tauri 2 (mismo proyecto de `apps/native`), con la interfaz de móvil de la fase 3.
-- [ ] **Entrar con Google en Android:** necesita un cliente de Google de tipo «Android» (nombre del paquete y huella SHA-1 de la firma) en el proyecto `doji-516116`.
-- [ ] **Alertas en el móvil:** Android no deja a las apps trabajar en segundo plano todo lo que quieran (como mucho, cada 15 minutos con WorkManager). Propuesta:
-  - notificación en el móvil cuando salta una alerta, con la comprobación cada 15 minutos con la app cerrada;
-  - las alertas «al momento» siguen siendo cosa de la app de escritorio.
-  - Explicarlo así en la web para que nadie se lleve sorpresas.
-- [ ] **Distribución** según la decisión pendiente 2: APK firmado en GitHub Releases (gratis), F-Droid (gratis) y Google Play (25 $ una vez).
-- [ ] **Probar** en un móvil Android real, además del emulador.
-
-## Fase 6: iOS (solo si se decide pagar la cuenta de Apple)
-
-- [ ] Cuenta de desarrollador de Apple (99 $ al año).
-- [ ] Compilar para iOS con Tauri 2. Hace falta un Mac con Xcode, y ya lo tenemos.
-- [ ] Cliente de Google de tipo «iOS» (ID del paquete).
-- [ ] **Alertas:** iOS es aún más estricto que Android en segundo plano y decide él cuándo dejar trabajar a la app. Contar solo con notificaciones «cuando se pueda» y decirlo claramente.
-- [ ] TestFlight para probar y luego la App Store.
-- [ ] **Riesgo de rechazo:** Apple revisa cada app. Una app de finanzas que usa datos de Yahoo por una vía no oficial puede ser rechazada. Preparar la respuesta (los datos los pide el usuario desde su dispositivo, como un navegador) y tener el respaldo de Twelve Data con clave propia.
-
-## Fase 7: mantenerlo vivo
+## Fase 5: mantenerlo vivo
 
 - [ ] **Versiones:** numeración `1.2.3`, un `CHANGELOG.md` con lo que cambia en cada versión, en lenguaje de usuario, y la misma versión para todas las plataformas.
 - [ ] **Publicar una versión** con una sola acción: etiqueta en git → GitHub Actions compila todo → Release con los instaladores → las apps se actualizan solas → la web enseña la nueva.
@@ -278,10 +258,22 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 |---|---|---|
 | Yahoo cambia o corta su acceso | Falla para todos a la vez | Respaldo con claves gratuitas, aviso dentro de la app, arreglo rápido con actualizaciones automáticas (fases 4 y 7) |
 | Avisos de «app no identificada» en Mac y Windows | Parte de la gente no se atreve a abrirla | Instrucciones con capturas en la web; pagar las firmas solo si se decide |
-| Límites del móvil en segundo plano | Alertas con retraso en el móvil | Decirlo claramente; las alertas al momento, en el escritorio |
-| Rechazo en la App Store | No hay versión de iOS | Respuesta preparada; se decide en la fase 6 |
-| Cinco plataformas para una persona | Mucho trabajo de mantenimiento | Un solo repo y un solo proyecto de Tauri; compilaciones y publicación automáticas |
+| Tres sistemas para una persona | Mucho trabajo de mantenimiento | Un solo repo y un solo proyecto de Tauri; compilaciones y publicación automáticas |
+
+## Aparcado: Android e iOS
+
+Decidido el 28/11/2026: por ahora no. Lo que hay que saber para cuando se retome:
+
+- **Tecnología:** el mismo proyecto de Tauri 2 (`apps/native`) compila para Android e iOS. La lógica sin Node de la fase 3 ya sirve.
+- **Lo que faltaría:**
+  - una interfaz pensada para el móvil (lista y gráfico a pantalla completa, menús táctiles, dibujar con el dedo);
+  - clientes de Google de tipo «Android» e «iOS»;
+  - probar en móviles reales.
+- **Alertas:** los móviles limitan el trabajo en segundo plano (Android, como mucho cada 15 minutos; iOS, cuando él decide). Las alertas al momento seguirían siendo cosa del escritorio.
+- **Coste:**
+  - Android se puede publicar gratis (instalador en GitHub Releases o F-Droid); Google Play cuesta 25 $ una vez.
+  - iOS exige la cuenta de Apple, 99 $ al año, y Apple podría rechazar una app que usa datos de Yahoo por una vía no oficial.
 
 ## Historial
 
-- **28/11/2026:** decidido el objetivo: app instalable para cinco plataformas, sin coste, más una web de presentación. Descartada la web con cuentas por los datos de Yahoo (CORS, licencias y coste).
+- **28/11/2026:** decidido el objetivo: app instalable, sin coste, más una web de presentación. Descartada la web con cuentas por los datos de Yahoo (CORS, licencias y coste). Primero escritorio (Mac, Windows y Linux); Android e iOS, aparcados. Idioma: inglés y español.
