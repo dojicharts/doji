@@ -60,9 +60,9 @@ A donde queremos llegar:
 
 ### La web de presentación, en GitHub Pages
 
-- **Qué:** el repo `dojicharts/dojicharts.github.io`, publicado con GitHub Actions (ver la decisión de `dojicharts`).
+- **Qué:** el repo `dojicharts/dojicharts.github.io` (ver la decisión de `dojicharts`).
 - **Por qué:** es gratis, no hay servidor y se actualiza con cada cambio en `main`.
-- Hoy la portada y la privacidad están en la rama `gh-pages` (<https://giansegura.github.io/doji/>), porque Google las necesitaba ya. Pasan a `dojicharts.github.io` en la fase 0.
+- La portada y la privacidad ya están publicadas allí (<https://dojicharts.github.io/>), porque Google las necesitaba para publicar la app.
 
 ### La organización `dojicharts` y su web
 
@@ -95,12 +95,12 @@ Ninguna por ahora.
 Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para cualquiera que descargue doji.
 
 - [x] Crear el proyecto de Google Cloud `doji-516116`: Drive API activada, permiso `drive.file` y cliente de escritorio.
-- [x] Portada y política de privacidad públicas (rama `gh-pages`), que Google exige para publicar la app.
-- [ ] Crear la organización `dojicharts` (la creas tú), mover el repo a `dojicharts/doji` y publicar la portada y la privacidad en `https://dojicharts.github.io`.
+- [x] Portada y política de privacidad públicas, que Google exige para publicar la app.
+- [x] Organización `dojicharts` creada, repo movido a `dojicharts/doji` y portada y privacidad en `https://dojicharts.github.io` (repo `dojicharts/dojicharts.github.io`). La rama `gh-pages` vieja de `doji` está borrada.
 - [x] Primer inicio de sesión real: funciona, y Google acepta la vuelta a `/oauth/google`.
 - [ ] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
 - [ ] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
-- [ ] Prueba con dos ordenadores (en local: dos doji en los puertos 4781 y 4782, con datos separados):
+- [ ] Prueba con dos ordenadores (en local: dos doji en los puertos 4781 y 4782, con datos separados; al acabar, pararlos y borrar los datos de prueba):
   - el segundo trae la configuración de Drive sin preguntar;
   - un cambio en uno llega al otro en un minuto como mucho;
   - con dos copias distintas, pregunta cuál quedarse.
@@ -137,9 +137,9 @@ Objetivo: que doji use el Node LTS más reciente y la última versión de cada d
 
 Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue para su sistema.
 
-- [ ] **Mover la web al repo `dojicharts/dojicharts.github.io`** y publicarla con GitHub Actions (Settings, Pages, Source «GitHub Actions»). Borrar después la rama `gh-pages` de `doji`.
-  - La portada y la privacidad pasan a `https://dojicharts.github.io/` y `https://dojicharts.github.io/privacidad`, y así se apuntan en Google Cloud.
-  - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll y falla; con «GitHub Actions» no pasa.
+- [ ] **Publicar la web con GitHub Actions** en vez de directamente desde `main`, como está hoy. Hace falta, una sola vez, dar a `gh` el permiso de workflows: `gh auth refresh -h github.com -u giansegura -s workflow`.
+  - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll; hoy se evita con un archivo `.nojekyll`, y con Actions deja de hacer falta.
+  - Las direcciones `https://dojicharts.github.io/` y `/privacidad` no pueden cambiar: Google las tiene apuntadas.
 - [ ] **En inglés y español**, con selector y el idioma del navegador por defecto. La guía, también en los dos.
 - [ ] **Diseño propio**, no una plantilla (usar la skill de frontend-design). Debe tener:
   - qué es doji, en una frase y una captura o un vídeo corto;
