@@ -46,7 +46,6 @@ type Overrides = {
   quotes?: DataProvider['quotes']
   google?: GoogleSync
   state?: StateStore
-  pause?: (ms: number) => Promise<void>
 }
 
 const makeApi = (over: Overrides = {}) => {
@@ -148,7 +147,6 @@ const makeApi = (over: Overrides = {}) => {
     ...(over.backup ? { backup: over.backup } : {}),
     ...(over.testYahoo ? { testYahoo: over.testYahoo } : {}),
     ...(over.google ? { google: over.google } : {}),
-    ...(over.pause ? { pause: over.pause } : {}),
     backupKey: {
       status: async () => ({ configured: requested.backupKey.length > 0, source: 'Twelve Data' }),
       set: async (key) => {
@@ -672,18 +670,22 @@ test('Should have no Google routes when doji runs without Google', async () => {
   expect(results).toEqual(results.map(() => ({ status: 404, body: { error: 'not_found' } })))
 })
 
-// A store that keeps what it is given, whose first write can be held back as a wait for Google Drive does.
-const keptState = (pause: (ms: number) => Promise<void> = async () => undefined) => {
+// A store that writes whatever it is given, whose first write can be held back as a wait for Google Drive does.
+const keptState = () => {
   const box = { state: { ...DEFAULT_STATE, symbol: 'KO' } as AppState, held: null as Promise<void> | null, fails: false }
+  const asked: { baseRev: number; by: unknown }[] = []
   const store: StateStore = {
     read: async () => box.state,
-    save: async (state, baseRev) => {
+    save: async (state, baseRev, by) => {
+      asked.push({ baseRev, by })
       const wait = box.held
       box.held = null
       await wait
-      if (box.fails) throw new Error('disk full')
-      if (baseRev !== box.state.rev) return { ok: false, reason: 'conflict' }
-      box.state = { ...state, rev: baseRev + 1 }
+      if (box.fails) {
+        box.fails = false
+        throw new Error('disk full')
+      }
+      box.state = { ...state, rev: box.state.rev + 1 }
       return { ok: true, rev: box.state.rev }
     },
   }
@@ -692,112 +694,71 @@ const keptState = (pause: (ms: number) => Promise<void> = async () => undefined)
     box.held = new Promise<void>((done) => (open = done))
     return () => open()
   }
-  return { box, hold, ...makeApi({ state: store, pause }) }
+  return { box, asked, hold, ...makeApi({ state: store }) }
 }
 
 const savedAs = (rev: number) => ({ status: 200, body: { ok: true, rev } })
-const REFUSED = { status: 409, body: { error: 'conflict' } }
 
-const first = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 1, saveId: 'tab-1' }
-const second = { ...DEFAULT_STATE, symbol: 'NVDA', rev: 1, saveId: 'tab-2', follows: 'tab-1' }
+const whole = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 7 }
+const changed = { rev: 7, changes: { theme: 'light' } }
 
-test('Should write a save that follows another on top of what that one wrote', async () => {
-  const { call, box } = keptState()
-  expect(await call('PUT', '/api/state', first)).toEqual(savedAs(2))
-  expect(await call('PUT', '/api/state', second)).toEqual(savedAs(3))
-  expect(box.state.symbol).toBe('NVDA')
-  expect(box.state).not.toHaveProperty('saveId')
-  expect(box.state).not.toHaveProperty('follows')
-})
-
-test('Should write the save that follows after one that is still waiting to be written', async () => {
-  const { call, box, hold } = keptState()
-  const open = hold()
-  const one = call('PUT', '/api/state', first)
-  const two = call('PUT', '/api/state', second)
-  await new Promise((done) => setTimeout(done, 0))
-  expect(box.state.symbol).toBe('KO')
-  open()
-  expect(await one).toEqual(savedAs(2))
-  expect(await two).toEqual(savedAs(3))
-  expect(box.state.symbol).toBe('NVDA')
-})
-
-test('Should write a whole chain of saves in order, whether sent whole or as changes', async () => {
-  const { call, box, hold } = keptState()
-  const open = hold()
-  const one = call('PUT', '/api/state', first)
-  const two = call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' }, saveId: 'tab-2', follows: 'tab-1' })
-  const three = call('PATCH', '/api/state', { rev: 1, changes: { timeframe: 'W' }, saveId: 'tab-3', follows: 'tab-2' })
-  open()
-  expect(await Promise.all([one, two, three])).toEqual([savedAs(2), savedAs(3), savedAs(4)])
-  expect(box.state).toMatchObject({ symbol: 'MSFT', theme: 'light', timeframe: 'W', rev: 4 })
-})
-
-test('Should refuse a save that follows a refused one, even if its revision has come round', async () => {
-  const { call, box } = keptState()
-  box.state = { ...box.state, rev: 7 }
-  expect(await call('PUT', '/api/state', { ...first, rev: 6 })).toEqual(REFUSED)
-  expect(await call('PUT', '/api/state', { ...second, rev: 7 })).toEqual(REFUSED)
-  expect(box.state.symbol).toBe('KO')
-})
-
-test('Should refuse a save that follows one it never received, once it has waited for it', async () => {
-  const { call, box } = keptState()
-  expect(await call('PUT', '/api/state', second)).toEqual(REFUSED)
-  expect(await call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' }, follows: 'nobody' })).toEqual(REFUSED)
-  expect(box.state).toMatchObject({ symbol: 'KO', rev: 1 })
+test.each([
+  ['PUT', whole],
+  ['PATCH', changed],
+])('Should tell the store which page a %s comes from and which of its sends it is', async (method, body) => {
+  const { call, box, asked } = keptState()
+  expect(await call(method, '/api/state', { ...body, page: 'p'.repeat(64), seq: 2 })).toEqual(savedAs(2))
+  expect(asked).toEqual([{ baseRev: 7, by: { page: 'p'.repeat(64), seq: 2 } }])
+  expect(box.state).not.toHaveProperty('page')
+  expect(box.state).not.toHaveProperty('seq')
 })
 
 test.each([
-  ['PUT', { ...second }],
-  ['PATCH', { rev: 1, changes: { theme: 'light' }, follows: 'tab-1' }],
-])('Should refuse a %s that follows a save someone else has written over since', async (method, body) => {
-  const { call, box } = keptState()
-  await call('PUT', '/api/state', first)
-  await call('PUT', '/api/state', { ...DEFAULT_STATE, symbol: 'TSLA', rev: 2 })
-  expect(await call(method, '/api/state', body)).toEqual(REFUSED)
-  expect(box.state).toMatchObject({ symbol: 'TSLA', rev: 3 })
+  ['no page', { seq: 1 }],
+  ['an empty page', { page: '', seq: 1 }],
+  ['a page too long', { page: 'p'.repeat(65), seq: 1 }],
+  ['a page that is no text', { page: 7, seq: 1 }],
+  ['no send number', { page: 'tab' }],
+  ['a send number of zero', { page: 'tab', seq: 0 }],
+  ['a send number with decimals', { page: 'tab', seq: 1.5 }],
+  ['a send number as text', { page: 'tab', seq: '1' }],
+  ['a send number too large to count', { page: 'tab', seq: 2 ** 53 }],
+])('Should save for no page in particular a request with %s', async (_name, by) => {
+  const { call, asked } = keptState()
+  await call('PUT', '/api/state', { ...whole, ...by })
+  await call('PATCH', '/api/state', { ...changed, ...by })
+  expect(asked).toEqual([
+    { baseRev: 7, by: undefined },
+    { baseRev: 7, by: undefined },
+  ])
 })
 
-test('Should remember only the latest saves', async () => {
-  const { call } = keptState()
-  await call('PUT', '/api/state', first)
-  for (let turn = 0; turn < 19; turn += 1) await call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 1, saveId: `stale-${turn}` })
-  expect(await call('PUT', '/api/state', { ...second, saveId: undefined })).toEqual(savedAs(3))
-  const later = keptState()
-  await later.call('PUT', '/api/state', first)
-  for (let turn = 0; turn < 20; turn += 1) await later.call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 1, saveId: `stale-${turn}` })
-  expect(await later.call('PUT', '/api/state', second)).toEqual(REFUSED)
-})
-
-test('Should not forget a save still waiting to be written, however many saves come after it', async () => {
-  const { call, hold } = keptState()
+test('Should apply changes over what the saves received before them leave', async () => {
+  const { call, box, hold } = keptState()
   const open = hold()
-  const one = call('PUT', '/api/state', first)
-  for (let turn = 0; turn < 20; turn += 1) await call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 9, saveId: `stale-${turn}` })
-  const two = call('PUT', '/api/state', second)
+  const one = call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 1, holdings: { KO: { quantity: 2, price: 50 } } })
+  const two = call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' } })
   open()
   expect(await Promise.all([one, two])).toEqual([savedAs(2), savedAs(3)])
+  expect(box.state).toMatchObject({ theme: 'light', holdings: { KO: { quantity: 2, price: 50 } } })
 })
 
-test('Should leave a later follower waiting when the wait of an earlier one ends', async () => {
-  const ends: (() => void)[] = []
-  const { call } = keptState(() => new Promise<void>((done) => ends.push(done)))
-  const earlier = call('PUT', '/api/state', second)
-  const later = call('PUT', '/api/state', { ...second, saveId: 'tab-3' })
-  ends[0]()
-  expect(await earlier).toEqual(REFUSED)
-  expect(await call('PUT', '/api/state', first)).toEqual(savedAs(2))
-  ends[1]()
-  expect(await later).toEqual(savedAs(3))
+test('Should still apply changes after a save received before them failed', async () => {
+  const { call, box, hold } = keptState()
+  const open = hold()
+  box.fails = true
+  const one = call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 1 })
+  const two = call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' } })
+  open()
+  expect(await one).toEqual({ status: 500, body: { error: 'internal' } })
+  expect(await two).toEqual(savedAs(2))
 })
 
 test('Should answer a read of the state only once the saves already received are written', async () => {
   const { call, hold } = keptState()
   const open = hold()
-  const one = call('PUT', '/api/state', first)
-  const two = call('PUT', '/api/state', second)
+  const one = call('PUT', '/api/state', { ...DEFAULT_STATE, symbol: 'MSFT', rev: 1 })
+  const two = call('PATCH', '/api/state', { rev: 1, changes: { symbol: 'NVDA' } })
   let answer: ApiResult | null = null
   const reading = call('GET', '/api/state').then((result) => (answer = result))
   await new Promise((done) => setTimeout(done, 0))
@@ -820,94 +781,4 @@ test('Should still answer a read of the state after a save that failed', async (
   fail()
   expect(await saving).toEqual({ status: 500, body: { error: 'internal' } })
   expect(await reading).toEqual({ status: 200, body: DEFAULT_STATE })
-})
-
-// A pause that ends when the test says so.
-const heldPause = () => {
-  const asked: number[] = []
-  let end: () => void = () => undefined
-  const pause = (ms: number) => {
-    asked.push(ms)
-    return new Promise<void>((done) => (end = done))
-  }
-  return { asked, pause, end: () => end() }
-}
-
-test.each([
-  ['whole', 'PUT', second],
-  ['as changes', 'PATCH', { rev: 1, changes: { symbol: 'NVDA' }, saveId: 'tab-2', follows: 'tab-1' }],
-])('Should wait for the save followed when its follower, sent %s, arrives first', async (_name, method, follower) => {
-  const wait = heldPause()
-  const { call, box } = keptState(wait.pause)
-  const two = call(method, '/api/state', follower)
-  await new Promise((done) => setTimeout(done, 0))
-  expect(box.state.symbol).toBe('KO')
-  expect(wait.asked).toEqual([2_000])
-  const one = call('PUT', '/api/state', first)
-  expect(await Promise.all([one, two])).toEqual([savedAs(2), savedAs(3)])
-  expect(box.state).toMatchObject({ symbol: 'NVDA', rev: 3 })
-  wait.end()
-})
-
-test('Should keep the order of a chain that arrives backwards', async () => {
-  const wait = heldPause()
-  const { call, box } = keptState(wait.pause)
-  const three = call('PATCH', '/api/state', { rev: 1, changes: { timeframe: 'W' }, saveId: 'tab-3', follows: 'tab-2' })
-  const two = call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' }, saveId: 'tab-2', follows: 'tab-1' })
-  const one = call('PUT', '/api/state', first)
-  expect(await Promise.all([one, two, three])).toEqual([savedAs(2), savedAs(3), savedAs(4)])
-  expect(box.state).toMatchObject({ symbol: 'MSFT', theme: 'light', timeframe: 'W' })
-})
-
-test('Should refuse the follower of a save that does not arrive in time', async () => {
-  const wait = heldPause()
-  const { call, box } = keptState(wait.pause)
-  const two = call('PUT', '/api/state', second)
-  wait.end()
-  expect(await two).toEqual(REFUSED)
-  expect(await call('PUT', '/api/state', first)).toEqual(savedAs(2))
-  expect(box.state.symbol).toBe('MSFT')
-})
-
-// More saves than the server remembers, arriving so that the first ones are forgotten before the ring closes.
-const longRing = Array.from({ length: 22 }, (_, index) => [`s${index}`, `s${(index + 1) % 22}`])
-const [opening, closing, ...between] = longRing
-
-test.each([
-  ['itself', [['a', 'a']]],
-  ['one that follows it', [['a', 'b'], ['b', 'a']]],
-  ['one that follows itself', [['a', 'a'], ['b', 'a']]],
-  ['a ring of three', [['a', 'b'], ['b', 'c'], ['c', 'a']]],
-  ['a ring longer than the saves remembered', [opening, ...between.reverse(), closing]],
-])('Should refuse rather than leave waiting a save that follows %s, and go on answering reads', async (_name, links) => {
-  const { call, box } = keptState(() => new Promise<void>(() => undefined))
-  const saves = links.map(([saveId, follows]) => call('PUT', '/api/state', { ...first, saveId, follows }))
-  expect(await Promise.all(saves)).toEqual(links.map(() => REFUSED))
-  expect(await call('GET', '/api/state')).toEqual({ status: 200, body: box.state })
-})
-
-test('Should not let a name still waiting pass to a second save, which could close a circle unseen', async () => {
-  const { call, box } = keptState(() => new Promise<void>(() => undefined))
-  const waiting = call('PUT', '/api/state', { ...first, saveId: 'a', follows: 'b' })
-  const behind = call('PUT', '/api/state', { ...first, saveId: 'x', follows: 'a' })
-  const again = call('PUT', '/api/state', { ...first, saveId: 'a' })
-  const closing = call('PUT', '/api/state', { ...first, saveId: 'b', follows: 'x' })
-  expect(await Promise.all([waiting, behind, again, closing])).toEqual([REFUSED, REFUSED, savedAs(2), REFUSED])
-  expect(await call('GET', '/api/state')).toEqual({ status: 200, body: box.state })
-})
-
-test('Should take a name again after the save that had it could not be written', async () => {
-  const { call, box } = keptState()
-  box.fails = true
-  expect(await call('PUT', '/api/state', first)).toEqual({ status: 500, body: { error: 'internal' } })
-  box.fails = false
-  expect(await call('PUT', '/api/state', first)).toEqual(savedAs(2))
-  expect(await call('PUT', '/api/state', second)).toEqual(savedAs(3))
-})
-
-test('Should take a name again once the save that had it is answered', async () => {
-  const { call } = keptState()
-  expect(await call('PUT', '/api/state', first)).toEqual(savedAs(2))
-  expect(await call('PUT', '/api/state', { ...first, rev: 2 })).toEqual(savedAs(3))
-  expect(await call('PUT', '/api/state', { ...second, saveId: 'tab-3' })).toEqual(savedAs(4))
 })

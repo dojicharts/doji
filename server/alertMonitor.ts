@@ -4,7 +4,7 @@ import { afterFiring, expiredAlert, withoutAlert } from '../shared/drawings'
 import { type IndicatorHit, createIndicatorWatcher, indicatorLabel, sessionDayOf, withLivePrice } from '../shared/indicatorAlerts'
 import { tradesEveryDay } from '../shared/symbols'
 import type { AlertEvent, AppState, Drawing, LiveTick, Quote } from '../shared/types'
-import type { SaveOutcome } from './stateStore'
+import type { SaveOutcome, StateStore } from './stateStore'
 
 type MonitorDeps = {
   read: () => Promise<AppState>
@@ -27,6 +27,15 @@ export type AlertMonitor = {
   settled: () => Promise<void>
   stop: () => void
 }
+
+// Saves that tell what they leave written. One that a newer save had overtaken says nothing about the settings now.
+export const followSaves =
+  (save: StateStore['save'], written: (state: AppState) => void): StateStore['save'] =>
+  async (state, baseRev, by) => {
+    const outcome = await save(state, baseRev, by)
+    if (outcome.ok && !outcome.superseded) written({ ...state, rev: outcome.rev })
+    return outcome
+  }
 
 const POLL_MS = 30_000
 const SAVE_ATTEMPTS = 3

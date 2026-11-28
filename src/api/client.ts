@@ -1,6 +1,6 @@
 import { MAX_METRICS_SYMBOLS } from '../../shared/limits'
 import { type CalendarAnswer, askInBatches } from '../../shared/earningsCalendarBatches'
-import { changesSince } from '../../shared/stateChanges'
+import { changesSinceAny } from '../../shared/stateChanges'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
 import type { AppState, CompanyProfile, Earnings, History, NewsItem, Quote, SymbolInfo } from '../../shared/types'
 import type { SaveLink, SaveResult } from '../state/stateSync'
@@ -148,23 +148,24 @@ export const getQuotes = (symbols: string[]): Promise<Quote[]> =>
 
 export const getState = (): Promise<AppState> => request('/api/state')
 
-const saveRequest = (state: AppState, keepalive: boolean, saved: AppState | null, link?: SaveLink): { method: string; body: string } => {
+// The bases are the states the server may hold: whichever it is, the changes sent must give this one.
+const saveRequest = (state: AppState, keepalive: boolean, bases: AppState[], link?: SaveLink): { method: string; body: string } => {
   const whole = JSON.stringify({ ...state, ...link })
-  if (!keepalive || !saved || new TextEncoder().encode(whole).length <= KEEPALIVE_SAFE_BYTES) {
+  if (!keepalive || bases.length === 0 || new TextEncoder().encode(whole).length <= KEEPALIVE_SAFE_BYTES) {
     return { method: 'PUT', body: whole }
   }
-  return { method: 'PATCH', body: JSON.stringify({ rev: state.rev, changes: changesSince(saved, state), ...link }) }
+  return { method: 'PATCH', body: JSON.stringify({ rev: state.rev, changes: changesSinceAny(bases, state), ...link }) }
 }
 
 export const putState = async (
   state: AppState,
   keepalive = false,
-  saved: AppState | null = null,
+  bases: AppState[] = [],
   link?: SaveLink,
 ): Promise<SaveResult> => {
   try {
     const response = await fetch('/api/state', {
-      ...saveRequest(state, keepalive, saved, link),
+      ...saveRequest(state, keepalive, bases, link),
       headers: { 'Content-Type': 'application/json' },
       keepalive,
     })

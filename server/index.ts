@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import sirv from 'sirv'
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { alertMessage } from './alertMessage'
-import { createAlertMonitor } from './alertMonitor'
+import { createAlertMonitor, followSaves } from './alertMonitor'
 import { createAlertBus, createAlertStreamRoute } from './alertStream'
 import { writeAtomic } from './atomicWrite'
 import { createHistoryCache } from './historyCache'
@@ -207,11 +207,7 @@ const watchedState: StateStore = {
     googleSync.freshen()
     return trackedState.read()
   },
-  save: async (state, baseRev) => {
-    const outcome = await trackedState.save(state, baseRev)
-    if (outcome.ok) alertMonitor.stateSaved({ ...state, rev: outcome.rev })
-    return outcome
-  },
+  save: followSaves(trackedState.save, (state) => alertMonitor.stateSaved(state)),
 }
 
 const summary = createYahooSummary({ fetch: process.env.DOJI_OFFLINE ? offlineEarningsFetch : networkEarningsFetch })

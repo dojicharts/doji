@@ -149,9 +149,9 @@ export const callbackPage = (kind: GoogleErrorKind | null): string => {
 
 export const trackSaves = (store: StateStore, hooks: { beforeSave: () => Promise<void>; saved: () => void }): StateStore => ({
   read: store.read,
-  save: async (state, baseRev) => {
+  save: async (state, baseRev, by) => {
     await hooks.beforeSave()
-    const outcome = await store.save(state, baseRev)
+    const outcome = await store.save(state, baseRev, by)
     if (outcome.ok) hooks.saved()
     return outcome
   },

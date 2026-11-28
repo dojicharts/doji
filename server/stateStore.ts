@@ -4,11 +4,15 @@ import { holdsLists, normalizeState } from '../shared/normalizeState'
 import type { AppState } from '../shared/types'
 import { writeAtomic } from './atomicWrite'
 
-export type SaveOutcome = { ok: true; rev: number } | { ok: false; reason: 'conflict' }
+// A superseded save wrote nothing: the same page had already written a newer one.
+export type SaveOutcome = { ok: true; rev: number; superseded?: true } | { ok: false; reason: 'conflict' }
+
+// The page a save comes from, and which of that page's sends it is.
+export type SaveBy = { page: string; seq: number }
 
 export type StateStore = {
   read: () => Promise<AppState>
-  save: (state: AppState, baseRev: number) => Promise<SaveOutcome>
+  save: (state: AppState, baseRev: number, by?: SaveBy) => Promise<SaveOutcome>
 }
 
 export type LocalStateFile = StateStore & {
@@ -20,6 +24,10 @@ export type LocalStateFile = StateStore & {
   // The settings and the time they changed as they stand together, with no save in between.
   snapshot: () => Promise<{ state: AppState; changedAt: number | null }>
 }
+
+// The saves a page has written in a row, with nobody else's in between: the revision the first was based on, and the
+// number and revision of the latest.
+type Run = SaveBy & { from: number; last: number }
 
 const BACKUPS_KEPT = 7
 const REPLACED_KEPT = 10
@@ -66,6 +74,7 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
   const backupPrefix = `${basename(file)}.bak-`
   const replacedPattern = new RegExp(`^${asRegExpText(backupPrefix)}\\d{4}-\\d{2}-\\d{2}-\\d{6}(-\\d+)?$`)
   let queue: Promise<unknown> = Promise.resolve()
+  let run: Run | null = null
 
   const readText = async (): Promise<string | null> => {
     try {
@@ -128,10 +137,18 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     await rotate()
   }
 
-  const persist = async (state: AppState, baseRev: number, replacing: boolean): Promise<SaveOutcome> => {
+  // The run this save carries on: its own page wrote everything saved since the revision it is based on.
+  const runOf = (by: SaveBy | undefined, baseRev: number, rev: number): Run | null =>
+    run && run.page === by?.page && run.last === rev && run.from <= baseRev && baseRev <= rev ? run : null
+
+  // Each state a page sends holds all it sent before. So its newest save may go over its own earlier ones, whatever
+  // became of them, and an older one that comes late has nothing to add.
+  const persist = async (state: AppState, baseRev: number, replacing: boolean, by?: SaveBy): Promise<SaveOutcome> => {
     const text = await readText()
     const current = await parse(text)
-    if (baseRev !== current.rev) return { ok: false, reason: 'conflict' }
+    const own = runOf(by, baseRev, current.rev)
+    if (by && own && by.seq <= own.seq) return { ok: true, rev: current.rev, superseded: true }
+    if (baseRev !== current.rev && !own) return { ok: false, reason: 'conflict' }
     const moment = now()
     const today = localDay(moment)
     // A copy brought from elsewhere takes a revision no open page can hold. Counting on from the file is not enough:
@@ -140,6 +157,7 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     await mkdir(dir, { recursive: true })
     if (text !== null && (replacing || savedOnOf(text) !== today)) await backUp(moment, replacing)
     await writeAtomic(file, JSON.stringify({ ...normalizeState(state), rev, savedOn: today }, null, 2))
+    run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
     return { ok: true, rev }
   }
 
@@ -171,7 +189,7 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
 
   return {
     read,
-    save: (state, baseRev) => queued(() => persist(state, baseRev, false)),
+    save: (state, baseRev, by) => queued(() => persist(state, baseRev, false, by)),
     replace: (state, baseRev) => queued(() => persist(state, baseRev, true)),
     keepCopy,
     changedAt,

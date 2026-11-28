@@ -15,7 +15,7 @@ import { resolveSymbols } from './resolveSymbols'
 import type { ProfileSource } from './provider/profile'
 import { type Telegram, type TelegramErrorKind, isTelegramError } from './telegram'
 import { type DataProvider, isProviderError } from './provider/yahoo'
-import type { SaveOutcome, StateStore } from './stateStore'
+import type { SaveBy, SaveOutcome, StateStore } from './stateStore'
 import type { WatchMetrics } from './watchMetrics'
 
 export type ApiRequest = { method: string; path: string; query: URLSearchParams; body: unknown }
@@ -37,7 +37,6 @@ type ApiDeps = {
   backupKey: BackupKey
   testYahoo?: (down: boolean) => void
   google?: GoogleSync
-  pause?: (ms: number) => Promise<void>
 }
 
 type Route = (request: ApiRequest) => Promise<ApiResult>
@@ -47,9 +46,7 @@ const OWN_FETCH_SITES = ['same-origin', 'none']
 const WRITING_METHODS = ['PUT', 'PATCH']
 const MAX_RESOLVE_GROUPS = 50
 const MAX_CANDIDATES = 5
-const SAVES_REMEMBERED = 20
-const FOLLOWED_WAIT_MS = 2_000
-const REFUSED: SaveOutcome = { ok: false, reason: 'conflict' }
+const PAGE_MAX_LENGTH = 64
 
 const ok = (body: unknown): ApiResult => ({ status: 200, body })
 
@@ -90,8 +87,13 @@ const failureFor = (error: unknown): ApiResult => {
   return fail(502, 'unavailable')
 }
 
-// A save may carry its own name and the name of the one it follows.
-type SaveRequest = { rev: number; saveId?: unknown; follows?: unknown }
+// A save may say which page it comes from, and which of that page's sends it is.
+type SaveRequest = { rev: number; page?: unknown; seq?: unknown }
+
+const writerOf = ({ page, seq }: SaveRequest): SaveBy | undefined => {
+  if (typeof page !== 'string' || page.length === 0 || page.length > PAGE_MAX_LENGTH) return undefined
+  return typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0 ? { page, seq } : undefined
+}
 
 const isWholeState = (body: unknown): body is SaveRequest => {
   const candidate = body as { rev?: unknown; watchlists?: unknown; lines?: unknown } | null
@@ -135,56 +137,11 @@ const savedAnswer = (outcome: SaveOutcome): ApiResult =>
   outcome.ok ? ok({ ok: true, rev: outcome.rev }) : fail(409, 'conflict')
 
 export const createApi = (deps: ApiDeps): Route => {
-  const recentSaves = new Map<string, Promise<SaveOutcome>>()
-  // What each named save still unanswered follows, however many saves come after it.
-  const unanswered = new Map<string, unknown>()
+  // Settles once every save received so far has.
   let received: Promise<unknown> = Promise.resolve()
-  const followers = new Map<string, (outcome: Promise<SaveOutcome> | SaveOutcome) => void>()
-  const pause = deps.pause ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)))
 
-  // A follower is sent without waiting, so it can get here before the save it follows: it is given time to arrive.
-  const followed = (id: string): Promise<SaveOutcome> =>
-    recentSaves.get(id) ??
-    new Promise<SaveOutcome>((done) => {
-      followers.set(id, done)
-      pause(FOLLOWED_WAIT_MS).then(() => {
-        // A later follower of the same save has a wait of its own, which this one must not end.
-        if (followers.get(id) === done) followers.delete(id)
-        done(REFUSED)
-      })
-    })
-
-  // Saves that wait on one another would never be answered, nor would any read of the state after them.
-  const waitsOn = (follows: unknown, id: string): boolean => {
-    for (let next = follows; typeof next === 'string'; next = unanswered.get(next)) if (next === id) return true
-    return false
-  }
-
-  // A page being left sends its latest change while the save before it may still be waiting to be written. The
-  // follower waits for that one and goes only on top of what it wrote, so it never undoes what someone else saved.
-  const inOrder = ({ rev, saveId, follows }: SaveRequest, write: (base: number) => Promise<SaveOutcome>) => {
-    // A name still waiting stays with the save that has it: nothing can come to wait on a second one.
-    const name = typeof saveId === 'string' && !unanswered.has(saveId) ? saveId : null
-    const circular = name !== null && waitsOn(follows, name)
-    const before = typeof follows !== 'string' ? null : circular ? Promise.resolve(REFUSED) : followed(follows)
-    const outcome = before ? before.then((first) => (first.ok ? write(first.rev) : first)) : write(rev)
-    received = Promise.allSettled([received, outcome]).then(() => undefined)
-    if (name !== null) {
-      // A save that closes a circle is refused at once, so it is never one of those waiting.
-      if (!circular) {
-        const answered = () => void unanswered.delete(name)
-        unanswered.set(name, follows)
-        outcome.then(answered, answered)
-      }
-      recentSaves.set(name, outcome)
-      followers.get(name)?.(outcome)
-      followers.delete(name)
-    }
-    // The oldest answered saves are forgotten. One still waiting stays, as its follower may yet arrive.
-    for (const old of recentSaves.keys()) {
-      if (recentSaves.size <= SAVES_REMEMBERED) break
-      if (!unanswered.has(old)) recentSaves.delete(old)
-    }
+  const receive = (outcome: Promise<SaveOutcome>): Promise<SaveOutcome> => {
+    received = Promise.allSettled([received, outcome])
     return outcome
   }
 
@@ -320,17 +277,16 @@ export const createApi = (deps: ApiDeps): Route => {
     },
     'PUT /api/state': async ({ body }) => {
       if (!isWholeState(body)) return fail(400, 'invalid_state')
-      const state = normalizeState(body)
-      return savedAnswer(await inOrder(body, (base) => deps.state.save(state, base)))
+      return savedAnswer(await receive(deps.state.save(normalizeState(body), body.rev, writerOf(body))))
     },
+    // Changes go over the settings as the saves received before them leave them, so that none of those is undone.
     'PATCH /api/state': async ({ body }) => {
       if (!isStateChange(body)) return fail(400, 'invalid_state')
-      const outcome = await inOrder(body, async (base) => {
+      const outcome = received.then(async () => {
         const current = await deps.state.read()
-        if (current.rev !== base) return REFUSED
-        return deps.state.save(normalizeState(applyChanges(current, body.changes)), base)
+        return deps.state.save(normalizeState(applyChanges(current, body.changes)), body.rev, writerOf(body))
       })
-      return savedAnswer(outcome)
+      return savedAnswer(await receive(outcome))
     },
   }
 

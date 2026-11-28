@@ -6,7 +6,7 @@ import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
 
 type StateApi = {
   getState: () => Promise<AppState>
-  putState: (state: AppState, keepalive?: boolean, saved?: AppState | null, link?: SaveLink) => Promise<SaveResult>
+  putState: (state: AppState, keepalive?: boolean, bases?: AppState[], link?: SaveLink) => Promise<SaveResult>
   whyReloaded?: (rev: number, since: number, refused: boolean) => Promise<string | null>
 }
 
@@ -86,7 +86,7 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
         .catch(() => setNotice(SAVE_FAILED))
     }
     const sync = createStateSync({
-      put: (sent, keepalive, saved, link) => apiRef.current.putState(sent, keepalive, saved, link),
+      put: (sent, keepalive, bases, link) => apiRef.current.putState(sent, keepalive, bases, link),
       onSaved: () => report(null),
       onConflict: reload,
       onFailed: () => report(SAVE_FAILED),

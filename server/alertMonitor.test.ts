@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { type AlertEvent, type AppState, DEFAULT_STATE, type Drawing, type LiveTick, type Quote } from '../shared/types'
-import { type DailyCloses, createAlertMonitor } from './alertMonitor'
+import { type DailyCloses, createAlertMonitor, followSaves } from './alertMonitor'
 import type { SaveOutcome } from './stateStore'
 
 const level = (id: string, value: number, over: Partial<Drawing> = {}): Drawing =>
@@ -343,4 +343,21 @@ test('Should disarm a crypto trend alert that fired, reading its level on the se
   await monitor.settled()
   expect(box.announced.map((alert) => alert.level)).toEqual([140])
   expect(box.state.lines['BTC-USD'][0]).not.toHaveProperty('alert')
+})
+
+test('Should follow the saves that were written, and no others', async () => {
+  const followed: AppState[] = []
+  const asked: unknown[] = []
+  const outcomes: SaveOutcome[] = [{ ok: true, rev: 5 }, { ok: true, rev: 5, superseded: true }, { ok: false, reason: 'conflict' }]
+  const save = followSaves(
+    async (_state, baseRev, by) => {
+      asked.push([baseRev, by])
+      return outcomes[asked.length - 1]
+    },
+    (state) => followed.push(state),
+  )
+  const sent = [2, 1, 3].map((seq) => save({ ...DEFAULT_STATE, symbol: `S${seq}` }, 4, { page: 'tab', seq }))
+  expect(await Promise.all(sent)).toEqual(outcomes)
+  expect(asked).toEqual([2, 1, 3].map((seq) => [4, { page: 'tab', seq }]))
+  expect(followed).toEqual([{ ...DEFAULT_STATE, symbol: 'S2', rev: 5 }])
 })

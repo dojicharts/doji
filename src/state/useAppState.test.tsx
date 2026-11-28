@@ -135,10 +135,10 @@ test('Should not reload over a change that is still unsaved', async () => {
   expect(result.current.state?.theme).toBe('light')
 })
 
-test('Should send a change made while a save is under way when the page is left, naming that save', async () => {
+test('Should send a change made while a save is under way when the page is left, as a later save of the same page', async () => {
   const setup = makeApi()
   const links: unknown[] = []
-  setup.api.putState = vi.fn((_sent: AppState, _keepalive?: boolean, _saved?: AppState | null, link?: unknown) => {
+  setup.api.putState = vi.fn((_sent: AppState, _keepalive?: boolean, _bases?: AppState[], link?: unknown) => {
     links.push(link)
     return new Promise<SaveResult>(() => undefined)
   })
@@ -151,8 +151,9 @@ test('Should send a change made while a save is under way when the page is left,
     await vi.advanceTimersByTimeAsync(0)
   })
   expect(links).toHaveLength(2)
-  const [one, two] = links as { saveId: string; follows?: string }[]
-  expect(two.follows).toBe(one.saveId)
+  const [one, two] = links as { page: string; seq: number }[]
+  expect(two.page).toBe(one.page)
+  expect(two.seq).toBeGreaterThan(one.seq)
 })
 
 test('Should send an unsaved change at once when the page is being left', async () => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../shared/types'
-import { createStateStore } from './stateStore'
+import { type LocalStateFile, createStateStore } from './stateStore'
 
 const validLine: TrendLine = {
   id: 'a',
@@ -370,4 +370,70 @@ test('Should name the copy before an ordinary save by its day, even when a later
   const { daily, replaced } = await copiesIn(dir)
   expect(daily).toEqual(['state.json.bak-2026-11-24', 'state.json.bak-2026-11-25'])
   expect(replaced).toEqual([])
+})
+
+const by = (seq: number, page = 'page-a') => ({ page, seq })
+
+const showing = (symbol: string): AppState => ({ ...DEFAULT_STATE, symbol })
+
+test("Should write a page's newer save over what that page wrote since its base", async () => {
+  const { store } = await makeStore()
+  expect(await store.save(showing('KO'), 1, by(1))).toEqual({ ok: true, rev: 2 })
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: true, rev: 3 })
+  expect(await store.save(showing('NVDA'), 2, by(4))).toEqual({ ok: true, rev: 4 })
+  expect(await store.save(showing('TSLA'), 1, by(5))).toEqual({ ok: true, rev: 5 })
+  expect(await store.read()).toMatchObject({ symbol: 'TSLA', rev: 5 })
+})
+
+test.each([1, 2])("Should answer send %i of a page that arrives after its second one without writing it", async (seq) => {
+  const { store } = await makeStore()
+  await store.save(showing('MSFT'), 1, by(2))
+  expect(await store.save(showing('KO'), 1, by(seq))).toEqual({ ok: true, rev: 2, superseded: true })
+  expect(await store.read()).toMatchObject({ symbol: 'MSFT', rev: 2 })
+})
+
+test.each([
+  ['another page', (store: LocalStateFile, rev: number) => store.save(showing('NVDA'), rev, by(1, 'page-b'))],
+  ['a save that names no page', (store: LocalStateFile, rev: number) => store.save(showing('NVDA'), rev)],
+  ['a copy brought from elsewhere', (store: LocalStateFile, rev: number) => store.replace(showing('NVDA'), rev)],
+])("Should refuse a page's save on an older revision once %s has written", async (_name, write) => {
+  const { store } = await makeStore()
+  await store.save(showing('KO'), 1, by(1))
+  expect(await write(store, 2)).toMatchObject({ ok: true })
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
+  expect(await store.save(showing('MSFT'), 2, by(3))).toEqual({ ok: false, reason: 'conflict' })
+  expect((await store.read()).symbol).toBe('NVDA')
+})
+
+test("Should go on taking a page's saves after refusing someone else's", async () => {
+  const { store } = await makeStore()
+  await store.save(showing('KO'), 1, by(1))
+  expect(await store.save(showing('NVDA'), 1, by(1, 'page-b'))).toEqual({ ok: false, reason: 'conflict' })
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: true, rev: 3 })
+})
+
+test.each([
+  ['older than the first the page wrote in a row', 2],
+  ['that nobody has been given yet', 9],
+])('Should refuse a save on a revision %s', async (_name, base) => {
+  const { store } = await makeStore()
+  await store.save(showing('KO'), 1)
+  await store.save(showing('KO'), 2)
+  await store.save(showing('MSFT'), 3, by(1))
+  expect(await store.save(showing('NVDA'), base, by(2))).toEqual({ ok: false, reason: 'conflict' })
+  expect((await store.read()).symbol).toBe('MSFT')
+})
+
+test("Should refuse a page's save once the settings it wrote are gone", async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1)
+  await store.save(showing('MSFT'), 2, by(1))
+  await rm(file)
+  expect(await store.save(showing('NVDA'), 2, by(2))).toEqual({ ok: false, reason: 'conflict' })
+})
+
+test('Should expect the revision on disk again after a restart', async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1, by(1))
+  expect(await createStateStore(file).save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
 })

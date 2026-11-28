@@ -62,16 +62,16 @@ const heavy: AppState = {
   lines: { AAPL: Array.from({ length: 400 }, (_, index) => line(`linea-${index}`)) },
 }
 
-const sentBy = async (state: AppState, keepalive: boolean, saved: AppState | null) => {
+const sentBy = async (state: AppState, keepalive: boolean, bases: AppState[]) => {
   const fetchMock = reply(200, { ok: true, rev: 8 })
   vi.stubGlobal('fetch', fetchMock)
-  const result = await putState(state, keepalive, saved)
+  const result = await putState(state, keepalive, bases)
   const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
   return { result, path, method: init.method, body: JSON.parse(init.body as string) as Record<string, unknown>, init }
 }
 
 test('Should send only the changes when the whole state is too big to outlive the page', async () => {
-  const sent = await sentBy({ ...heavy, theme: 'light' }, true, heavy)
+  const sent = await sentBy({ ...heavy, theme: 'light' }, true, [heavy])
   expect(sent.path).toBe('/api/state')
   expect(sent.method).toBe('PATCH')
   expect(sent.body).toEqual({ rev: 7, changes: { theme: 'light' } })
@@ -81,32 +81,37 @@ test('Should send only the changes when the whole state is too big to outlive th
 
 test('Should send the whole state when it is small enough to outlive the page', async () => {
   const light: AppState = { ...DEFAULT_STATE, rev: 7 }
-  const sent = await sentBy({ ...light, theme: 'light' }, true, light)
+  const sent = await sentBy({ ...light, theme: 'light' }, true, [light])
   expect(sent.method).toBe('PUT')
   expect(sent.body.theme).toBe('light')
   expect(sent.body.watchlists).toEqual(DEFAULT_STATE.watchlists)
 })
 
 test('Should send the whole state while the page stays open, whatever its size', async () => {
-  const sent = await sentBy({ ...heavy, theme: 'light' }, false, heavy)
+  const sent = await sentBy({ ...heavy, theme: 'light' }, false, [heavy])
   expect(sent.method).toBe('PUT')
   expect(sent.body.lines).toEqual(heavy.lines)
+})
+
+test('Should send the changes since every state the server may hold', async () => {
+  const sent = await sentBy({ ...heavy, timeframe: 'W' }, true, [heavy, { ...heavy, theme: 'light' }])
+  expect(sent.body).toEqual({ rev: 7, changes: { theme: heavy.theme, timeframe: 'W' } })
 })
 
 test.each([
   ['whole', { ...DEFAULT_STATE, rev: 7 }, 'PUT'],
   ['as changes', heavy, 'PATCH'],
-])('Should name a save and the one it follows when sent %s', async (_name, state, method) => {
+])('Should say which page a save comes from and which of its sends it is, sent %s', async (_name, state, method) => {
   const fetchMock = reply(200, { ok: true, rev: 8 })
   vi.stubGlobal('fetch', fetchMock)
-  await putState({ ...state, theme: 'light' }, true, state, { saveId: 'tab-2', follows: 'tab-1' })
+  await putState({ ...state, theme: 'light' }, true, [state], { page: 'tab', seq: 2 })
   const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
   expect(init.method).toBe(method)
-  expect(JSON.parse(init.body as string)).toMatchObject({ rev: 7, saveId: 'tab-2', follows: 'tab-1' })
+  expect(JSON.parse(init.body as string)).toMatchObject({ rev: 7, page: 'tab', seq: 2 })
 })
 
 test('Should send the whole state when it does not know what the server has', async () => {
-  const sent = await sentBy({ ...heavy, theme: 'light' }, true, null)
+  const sent = await sentBy({ ...heavy, theme: 'light' }, true, [])
   expect(sent.method).toBe('PUT')
 })
 

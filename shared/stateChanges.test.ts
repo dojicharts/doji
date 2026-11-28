@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { applyChanges, changesSince } from './stateChanges'
+import { applyChanges, changesSince, changesSinceAny } from './stateChanges'
 import { type AppState, DEFAULT_STATE, type TrendLine } from './types'
 
 const line = (id: string): TrendLine => ({
@@ -92,4 +92,24 @@ test('Should list a new way of sorting the watchlist as a change', () => {
   expect(changesSince(saved, { ...saved, watchlistSort: { column: 'ext', direction: 'asc' } })).toEqual({
     watchlistSort: { column: 'ext', direction: 'asc' },
   })
+})
+
+test('Should list what differs from any of the states the server may hold', () => {
+  const sent: AppState = { ...saved, theme: 'light', lines: { ...saved.lines, MSFT: [line('m')] } }
+  const current: AppState = { ...sent, theme: saved.theme, symbol: 'KO', lines: { ...saved.lines } }
+  const changes = changesSinceAny([saved, sent], current)
+  expect(changes).toEqual({ theme: saved.theme, symbol: 'KO', lines: { MSFT: [] } })
+  expect(applyChanges(saved, changes)).toEqual(current)
+  expect(applyChanges(sent, changes)).toEqual(current)
+})
+
+test('Should list the lines changed since any of those states', () => {
+  const sent: AppState = { ...saved, lines: { ...saved.lines, KO: [line('x')] } }
+  const current: AppState = { ...sent, lines: { ...sent.lines, AAPL: [line('y')] } }
+  expect(changesSinceAny([saved, sent], current)).toEqual({ lines: { AAPL: [line('y')], KO: [line('x')] } })
+})
+
+test('Should list nothing when none of those states differs', () => {
+  expect(changesSinceAny([saved, { ...saved }], saved)).toEqual({})
+  expect(changesSinceAny([], saved)).toEqual({})
 })

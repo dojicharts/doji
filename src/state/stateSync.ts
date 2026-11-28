@@ -2,8 +2,8 @@ import type { AppState } from '../../shared/types'
 
 export type SaveResult = { kind: 'saved'; rev: number } | { kind: 'conflict' } | { kind: 'failed' }
 
-// The name of a save and, for one sent while another is still under way, the name of the one it goes after.
-export type SaveLink = { saveId: string; follows?: string }
+// The page a save comes from, and which of that page's sends it is.
+export type SaveLink = { page: string; seq: number }
 
 export type StateSync = {
   loaded: (state: AppState) => void
@@ -15,7 +15,7 @@ export type StateSync = {
 }
 
 type SyncDeps = {
-  put: (state: AppState, keepalive: boolean, saved: AppState | null, link: SaveLink) => Promise<SaveResult>
+  put: (state: AppState, keepalive: boolean, bases: AppState[], link: SaveLink) => Promise<SaveResult>
   onSaved: () => void
   onConflict: () => void
   onFailed: () => void
@@ -25,7 +25,7 @@ type SyncDeps = {
   retryMs: number
 }
 
-type Sent = { state: AppState; id: string }
+type Sent = { state: AppState; seq: number }
 
 export const createStateSync = (deps: SyncDeps): StateSync => {
   const page = Math.random().toString(36).slice(2)
@@ -33,10 +33,10 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
   let rev = 1
   let generation = 0
   let pending: AppState | null = null
-  let saved: AppState | null = null
+  // What the server may hold: the latest state known to be written, and those sent since that may have been.
+  let saved: Sent | null = null
+  let unconfirmed: Sent[] = []
   let inFlight: Sent | null = null
-  // Saves overtaken by a follower and not answered yet, by name.
-  const unanswered = new Map<string, Sent>()
   let timer: unknown = null
 
   const cancelTimer = (): void => {
@@ -52,6 +52,13 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     }, ms)
   }
 
+  // Answers may come in any order: neither the revision nor the state known to be written ever goes back.
+  const written = (sent: Sent, writtenRev: number): void => {
+    unconfirmed = unconfirmed.filter((other) => other.seq > sent.seq)
+    rev = Math.max(rev, writtenRev)
+    if (!saved || sent.seq > saved.seq) saved = sent
+  }
+
   const settle = (sent: AppState, result: SaveResult): void => {
     if (result.kind === 'conflict') {
       pending = null
@@ -63,10 +70,6 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
       schedule(deps.retryMs)
       return
     }
-    // Whatever it was sent after is written too.
-    unanswered.clear()
-    rev = result.rev
-    saved = sent
     if (pending !== sent) {
       schedule(deps.delayMs)
       return
@@ -76,36 +79,22 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
   }
 
   const send = (keepalive: boolean): void => {
-    const sent = pending
-    const underway = inFlight
-    // One save at a time, except as the page is left: the newest change then goes after the one under way.
-    if (!sent || (underway && (!keepalive || sent === underway.state))) return
-    // A retry waits for those answers, which give the revision to build on.
-    if (!keepalive && unanswered.size > 0) {
-      schedule(deps.retryMs)
-      return
-    }
-    if (underway) unanswered.set(underway.id, underway)
-    // As the page is left, the newest change goes after a save still unanswered just as after one under way.
-    const before = underway ?? [...unanswered.values()].at(-1)
+    const state = pending
+    // One save at a time, except as the page is left: the newest change then goes at once.
+    if (!state || (inFlight && (!keepalive || state === inFlight.state))) return
     const sentGeneration = generation
     sends += 1
-    const id = `${page}-${sends}`
-    inFlight = { state: sent, id }
-    const link = { saveId: id, follows: before?.id }
-    deps.put({ ...sent, rev }, keepalive, before?.state ?? saved, link).then((result) => {
+    const sent = { state, seq: sends }
+    const bases = [...(saved ? [saved] : []), ...unconfirmed].map((base) => base.state)
+    unconfirmed = [...unconfirmed.filter((other) => other.state !== state), sent]
+    inFlight = sent
+    deps.put({ ...state, rev }, keepalive, bases, { page, seq: sent.seq }).then((result) => {
       if (sentGeneration !== generation) return
-      unanswered.delete(id)
-      if (inFlight?.id !== id) {
-        // Overtaken by a follower. What got written is still the base to try again from, should the follower not be.
-        if (result.kind === 'saved' && result.rev > rev) {
-          rev = result.rev
-          saved = sent
-        }
-        return
-      }
+      if (result.kind === 'saved') written(sent, result.rev)
+      // Only the newest save says how things stand: the one it overtook may have been refused for being older.
+      if (inFlight !== sent) return
       inFlight = null
-      settle(sent, result)
+      settle(state, result)
     })
   }
 
@@ -113,10 +102,10 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     cancelTimer()
     generation += 1
     rev = state.rev
-    saved = state
+    saved = { state, seq: sends }
+    unconfirmed = []
     pending = null
     inFlight = null
-    unanswered.clear()
   }
 
   const changed = (state: AppState): void => {

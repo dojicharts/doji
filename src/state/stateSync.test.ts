@@ -4,7 +4,7 @@ import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
 
 type Timer = { run: () => void; ms: number; cancelled: boolean }
 
-type Put = { state: AppState; keepalive: boolean; saved: AppState | null; link: SaveLink; resolve: (result: SaveResult) => void }
+type Put = { state: AppState; keepalive: boolean; bases: AppState[]; link: SaveLink; resolve: (result: SaveResult) => void }
 
 const state = (symbol: string, rev = 4): AppState => ({ ...DEFAULT_STATE, symbol, rev })
 
@@ -13,8 +13,8 @@ const makeSync = () => {
   const puts: Put[] = []
   const events: string[] = []
   const sync = createStateSync({
-    put: (sent, keepalive, saved, link) =>
-      new Promise<SaveResult>((resolve) => puts.push({ state: sent, keepalive, saved, link, resolve })),
+    put: (sent, keepalive, bases, link) =>
+      new Promise<SaveResult>((resolve) => puts.push({ state: sent, keepalive, bases, link, resolve })),
     onSaved: () => events.push('saved'),
     onConflict: () => events.push('conflict'),
     onFailed: () => events.push('failed'),
@@ -166,7 +166,7 @@ test('Should stop its timer when disposed', () => {
   expect(puts).toHaveLength(0)
 })
 
-test('Should tell the sender what the server already has', async () => {
+test('Should tell the sender what the server holds', async () => {
   const { sync, puts, fire, answer } = makeSync()
   const loaded = state('AAPL')
   const first = state('KO')
@@ -174,23 +174,28 @@ test('Should tell the sender what the server already has', async () => {
   sync.loaded(loaded)
   sync.changed(first)
   fire()
-  expect(puts[0].saved).toBe(loaded)
+  expect(puts[0].bases).toEqual([loaded])
   await answer(0, { kind: 'saved', rev: 5 })
   sync.changed(second)
   sync.flush()
   expect(puts[1].keepalive).toBe(true)
-  expect(puts[1].saved).toBe(first)
+  expect(puts[1].bases).toEqual([first])
 })
 
-test('Should keep what the server has when a save fails', async () => {
+test('Should count a state whose save failed among those the server may hold', async () => {
   const { sync, puts, fire, answer } = makeSync()
   const loaded = state('AAPL')
+  const first = state('KO')
   sync.loaded(loaded)
-  sync.changed(state('KO'))
+  sync.changed(first)
   fire()
   await answer(0, { kind: 'failed' })
   fire()
-  expect(puts[1].saved).toBe(loaded)
+  expect(puts[1].bases).toEqual([loaded, first])
+  await answer(1, { kind: 'failed' })
+  sync.changed(state('MSFT'))
+  fire()
+  expect(puts[2].bases).toEqual([loaded, first])
 })
 
 const leftWhileSaving = () => {
@@ -203,35 +208,37 @@ const leftWhileSaving = () => {
   setup.fire()
   setup.sync.changed(second)
   setup.sync.flush()
-  return { ...setup, first, second }
+  return { ...setup, loaded, first, second }
 }
 
-test('Should give every save a name of its own', async () => {
+test('Should number every save and name the page it comes from', async () => {
   const { sync, puts, fire, answer } = makeSync()
   sync.loaded(state('AAPL'))
   sync.changed(state('KO'))
   fire()
-  await answer(0, { kind: 'saved', rev: 5 })
+  await answer(0, { kind: 'failed' })
+  fire()
+  await answer(1, { kind: 'saved', rev: 5 })
+  sync.loaded(state('TSLA', 9))
   sync.changed(state('MSFT'))
   fire()
-  expect(puts[0].link.saveId).toMatch(/\S/)
-  expect(puts[1].link.saveId).not.toBe(puts[0].link.saveId)
-  expect(puts.map((put) => put.link.follows)).toEqual([undefined, undefined])
+  expect(puts[0].link.page).toMatch(/^\S{1,64}$/)
+  expect(puts.map((put) => put.link)).toEqual([1, 2, 3].map((seq) => ({ page: puts[0].link.page, seq })))
   const other = makeSync()
   other.sync.loaded(state('AAPL'))
   other.sync.changed(state('KO'))
   other.fire()
-  expect(other.puts[0].link.saveId).not.toBe(puts[0].link.saveId)
+  expect(other.puts[0].link.page).not.toBe(puts[0].link.page)
 })
 
-test('Should send a newer change after the save under way when the page is left', () => {
-  const { puts, first, second } = leftWhileSaving()
+test('Should send a newer change at once when the page is left with a save under way', () => {
+  const { puts, loaded, first, second } = leftWhileSaving()
   expect(puts).toHaveLength(2)
   expect(puts[1].state.symbol).toBe(second.symbol)
   expect(puts[1].state.rev).toBe(4)
   expect(puts[1].keepalive).toBe(true)
-  expect(puts[1].saved).toBe(first)
-  expect(puts[1].link.follows).toBe(puts[0].link.saveId)
+  expect(puts[1].bases).toEqual([loaded, first])
+  expect(puts[1].link.seq).toBeGreaterThan(puts[0].link.seq)
 })
 
 test('Should send nothing more when the page is left with only the save under way', () => {
@@ -252,8 +259,8 @@ test('Should send the newer change only once however often the page says it is b
   expect(puts).toHaveLength(2)
 })
 
-test('Should go by the answer to the save that followed, should the page stay', async () => {
-  const { sync, puts, events, fire, answer } = leftWhileSaving()
+test('Should go by the answer to the newest save, should the page stay', async () => {
+  const { sync, puts, events, fire, answer, second } = leftWhileSaving()
   await answer(0, { kind: 'saved', rev: 5 })
   expect(events).toEqual([])
   expect(sync.hasUnsaved()).toBe(true)
@@ -263,87 +270,73 @@ test('Should go by the answer to the save that followed, should the page stay', 
   expect(sync.hasUnsaved()).toBe(false)
   sync.changed(state('NVDA'))
   fire()
-  expect(puts[2].link.follows).toBeUndefined()
+  expect(puts[2].bases).toEqual([second])
 })
 
-test('Should reload when the save that followed was refused', async () => {
+test.each(['conflict', 'failed'] as const)('Should pay no heed to a %s answer for a save it overtook', async (kind) => {
+  const { events, answer } = leftWhileSaving()
+  await answer(0, { kind })
+  expect(events).toEqual([])
+})
+
+test('Should reload when the newest save was refused', async () => {
   const { events, answer } = leftWhileSaving()
   await answer(0, { kind: 'conflict' })
   await answer(1, { kind: 'conflict' })
   expect(events).toEqual(['conflict'])
 })
 
-test('Should try the save that followed again on top of the one that did get written', async () => {
+test('Should try the newest change again on top of the save that did get written', async () => {
   const { puts, events, fire, answer, first, second } = leftWhileSaving()
   await answer(0, { kind: 'saved', rev: 5 })
   await answer(1, { kind: 'failed' })
   expect(events).toEqual(['failed'])
   fire()
   expect(puts[2].state).toMatchObject({ symbol: second.symbol, rev: 5 })
-  expect(puts[2].saved).toBe(first)
+  expect(puts[2].bases).toEqual([first, second])
   await answer(2, { kind: 'saved', rev: 6 })
   expect(events).toEqual(['failed', 'saved'])
 })
 
-test('Should learn of the save it overtook even when that answer comes after the follower failed', async () => {
-  const { sync, puts, events, fire, answer } = leftWhileSaving()
+test('Should retry without waiting for the save it overtook', async () => {
+  const { puts, fire, answer, pendingTimer, loaded, first, second } = leftWhileSaving()
+  await answer(1, { kind: 'failed' })
+  expect(pendingTimer()?.ms).toBe(5000)
+  fire()
+  expect(puts[2].state).toMatchObject({ symbol: second.symbol, rev: 4 })
+  expect(puts[2].bases).toEqual([loaded, first, second])
+  expect(puts[2].link.seq).toBeGreaterThan(puts[1].link.seq)
+})
+
+test('Should learn of the save it overtook even when that answer comes after the newest failed', async () => {
+  const { sync, puts, events, fire, answer, first, second } = leftWhileSaving()
   await answer(1, { kind: 'failed' })
   await answer(0, { kind: 'saved', rev: 5 })
   expect(events).toEqual(['failed'])
   expect(sync.hasUnsaved()).toBe(true)
   fire()
   expect(puts[2].state.rev).toBe(5)
+  expect(puts[2].bases).toEqual([first, second])
 })
 
-test('Should not go back to an earlier revision when the save it overtook answers last', async () => {
-  const { sync, answer, events } = leftWhileSaving()
+test('Should go back to no earlier revision or state when the save it overtook answers last', async () => {
+  const { sync, puts, fire, answer, events, second } = leftWhileSaving()
   await answer(1, { kind: 'saved', rev: 6 })
   await answer(0, { kind: 'saved', rev: 5 })
   expect(sync.rev()).toBe(6)
   expect(events).toEqual(['saved'])
-})
-
-test('Should hold a retry until the save it overtook has answered, and build on what that one wrote', async () => {
-  const { sync, puts, fire, answer, pendingTimer, second } = leftWhileSaving()
-  await answer(1, { kind: 'failed' })
-  fire()
-  fire()
-  expect(puts).toHaveLength(2)
-  expect(pendingTimer()?.ms).toBe(5000)
-  await answer(0, { kind: 'saved', rev: 5 })
-  fire()
-  expect(puts[2].state).toMatchObject({ symbol: second.symbol, rev: 5 })
-  await answer(2, { kind: 'saved', rev: 6 })
-  expect(sync.hasUnsaved()).toBe(false)
-})
-
-test('Should send the last change after a save still unanswered when the page is left again', async () => {
-  const { sync, puts, answer, first, second } = leftWhileSaving()
-  await answer(1, { kind: 'failed' })
-  sync.flush()
-  expect(puts[2].state.symbol).toBe(second.symbol)
-  expect(puts[2].link.follows).toBe(puts[0].link.saveId)
-  expect(puts[2].saved).toBe(first)
-})
-
-test('Should go after no earlier save once a later one was written', async () => {
-  const { sync, puts, answer, fire } = leftWhileSaving()
-  await answer(1, { kind: 'saved', rev: 6 })
   sync.changed(state('NVDA'))
-  sync.flush()
-  expect(puts[2].link.follows).toBeUndefined()
-  expect(puts[2].state.rev).toBe(6)
-  await answer(2, { kind: 'saved', rev: 7 })
-  sync.changed(state('TSLA'))
   fire()
-  expect(puts[3].state).toMatchObject({ symbol: 'TSLA', rev: 7 })
+  expect(puts[2].bases).toEqual([second])
 })
 
 test('Should save again at once after a fresh state, whatever was overtaken before it', async () => {
   const { sync, puts, fire, answer } = leftWhileSaving()
+  const fresh = state('TSLA', 9)
   await answer(1, { kind: 'conflict' })
-  sync.loaded(state('TSLA', 9))
+  sync.loaded(fresh)
   sync.changed(state('NVDA', 9))
   fire()
   expect(puts[2].state).toMatchObject({ symbol: 'NVDA', rev: 9 })
+  expect(puts[2].bases).toEqual([fresh])
 })
