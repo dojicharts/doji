@@ -101,11 +101,11 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 - [ ] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
 - [ ] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
 - [ ] Si al publicar Google pide verificar la marca: verificar `dojicharts.github.io` en Google Search Console (gratis, con un archivo HTML en el repo de la web) y enviar la marca a revisión desde «Centro de verificación». Con solo `drive.file` no hace falta la revisión de permisos sensibles, que es la larga.
-- [ ] Prueba con dos ordenadores (en local: dos doji en los puertos 4781 y 4782, con datos separados; al acabar, pararlos y borrar los datos de prueba):
-  - el segundo trae la configuración de Drive sin preguntar;
-  - un cambio en uno llega al otro en un minuto como mucho;
-  - con dos copias distintas, pregunta cuál quedarse.
-- [ ] Meter el ID y el secreto del cliente en `server/googleClient.ts`. Si GitHub avisa de «secreto detectado», marcarlo como falso positivo: Google no trata como secreto el de una app de escritorio.
+- [x] Prueba con tres «ordenadores» en local (28/11/2026, contra Google de verdad):
+  - uno sin configuración trae la de Drive sin preguntar;
+  - un cambio en uno llega al otro en segundos, en los dos sentidos;
+  - con dos copias distintas pregunta cuál quedarse, y la que no se elige queda en `state.json.bak-…`.
+- [x] Meter el ID y el secreto del cliente en `server/googleClient.ts`. GitHub bloquea la subida por «secreto detectado»: se permite como falso positivo, porque Google no trata como secreto el de una app de escritorio.
 - [ ] Mergear la PR #25.
 - [ ] Probar lo que solo se probó con un Google falso:
   - [ ] Sin conexión: cambiar algo, reconectar y que se suba.
