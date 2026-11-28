@@ -98,8 +98,8 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 - [x] Portada y política de privacidad públicas, que Google exige para publicar la app.
 - [x] Organización `dojicharts` creada, repo movido a `dojicharts/doji` y portada y privacidad en `https://dojicharts.github.io` (repo `dojicharts/dojicharts.github.io`). La rama `gh-pages` vieja de `doji` está borrada.
 - [x] Primer inicio de sesión real: funciona, y Google acepta la vuelta a `/oauth/google`.
-- [ ] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
-- [ ] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
+- [x] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
+- [x] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
 - [ ] Si al publicar Google pide verificar la marca: verificar `dojicharts.github.io` en Google Search Console (gratis, con un archivo HTML en el repo de la web) y enviar la marca a revisión desde «Centro de verificación». Con solo `drive.file` no hace falta la revisión de permisos sensibles, que es la larga.
 - [x] Prueba con tres «ordenadores» en local (28/11/2026, contra Google de verdad):
   - uno sin configuración trae la de Drive sin preguntar;
