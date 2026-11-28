@@ -1,10 +1,12 @@
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { expect, test } from 'vitest'
 import { type AppState, type CompanyProfile, DEFAULT_STATE, type History } from '../shared/types'
 import { type DataProvider, providerError } from './provider/yahoo'
 import { googleError } from './googleAuth'
 import type { GoogleStatus, GoogleSync } from './googleSync'
 import { type ApiResult, createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
-import type { StateStore } from './stateStore'
+import type { SaveOutcome, StateStore } from './stateStore'
 import { type Telegram, isTelegramError, telegramError as telegramFailure } from './telegram'
 
 const EMPTY_PROFILE: CompanyProfile = {
@@ -741,6 +743,30 @@ test('Should apply changes over what the saves received before them leave', asyn
   open()
   expect(await Promise.all([one, two])).toEqual([savedAs(2), savedAs(3)])
   expect(box.state).toMatchObject({ theme: 'light', holdings: { KO: { quantity: 2, price: 50 } } })
+})
+
+test('Should keep nothing of a save once it is answered', async () => {
+  // A weak reference tells whether anything still holds a result, once the memory has been collected.
+  setFlagsFromString('--expose-gc')
+  const collect = runInNewContext('gc') as () => void
+  const results: WeakRef<SaveOutcome>[] = []
+  const { call } = makeApi({
+    state: {
+      read: async () => DEFAULT_STATE,
+      save: async () => {
+        const outcome: SaveOutcome = { ok: true, rev: 2 }
+        results.push(new WeakRef(outcome))
+        return outcome
+      },
+    },
+  })
+  await call('PUT', '/api/state', DEFAULT_STATE)
+  await call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' } })
+  await call('PUT', '/api/state', DEFAULT_STATE)
+  // A weak reference keeps its target until the task that made it ends.
+  await new Promise((done) => setTimeout(done, 0))
+  collect()
+  expect(results.map((result) => result.deref())).toEqual([undefined, undefined, undefined])
 })
 
 test('Should still apply changes after a save received before them failed', async () => {

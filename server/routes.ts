@@ -141,7 +141,8 @@ export const createApi = (deps: ApiDeps): Route => {
   let received: Promise<unknown> = Promise.resolve()
 
   const receive = (outcome: Promise<SaveOutcome>): Promise<SaveOutcome> => {
-    received = Promise.allSettled([received, outcome])
+    // Resolves to nothing: the list of results would hold the one before it, and so every result there has been.
+    received = Promise.allSettled([received, outcome]).then(() => undefined)
     return outcome
   }
 
