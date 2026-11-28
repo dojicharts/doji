@@ -40,6 +40,8 @@ export type GoogleAccount = {
   fileId?: string
   syncedHash?: string
   localHash?: string
+  // That of the settings of this computer at the last sync: none when it had no settings.
+  lineage?: string
   lastSyncAt?: string
 }
 
@@ -73,12 +75,14 @@ type SyncDeps = {
 
 type Place = { folderId: string; file: DriveFile | null }
 
+// The settings of this computer as one look saw them.
+type Seen = Awaited<ReturnType<SyncDeps['local']['snapshot']>>
+
 type Question = {
   hash: string
+  lineage: Seen['lineage']
   text: string
   drive: AppState
-  // How often settings had been found lost when those of this computer were read for the question.
-  losses: number | null
   choice: NonNullable<GoogleStatus['choice']>
 }
 
@@ -98,7 +102,7 @@ const SAVE_RETRY_MS = 5_000
 // Any field of the state that must not leave this computer has to be added to this list.
 const LOCAL_ONLY_FIELDS = ['rev', 'savedOn']
 
-const KEPT_FIELDS = ['refreshToken', 'folderId', 'fileId', 'syncedHash', 'localHash', 'lastSyncAt'] as const
+const KEPT_FIELDS = ['refreshToken', 'folderId', 'fileId', 'syncedHash', 'localHash', 'lineage', 'lastSyncAt'] as const
 
 const CALLBACK_TEXTS: Partial<Record<GoogleErrorKind, string>> = {
   denied: 'Sign-in was cancelled. You can close this tab.',
@@ -185,7 +189,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let session = 0
   let access: AccessToken | null = null
   let question: Question | null = null
-  let answer: ({ keep: GoogleKeep } & Pick<Question, 'hash' | 'losses'>) | null = null
+  let answer: ({ keep: GoogleKeep } & Pick<Question, 'hash' | 'lineage'>) | null = null
   let phase: 'idle' | 'offline' | 'failed' = 'idle'
   let replacedRev: number | null = null
   let finishing = 0
@@ -195,12 +199,6 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let attemptedAt = 0
   let failedFast = false
   let stalledAt = 0
-  // How often settings were found lost, and how often by the time the ones being compared were read: null when
-  // there were none to read, as on a new computer.
-  let losses = 0
-  let comparedAt: number | null = null
-  // Set while the record may still describe settings lost since, as when it could not be written.
-  let unforgotten = false
   // Settings being replaced with Drive's. Signing in or out lets that finish, so nothing changes once it is done.
   let applying: Promise<unknown> = Promise.resolve()
   let running: Promise<void> | null = null
@@ -258,8 +256,6 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
 
   const settle = async (mine: number, change: Partial<GoogleAccount>): Promise<void> => {
     await remember(mine, { ...change, lastSyncAt: new Date(deps.now()).toISOString() })
-    // Settings lost since they were read: what is recorded here says nothing about what got saved over them.
-    if (comparedAt !== null && losses !== comparedAt) unforgotten = true
     if (mine !== generation) return
     question = null
     succeeded()
@@ -289,12 +285,12 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return { folderId, file }
   }
 
-  const upload = async (drive: Drive, mine: number, { folderId, file }: Place, text: string, changedAt: number | null) => {
+  const upload = async (drive: Drive, mine: number, { folderId, file }: Place, text: string, { changedAt, lineage }: Seen) => {
     if (mine !== generation) return false
     const at = changedAt ?? deps.now()
     const stored = file ? await drive.update(file.id, text, at) : await drive.create(folderId, text, at)
     // Drive's own checksum is what the next look compares with, however Drive works it out.
-    await settle(mine, { fileId: stored.id, syncedHash: stored.hash, localHash: hashOf(text) })
+    await settle(mine, { fileId: stored.id, syncedHash: stored.hash, localHash: hashOf(text), lineage: lineage ?? undefined })
     return true
   }
 
@@ -307,7 +303,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     }
     replacedRev = outcome.rev
     deps.onReplaced({ ...remote, rev: outcome.rev })
-    await settle(mine, { syncedHash: hash, localHash: hashOf(driveTextOf(remote)) })
+    await settle(mine, { syncedHash: hash, localHash: hashOf(driveTextOf(remote)), lineage: outcome.lineage })
     return true
   }
 
@@ -317,60 +313,38 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return done
   }
 
-  // Settings that are gone or unreadable say nothing about the last sync. Forgetting it, even while Drive cannot be
-  // reached, makes doji ask before uploading whatever is saved over them.
-  const forgetIfLost = async (): Promise<boolean> => {
-    if ((await deps.local.changedAt()) === null) {
-      losses += 1
-      unforgotten = true
-    }
-    if (!unforgotten) return false
-    // Whichever sign-in the record belongs to by now, it says nothing about what replaces the lost settings.
-    await inStore(async () => {
-      const account = await load()
-      // Unread, it may still hold the old hashes: they are forgotten only once it has been written without them.
-      if (!account) throw new Error('no sync record to clear')
-      await deps.store.save({ ...account, syncedHash: undefined, localHash: undefined })
-    })
-    unforgotten = false
-    return true
-  }
-
   // Resolves to true once this computer and Drive have been compared and the outcome dealt with.
   const reconcile = async (mine: number, account: GoogleAccount): Promise<boolean> => {
-    await forgetIfLost()
-    const lossesBefore = losses
-    // Read after that check, not before: a save may have cleared the record since this look began.
-    const record = await load()
     const drive = deps.makeDrive(tokenFor(mine))
     const place = await locate(drive, mine, account)
-    const { state: current, changedAt } = await deps.local.snapshot()
-    comparedAt = changedAt === null ? null : losses
+    const seen = await deps.local.snapshot()
+    const { state: current, changedAt, lineage } = seen
     const text = driveTextOf(current)
     const hash = hashOf(text)
     const { file } = place
-    // The record no longer counts if the settings were lost during this look.
-    const synced = record && losses === lossesBefore ? syncedOf(record) : null
+    // The last sync says nothing about settings of another lineage, as those saved over lost ones are. With no
+    // settings here at the time, it recorded none: whatever there is now was written on top of what Drive held.
+    const synced = account.lineage === undefined || account.lineage === lineage ? syncedOf(account) : null
     const action = decideSync({ local: { exists: changedAt !== null, hash, changedAt }, remote: file, synced })
-    if (!file || action === 'upload') return upload(drive, mine, place, text, changedAt)
+    if (!file || action === 'upload') return upload(drive, mine, place, text, seen)
     if (action === 'none') {
-      await settle(mine, file.hash === hash ? inSync(hash) : {})
+      await settle(mine, { ...(file.hash === hash ? inSync(hash) : {}), lineage: lineage ?? undefined })
       return true
     }
-    // An answer counts only while no settings have been lost since those it was given about were read.
-    const answered = action === 'choose' && answer?.hash === file.hash && answer.losses === losses ? answer.keep : null
-    if (answered === 'local') return upload(drive, mine, place, text, changedAt)
+    // An answer counts only for the settings it was given about, not for others saved over their loss.
+    const answered = action === 'choose' && answer?.hash === file.hash && answer.lineage === lineage ? answer.keep : null
+    if (answered === 'local') return upload(drive, mine, place, text, seen)
     const theirs = question?.hash === file.hash ? question.text : await drive.download(file.id)
     const remote = remoteStateFrom(theirs)
-    if (!remote) return upload(drive, mine, place, text, changedAt)
+    if (!remote) return upload(drive, mine, place, text, seen)
     if (action === 'download' || answered === 'drive') return apply(mine, remote, file.hash, current.rev)
     if (mine !== generation) return false
     succeeded()
     question = {
       hash: file.hash,
+      lineage,
       text: theirs,
       drive: remote,
-      losses: comparedAt,
       choice: { id: hashOf(`${file.hash}\n${hash}`), local: summaryOf(current, changedAt), drive: summaryOf(remote, file.changedAt) },
     }
     return true
@@ -460,14 +434,15 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   const beforeSave = async (): Promise<void> => {
     if (!deps.client) return
     const mine = generation
-    // Settings lost since the last look are looked at again before anything is written over them, however recent it was.
-    const lost = await forgetIfLost().catch(() => false)
-    if (lost) checkedAt = 0
+    // With no settings here, Drive is looked at however recent the last look, so that its copy comes back before this
+    // save writes over the defaults.
+    const missing = await deps.local.changedAt().then((at) => at === null, () => false)
+    if (missing) checkedAt = 0
     // Once Drive has not answered in time, saves stop waiting for it for a minute.
     if (!stale() || deps.now() - stalledAt < FRESH_MS || !(await load())?.refreshToken) return
     const underway = running
     // A failure that came back at once costs a save next to nothing to try again, as when a computer has just woken.
-    const spacing = lost ? 0 : failedFast ? SAVE_RETRY_MS : FRESH_MS
+    const spacing = missing ? 0 : failedFast ? SAVE_RETRY_MS : FRESH_MS
     const cycle = underway ?? (attemptDue(spacing) ? requestCycle() : null)
     // A look already under way has used up part of the wait.
     const left = underway ? SAVE_WAIT_MS - (deps.now() - attemptedAt) : SAVE_WAIT_MS
@@ -558,7 +533,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       if (keep === 'local') await deps.local.keepCopy(asked.text)
       if (mine !== generation) return
       question = null
-      answer = { keep, hash: asked.hash, losses: asked.losses }
+      answer = { keep, hash: asked.hash, lineage: asked.lineage }
       if (keep === 'local') return runCycle()
       await deps.local
         .read()

@@ -1,11 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { access, copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { holdsLists, normalizeState } from '../shared/normalizeState'
 import type { AppState } from '../shared/types'
 import { writeAtomic } from './atomicWrite'
 
-// A superseded save wrote nothing: the same page had already written a newer one.
-export type SaveOutcome = { ok: true; rev: number; superseded?: true } | { ok: false; reason: 'conflict' }
+// A superseded save wrote nothing: the same page had already written a newer one. The lineage is that of the file
+// written.
+export type SaveOutcome = { ok: true; rev: number; lineage?: string; superseded?: true } | { ok: false; reason: 'conflict' }
 
 // The page a save comes from, and which of that page's sends it is.
 export type SaveBy = { page: string; seq: number }
@@ -21,8 +23,9 @@ export type LocalStateFile = StateStore & {
   keepCopy: (text: string) => Promise<void>
   // Null when there is no file, or none that can be read as settings.
   changedAt: () => Promise<number | null>
-  // The settings and the time they changed as they stand together, with no save in between.
-  snapshot: () => Promise<{ state: AppState; changedAt: number | null }>
+  // The settings, the time they changed and their lineage as they stand together, with no save in between. Time and
+  // lineage are null while there are no settings.
+  snapshot: () => Promise<{ state: AppState; changedAt: number | null; lineage: string | null }>
 }
 
 // The saves a page has written in a row, with nobody else's in between: the revision the first was based on, and the
@@ -60,12 +63,13 @@ const holdsSettings = (text: string): boolean => {
   }
 }
 
-const savedOnOf = (text: string): string | null => {
+// A text the file keeps beside the state, empty when it has none.
+const keptIn = (text: string, field: 'savedOn' | 'lineage'): string => {
   try {
-    const savedOn = (JSON.parse(text) as { savedOn?: unknown } | null)?.savedOn
-    return typeof savedOn === 'string' && savedOn.length > 0 ? savedOn : null
+    const value = (JSON.parse(text) as Record<string, unknown> | null)?.[field]
+    return typeof value === 'string' ? value : ''
   } catch {
-    return null
+    return ''
   }
 }
 
@@ -154,11 +158,14 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     // A copy brought from elsewhere takes a revision no open page can hold. Counting on from the file is not enough:
     // lost settings read as revision 1, so the count would pass again through revisions pages were already given.
     const rev = replacing ? Math.max(current.rev + 1, moment.getTime()) : current.rev + 1
+    // The lineage names these settings through every write over them. Those written where there were none start
+    // another, which tells them apart from the ones lost.
+    const lineage = text !== null && holdsSettings(text) ? keptIn(text, 'lineage') : randomUUID()
     await mkdir(dir, { recursive: true })
-    if (text !== null && (replacing || savedOnOf(text) !== today)) await backUp(moment, replacing)
-    await writeAtomic(file, JSON.stringify({ ...normalizeState(state), rev, savedOn: today }, null, 2))
+    if (text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
+    await writeAtomic(file, JSON.stringify({ ...normalizeState(state), rev, savedOn: today, lineage }, null, 2))
     run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
-    return { ok: true, rev }
+    return { ok: true, rev, lineage }
   }
 
   const queued = <T>(work: () => Promise<T>): Promise<T> => {
@@ -174,18 +181,27 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
       await rotate()
     })
 
-  const changedAt = async (): Promise<number | null> => {
+  // The file as it stands, and when its settings changed, if it holds any.
+  const onFile = async (): Promise<{ text: string | null; changedAt: number | null }> => {
     try {
       const { mtimeMs } = await stat(file)
+      const text = await readFile(file, 'utf8')
       // The defaults read in place of unreadable settings must never pass for this computer's.
-      return holdsSettings(await readFile(file, 'utf8')) ? mtimeMs : null
+      return { text, changedAt: holdsSettings(text) ? mtimeMs : null }
     } catch (error) {
-      if (isMissing(error)) return null
+      if (isMissing(error)) return { text: null, changedAt: null }
       throw error
     }
   }
 
-  const snapshot = () => queued(async () => ({ changedAt: await changedAt(), state: await read() }))
+  const changedAt = async (): Promise<number | null> => (await onFile()).changedAt
+
+  const snapshot = () =>
+    queued(async () => {
+      const { text, changedAt } = await onFile()
+      const lineage = text === null || changedAt === null ? null : keptIn(text, 'lineage')
+      return { state: await parse(text), changedAt, lineage }
+    })
 
   return {
     read,

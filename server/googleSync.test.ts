@@ -137,7 +137,7 @@ const fakeAuth = (google: Google, clock: { at: number }) => {
 
 const computer = (google: Google, initial: AppState | null = null, saved: unknown = null) => {
   const clock = { at: NOW }
-  const local = { state: initial, changedAt: initial ? NOW - MINUTE : (null as number | null), refusals: 0, keepFails: false, keeping: undefined as Promise<void> | undefined, reportedTime: undefined as number | undefined, timing: undefined as Promise<void> | undefined, replacing: undefined as Promise<void> | undefined }
+  const local = { state: initial, changedAt: initial ? NOW - MINUTE : (null as number | null), refusals: 0, keepFails: false, keeping: undefined as Promise<void> | undefined, reportedTime: undefined as number | undefined, replacing: undefined as Promise<void> | undefined, lineage: initial ? '' : (null as string | null), lineages: 0 }
   const kept: string[] = []
   const copies: AppState[] = []
   const replaced: AppState[] = []
@@ -147,6 +147,12 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
   const tokens: string[] = []
   const { auth, holdExchange, holdRefresh } = fakeAuth(google, clock)
   const read = async () => local.state ?? normalizeState(null)
+  // As the real store: a write over settings keeps their lineage, and one over none starts another.
+  const write = (state: AppState, changedAt: number): void => {
+    if (local.changedAt === null) local.lineage = `lineage-${(local.lineages += 1)}`
+    local.state = state
+    local.changedAt = changedAt
+  }
   const sync = createGoogleSync({
     client: CLIENT,
     auth,
@@ -162,13 +168,8 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
       ),
     local: {
       read,
-      changedAt: async () => {
-        const wait = local.timing
-        local.timing = undefined
-        await wait
-        return local.reportedTime ?? local.changedAt
-      },
-      snapshot: async () => ({ state: await read(), changedAt: local.changedAt }),
+      changedAt: async () => local.reportedTime ?? local.changedAt,
+      snapshot: async () => ({ state: await read(), changedAt: local.changedAt, lineage: local.changedAt === null ? null : local.lineage }),
       keepCopy: async (text) => {
         if (local.keepFails) throw new Error('disk full')
         await local.keeping
@@ -182,9 +183,8 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
           return { ok: false, reason: 'conflict' }
         }
         if (local.state) copies.push(local.state)
-        local.state = { ...normalizeState(state), rev: current.rev + 1 }
-        local.changedAt = clock.at
-        return { ok: true, rev: local.state.rev }
+        write({ ...normalizeState(state), rev: current.rev + 1 }, clock.at)
+        return { ok: true, rev: current.rev + 1, lineage: local.lineage as string }
       },
     },
     store: {
@@ -220,9 +220,8 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
   const save = async (state: AppState, baseRev: number): Promise<SaveOutcome> => {
     const current = await read()
     if (baseRev !== current.rev) return { ok: false, reason: 'conflict' }
-    local.state = { ...normalizeState(state), rev: current.rev + 1 }
-    local.changedAt = clock.at
-    return { ok: true, rev: local.state.rev }
+    write({ ...normalizeState(state), rev: current.rev + 1 }, clock.at)
+    return { ok: true, rev: current.rev + 1 }
   }
   // The saves of the app, the program for AI apps and the alert monitor, as the server wires them.
   const saves = trackSaves({ read, save }, { beforeSave: () => sync.beforeSave(), saved: () => sync.localChanged() })
@@ -244,8 +243,7 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
   }
   const edit = (symbol: string, at = clock.at) => {
     const current = local.state ?? normalizeState(null)
-    local.state = { ...current, symbol, rev: current.rev + 1 }
-    local.changedAt = at
+    write({ ...current, symbol, rev: current.rev + 1 }, at)
     sync.localChanged()
   }
   return { sync, clock, local, copies, kept, replaced, account, gate, tokens, saves, change, delays, fire, signIn, edit, holdExchange, holdRefresh }
@@ -406,7 +404,7 @@ test('Should do nothing without a Google client', async () => {
       replace: async () => ({ ok: true, rev: 2 }),
       keepCopy: async () => undefined,
       changedAt: async () => NOW,
-      snapshot: async () => ({ state: DEFAULT_STATE, changedAt: NOW }),
+      snapshot: async () => ({ state: DEFAULT_STATE, changedAt: NOW, lineage: '' }),
     },
     store: { load: async () => ({ email: 'ana@example.com', refreshToken: 'r' }), save: async () => undefined, clear: async () => undefined },
     onReplaced: () => undefined,
@@ -473,6 +471,7 @@ test('Should create doji/state.json from this computer the first time, with no s
     fileId: 'file-1',
     syncedHash: hashOf(driveTextOf(stateWith('KO'))),
     localHash: hashOf(driveTextOf(stateWith('KO'))),
+    lineage: '',
     lastSyncAt: '2026-11-27T12:00:00.000Z',
   })
   const status = await pc.sync.status()
@@ -1523,38 +1522,16 @@ test('Should ask before uploading what was saved offline over settings lost sinc
   expect(google.uploads).toEqual([])
 })
 
-test('Should still save over lost settings when the sync record cannot be written, and upload nothing by itself', async () => {
+test('Should ask after lost settings were saved over, though the sync record could not be written then', async () => {
   const { google, pc } = await synced()
   breakSettings(pc)
   pc.account.refuses = true
+  google.box.down = 'offline'
   pc.clock.at = NOW + 1_000
   expect(await pc.change({ symbol: 'MSFT' })).toMatchObject({ ok: true })
-  await pc.fire(3_000)
-  expect(await pc.sync.status()).toMatchObject({ sync: 'failed' })
-  expect(google.uploads).toEqual([])
   pc.account.refuses = false
+  google.box.down = null
   await pc.sync.syncNow()
-  expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
-  expect(google.uploads).toEqual([])
-  expect(google.stored()).toBe(driveTextOf(stateWith('KO')))
-})
-
-test('Should not upload on a record that a save cleared after the look had begun', async () => {
-  const { google, pc } = await synced()
-  breakSettings(pc)
-  pc.account.refuses = true
-  pc.clock.at = NOW + 1_000
-  await pc.change({ symbol: 'MSFT' })
-  pc.account.refuses = false
-  const timing = held()
-  pc.local.timing = timing.wait
-  const looking = pc.sync.syncNow()
-  await idle()
-  const saving = pc.change({ symbol: 'NVDA' })
-  await idle()
-  timing.open()
-  await looking
-  await saving
   expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
   expect(google.uploads).toEqual([])
   expect(google.stored()).toBe(driveTextOf(stateWith('KO')))
@@ -1655,6 +1632,90 @@ test('Should compare the settings with the time of change seen together with the
   await pc.sync.syncNow()
   expect(pc.local.state?.symbol).toBe('MSFT')
   expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+})
+
+test.each([
+  [
+    'offline',
+    async (google: Google, pc: ReturnType<typeof computer>) => {
+      google.box.down = 'offline'
+      expect(await pc.change({ symbol: 'MSFT' })).toMatchObject({ ok: true })
+      google.box.down = null
+    },
+  ],
+  [
+    'not answering',
+    async (_google: Google, pc: ReturnType<typeof computer>) => {
+      const drive = held()
+      pc.gate.wait = () => drive.wait
+      const saving = watched(pc.change({ symbol: 'MSFT' }))
+      await idle()
+      await pc.fire(5_000)
+      expect(saving).toMatchObject({ done: true, value: { ok: true } })
+      drive.open()
+      await idle()
+    },
+  ],
+])('Should upload the first change of a new computer without asking, made while Drive is %s', async (_name, change) => {
+  const google = fakeGoogle()
+  const pc = computer(google)
+  await pc.signIn()
+  pc.clock.at = NOW + 1_000
+  await change(google, pc)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+})
+
+test('Should upload an edit made after choosing this computer while offline', async () => {
+  const { google, pc } = await differing()
+  google.box.down = 'offline'
+  await choose(pc, 'local')
+  expect(await pc.change({ symbol: 'MSFT' })).toMatchObject({ ok: true })
+  google.box.down = null
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+})
+
+test.each([
+  ['it downloaded', null],
+  ['it found the same as in Drive', stateWith('NVDA')],
+])('Should record the lineage of the settings %s', async (_name, initial) => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('NVDA')), NOW - MINUTE)
+  const pc = computer(google, initial)
+  if (initial) pc.local.lineage = 'mine'
+  await pc.signIn()
+  expect(pc.local.lineage).toBe(initial ? 'mine' : 'lineage-1')
+  expect(pc.account.saved).toMatchObject({ lineage: pc.local.lineage })
+})
+
+test('Should record the lineage of the settings it uploads', async () => {
+  const { pc } = await synced()
+  pc.local.lineage = 'mine'
+  pc.account.saved = { ...(pc.account.saved as object), lineage: 'mine' }
+  pc.edit('MSFT')
+  await pc.fire(3_000)
+  expect(pc.account.saved).toMatchObject({ lineage: 'mine' })
+})
+
+test('Should record no lineage once there are no settings here to compare', async () => {
+  const { google, pc } = await synced()
+  breakSettings(pc)
+  google.files[0].trashed = true
+  await pc.sync.syncNow()
+  expect(pc.account.saved).toMatchObject({ fileId: 'file-2' })
+  expect(pc.account.saved).not.toHaveProperty('lineage')
+})
+
+test('Should ask about settings of another lineage than the ones last synced, however they got here', async () => {
+  const { google, pc } = await synced()
+  pc.edit('MSFT')
+  pc.local.lineage = 'another'
+  await pc.fire(3_000)
+  expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
+  expect(google.uploads).toEqual([])
 })
 
 // A sync under way that has begun to replace the settings of this computer with a newer copy of Drive.
@@ -1866,7 +1927,7 @@ test.each([
   expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
 })
 
-test('Should keep distrusting the last sync while its record cannot be read', async () => {
+test('Should ask after lost settings were saved over while the sync record could not be read', async () => {
   const { google, pc } = await synced()
   pc.account.failReads = Infinity
   breakSettings(pc)
@@ -2017,34 +2078,73 @@ test('Should not hold against a new sign-in a wait begun before it', async () =>
 const onDisk = async (google: Google) => {
   const file = join(await mkdtemp(join(tmpdir(), 'doji-sync-')), 'state.json')
   const clock = { at: NOW }
-  const store = createStateStore(file, () => new Date(clock.at))
-  let account: unknown = null
-  const { auth } = fakeAuth(google, clock)
-  const sync = createGoogleSync({
-    client: CLIENT,
-    auth,
-    makeDrive: (token) => google.drive(token, async () => undefined),
-    local: store,
-    store: {
-      load: async () => account,
-      save: async (data) => {
-        account = JSON.parse(JSON.stringify(data))
+  const record = { saved: null as unknown, refuses: false }
+  // Starting doji again keeps nothing but the two files.
+  const start = () => {
+    const store = createStateStore(file, () => new Date(clock.at))
+    const { auth } = fakeAuth(google, clock)
+    const sync = createGoogleSync({
+      client: CLIENT,
+      auth,
+      makeDrive: (token) => google.drive(token, async () => undefined),
+      local: store,
+      store: {
+        load: async () => record.saved,
+        save: async (data) => {
+          if (record.refuses) throw new Error('disk full')
+          record.saved = JSON.parse(JSON.stringify(data))
+        },
+        clear: async () => {
+          record.saved = null
+        },
       },
-      clear: async () => {
-        account = null
-      },
-    },
-    onReplaced: () => undefined,
-    now: () => clock.at,
-    setTimer: () => null,
-    clearTimer: () => undefined,
-  })
-  const saves = trackSaves(store, { beforeSave: () => sync.beforeSave(), saved: () => sync.localChanged() })
-  await sync.signIn()
-  await sync.finishSignIn(new URLSearchParams({ code: 'c1', state: 's1' }))
-  await sync.syncNow()
-  return { file, clock, store, sync, saves }
+      onReplaced: () => undefined,
+      now: () => clock.at,
+      setTimer: () => null,
+      clearTimer: () => undefined,
+    })
+    const saves = trackSaves(store, { beforeSave: () => sync.beforeSave(), saved: () => sync.localChanged() })
+    return { store, sync, saves }
+  }
+  const first = start()
+  await first.sync.signIn()
+  await first.sync.finishSignIn(new URLSearchParams({ code: 'c1', state: 's1' }))
+  await first.sync.syncNow()
+  return { file, clock, record, restart: start, ...first }
 }
+
+test.each([
+  ['', false],
+  [' and the sync record could not be written then', true],
+])('Should ask, not upload, after lost settings were saved over offline, though doji restarted since%s', async (_name, refuses) => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
+  const pc = await onDisk(google)
+  google.box.down = 'offline'
+  await rm(pc.file)
+  pc.clock.at += 2 * MINUTE
+  pc.record.refuses = refuses
+  expect(await pc.saves.save(stateWith('MSFT'), 1)).toMatchObject({ ok: true })
+  pc.record.refuses = false
+  google.box.down = null
+  const again = pc.restart()
+  await again.sync.syncNow()
+  expect(await again.sync.status()).toMatchObject({ sync: 'choose' })
+  expect(google.uploads).toEqual([])
+  expect(google.stored()).toBe(driveTextOf(stateWith('KO')))
+})
+
+test('Should upload what is saved after a restart over the settings it last synced, without the lineage', async () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
+  const again = (await onDisk(google)).restart()
+  const shown = await again.saves.read()
+  expect(await again.saves.save({ ...shown, symbol: 'MSFT' }, shown.rev)).toMatchObject({ ok: true })
+  await again.sync.syncNow()
+  expect(await again.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+  expect(google.stored()).not.toContain('lineage')
+})
 
 test.each([
   ['deleted', (file: string) => rm(file)],

@@ -36,6 +36,8 @@ const makeStore = async () => {
   return { store, dir: join(dir, 'nested'), file, advanceDays, advanceSeconds, broughtAt, replaced }
 }
 
+const wrote = (rev: number) => ({ ok: true, rev, lineage: expect.any(String) })
+
 test('Should return the defaults when the file does not exist', async () => {
   const { store } = await makeStore()
   expect(await store.read()).toEqual(DEFAULT_STATE)
@@ -44,7 +46,7 @@ test('Should return the defaults when the file does not exist', async () => {
 test('Should round-trip a state through disk', async () => {
   const { store, dir } = await makeStore()
   const state: AppState = { ...DEFAULT_STATE, theme: 'light', symbol: 'KO', lines: { KO: [validLine] } }
-  expect(await store.save(state, 1)).toEqual({ ok: true, rev: 2 })
+  expect(await store.save(state, 1)).toEqual(wrote(2))
   expect(await store.read()).toEqual({ ...state, rev: 2 })
   expect(await readdir(dir)).toEqual(['state.json'])
 })
@@ -79,7 +81,7 @@ test('Should accept a chain of saves each based on the previous one', async () =
   const { store } = await makeStore()
   const first = await store.save({ ...DEFAULT_STATE, symbol: 'KO' }, 1)
   const second = await store.save({ ...DEFAULT_STATE, symbol: 'MSFT' }, first.ok ? first.rev : -1)
-  expect(second).toEqual({ ok: true, rev: 3 })
+  expect(second).toEqual(wrote(3))
   expect((await store.read()).symbol).toBe('MSFT')
 })
 
@@ -128,7 +130,7 @@ test('Should keep a copy of the file it replaces even when today already has one
   await store.save({ ...DEFAULT_STATE, symbol: 'KO' }, 1)
   advanceDays(1)
   await store.save({ ...DEFAULT_STATE, symbol: 'MSFT' }, 2)
-  expect(await store.replace({ ...DEFAULT_STATE, symbol: 'NVDA' }, 3)).toEqual({ ok: true, rev: broughtAt() })
+  expect(await store.replace({ ...DEFAULT_STATE, symbol: 'NVDA' }, 3)).toEqual(wrote(broughtAt()))
   expect((await store.read()).symbol).toBe('NVDA')
   expect((await readdir(dir)).sort()).toEqual(['state.json', 'state.json.bak-2026-11-24', 'state.json.bak-2026-11-24-120000'])
   const daily = JSON.parse(await readFile(join(dir, 'state.json.bak-2026-11-24'), 'utf8')) as AppState
@@ -315,7 +317,7 @@ test('Should give the settings and the time they changed as they stand together,
 
 test('Should give the defaults and no time of change while there are no settings', async () => {
   const { store } = await makeStore()
-  expect(await store.snapshot()).toEqual({ state: DEFAULT_STATE, changedAt: null })
+  expect(await store.snapshot()).toEqual({ state: DEFAULT_STATE, changedAt: null, lineage: null })
 })
 
 test.each([
@@ -333,7 +335,7 @@ test.each([
     const rev = await replaced({ ...DEFAULT_STATE, symbol: 'NVDA' }, 1)
     expect(rev).toBeGreaterThan(Math.max(...shown))
     for (const held of shown.slice(1)) expect(await store.save(DEFAULT_STATE, held)).toMatchObject({ ok: false })
-    expect(await store.save({ ...DEFAULT_STATE, symbol: 'NVDA' }, rev)).toEqual({ ok: true, rev: rev + 1 })
+    expect(await store.save({ ...DEFAULT_STATE, symbol: 'NVDA' }, rev)).toEqual(wrote(rev + 1))
     shown.push(rev, rev + 1)
   }
 })
@@ -378,10 +380,10 @@ const showing = (symbol: string): AppState => ({ ...DEFAULT_STATE, symbol })
 
 test("Should write a page's newer save over what that page wrote since its base", async () => {
   const { store } = await makeStore()
-  expect(await store.save(showing('KO'), 1, by(1))).toEqual({ ok: true, rev: 2 })
-  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: true, rev: 3 })
-  expect(await store.save(showing('NVDA'), 2, by(4))).toEqual({ ok: true, rev: 4 })
-  expect(await store.save(showing('TSLA'), 1, by(5))).toEqual({ ok: true, rev: 5 })
+  expect(await store.save(showing('KO'), 1, by(1))).toEqual(wrote(2))
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual(wrote(3))
+  expect(await store.save(showing('NVDA'), 2, by(4))).toEqual(wrote(4))
+  expect(await store.save(showing('TSLA'), 1, by(5))).toEqual(wrote(5))
   expect(await store.read()).toMatchObject({ symbol: 'TSLA', rev: 5 })
 })
 
@@ -409,7 +411,7 @@ test("Should go on taking a page's saves after refusing someone else's", async (
   const { store } = await makeStore()
   await store.save(showing('KO'), 1, by(1))
   expect(await store.save(showing('NVDA'), 1, by(1, 'page-b'))).toEqual({ ok: false, reason: 'conflict' })
-  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: true, rev: 3 })
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual(wrote(3))
 })
 
 test.each([
@@ -436,4 +438,56 @@ test('Should expect the revision on disk again after a restart', async () => {
   const { store, file } = await makeStore()
   await store.save(showing('KO'), 1, by(1))
   expect(await createStateStore(file).save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
+})
+
+const lineageIn = async (file: string): Promise<unknown> => (JSON.parse(await readFile(file, 'utf8')) as { lineage?: unknown }).lineage
+
+test('Should keep one lineage through the writes over its settings', async () => {
+  const { store, file } = await makeStore()
+  const first = await store.save(showing('KO'), 1)
+  const started = await lineageIn(file)
+  expect(started).toMatch(/\S/)
+  expect(first).toEqual({ ok: true, rev: 2, lineage: started })
+  expect(await store.save(showing('MSFT'), 2)).toMatchObject({ lineage: started })
+  expect(await store.replace(showing('NVDA'), 3)).toMatchObject({ lineage: started })
+  expect(await lineageIn(file)).toBe(started)
+})
+
+test('Should start no lineage over settings written before there were any', async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1)
+  await writeFile(file, JSON.stringify({ ...showing('KO'), rev: 5 }))
+  expect((await store.snapshot()).lineage).toBe('')
+  expect(await store.save(showing('MSFT'), 5)).toEqual({ ok: true, rev: 6, lineage: '' })
+  expect(await lineageIn(file)).toBe('')
+})
+
+test.each([
+  ['deleted', (file: string) => rm(file)],
+  ['broken', (file: string) => writeFile(file, '{ oops')],
+  ['emptied', (file: string) => writeFile(file, '{}')],
+  ['watchlist-less', (file: string) => writeFile(file, '{"version":1,"watchlists":[],"lineage":"left"}')],
+])('Should start another lineage when saving or copying over %s settings', async (_name, lose) => {
+  for (const write of ['save', 'replace'] as const) {
+    const { store, file } = await makeStore()
+    await store.save(showing('KO'), 1)
+    const before = await lineageIn(file)
+    await lose(file)
+    const outcome = await store[write](showing('MSFT'), 1)
+    const after = await lineageIn(file)
+    expect(after).toMatch(/\S/)
+    expect([before, 'left']).not.toContain(after)
+    expect(outcome).toMatchObject({ ok: true, lineage: after })
+  }
+})
+
+test('Should give the lineage together with the settings, and show it nowhere else', async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1)
+  const seen = await store.snapshot()
+  expect(seen.lineage).toBe(await lineageIn(file))
+  expect(seen.state).not.toHaveProperty('lineage')
+  expect(await store.read()).not.toHaveProperty('lineage')
+  await writeFile(file, '{}')
+  expect((await store.snapshot()).lineage).toBeNull()
 })
