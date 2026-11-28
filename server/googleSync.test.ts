@@ -1895,6 +1895,48 @@ test('Should sync as before once signed in again after signing out', async () =>
   expect(google.uploads).toEqual([driveTextOf(stateWith('MSFT'))])
 })
 
+// A sign-out whose record cannot be deleted, failing when asked to.
+const failingToLeave = (pc: ReturnType<typeof computer>) => {
+  let fail: () => void = () => undefined
+  pc.account.clearing = new Promise<void>((_done, reject) => (fail = () => reject(new Error('disk full'))))
+  const refused = expect(pc.sync.signOut()).rejects.toThrow('disk full')
+  return { refused, fail: () => (fail(), refused) }
+}
+
+test('Should keep syncing when signing out cannot delete the sign-in', async () => {
+  const { google, pc } = await synced()
+  pc.edit('MSFT', NOW + MINUTE)
+  const { fail } = failingToLeave(pc)
+  await idle()
+  await fail()
+  await idle()
+  // The change still waiting goes up, and Drive is looked at every five minutes again.
+  expect(google.uploads).toEqual([driveTextOf(stateWith('MSFT'))])
+  expect(pc.delays()).toEqual([5 * MINUTE])
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', email: 'ana@example.com' })
+  expect(google.revoked).toEqual([])
+})
+
+test('Should start nothing when a sign-out fails while another one is under way', async () => {
+  const { google, pc } = await synced()
+  pc.edit('MSFT', NOW + MINUTE)
+  const { fail } = failingToLeave(pc)
+  await idle()
+  const { done, forgotten } = leaving(pc)
+  await idle()
+  const looked = pc.tokens.length
+  await fail()
+  await pc.sync.syncNow()
+  await idle()
+  expect(pc.tokens).toHaveLength(looked)
+  expect(google.uploads).toEqual([])
+  forgotten()
+  await idle()
+  expect(done.value).toMatchObject({ sync: 'signedOut' })
+  expect(pc.account.saved).toBeNull()
+  expect(pc.delays()).toEqual([])
+})
+
 test('Should not sign in from a Google page that comes back while signing out', async () => {
   const { pc, syncing, open } = await replacingNow()
   await pc.sync.signIn()

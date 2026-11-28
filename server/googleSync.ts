@@ -552,6 +552,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   const signOut = async (): Promise<GoogleStatus> => {
     // Nothing starts from here on: only what is already being written is waited for.
     generation += 1
+    const mine = generation
     // A Google page still open must not sign this computer back in.
     deps.auth.cancel()
     await applying
@@ -560,7 +561,15 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     replacedRev = null
     failedFast = false
     const refreshToken = (await load())?.refreshToken
-    await inStore(() => deps.store.clear())
+    await inStore(() => deps.store.clear()).catch((error: unknown) => {
+      // Still signed in, so sync goes on, unless signing in or out has been asked for again since.
+      if (mine === generation) {
+        session = mine
+        pullLater()
+        background()
+      }
+      throw error
+    })
     if (refreshToken) await deps.auth.revoke(refreshToken)
     return status()
   }
