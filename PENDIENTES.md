@@ -58,11 +58,21 @@ A donde queremos llegar:
 - Pide los datos con su propio cliente HTTP, al que no le afecta la regla del navegador.
 - Trae de serie actualizaciones automáticas, firmadas con una clave propia gratuita.
 
-### La web de presentación, en GitHub Pages y desde el propio repo
+### La web de presentación, en GitHub Pages
 
-- **Qué:** una carpeta `site/` en el repo, publicada con GitHub Actions.
+- **Qué:** el repo `dojicharts/dojicharts.github.io`, publicado con GitHub Actions (ver la decisión de `dojicharts`).
 - **Por qué:** es gratis, no hay servidor y se actualiza con cada cambio en `main`.
-- Hoy la portada y la privacidad están en la rama `gh-pages` (<https://giansegura.github.io/doji/>), porque Google las necesitaba ya. Se pasarán a `site/` en la fase 2.
+- Hoy la portada y la privacidad están en la rama `gh-pages` (<https://giansegura.github.io/doji/>), porque Google las necesitaba ya. Pasan a `dojicharts.github.io` en la fase 0.
+
+### La organización `dojicharts` y su web
+
+- **Qué:** una organización de GitHub gratuita, `dojicharts`. El repo pasa a `dojicharts/doji`, y la web se publica en `https://dojicharts.github.io`. Decidido el 28/11/2026.
+- **Por qué:**
+  - es gratis;
+  - la dirección es corta y dice lo que es, en vez de colgar de un usuario personal;
+  - el proyecto queda listo por si algún día lo mantiene más gente.
+  - Al mover el repo, GitHub redirige solo los enlaces y los `git clone` antiguos.
+- **La web va en su propio repo,** `dojicharts/dojicharts.github.io`, porque GitHub solo publica la raíz de `dojicharts.github.io` desde un repo con ese nombre. Es la única excepción al repo único. La web enlaza a las descargas de `dojicharts/doji` (GitHub Releases), así que no hace falta copiar nada entre los dos repos.
 
 ### Idioma: inglés y español
 
@@ -76,16 +86,7 @@ A donde queremos llegar:
 
 ## Decisiones pendientes
 
-1. **La dirección de la web (antes de la fase 2).** Recomendación: crear una organización de GitHub gratuita llamada `dojicharts`, mover el repo allí (`dojicharts/doji`) y publicar la web en `https://dojicharts.github.io`.
-   - **Por qué:**
-     - es gratis;
-     - la dirección es corta y dice lo que es («doji charts») en vez de colgar de tu usuario;
-     - deja el proyecto listo por si algún día lo mantiene más gente.
-   - Al mover el repo, GitHub redirige solo los enlaces y los `git clone` antiguos.
-   - Hay que cambiar en Google Cloud la portada, la privacidad y el dominio autorizado a `dojicharts.github.io`. El cliente de Google no cambia.
-   - Nombres comprobados el 28/11/2026: `dojicharts`, `usedoji`, `getdoji` y `dojiapp` estaban libres en GitHub; `doji` y `doji-app`, cogidos. `usedoji` seguiría el patrón de `usecornercase`.
-   - La organización la creas tú, porque es una cuenta nueva.
-   - Un dominio propio (`doji.app`, unos 10–20 € al año) queda descartado por la norma de no pagar nunca.
+Ninguna por ahora.
 
 ---
 
@@ -95,8 +96,9 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 
 - [x] Crear el proyecto de Google Cloud `doji-516116`: Drive API activada, permiso `drive.file` y cliente de escritorio.
 - [x] Portada y política de privacidad públicas (rama `gh-pages`), que Google exige para publicar la app.
+- [ ] Crear la organización `dojicharts` (la creas tú), mover el repo a `dojicharts/doji` y publicar la portada y la privacidad en `https://dojicharts.github.io`.
 - [x] Primer inicio de sesión real: funciona, y Google acepta la vuelta a `/oauth/google`.
-- [ ] En «Información de la marca»: página principal `https://giansegura.github.io/doji/`, privacidad `https://giansegura.github.io/doji/privacidad` y dominio autorizado `giansegura.github.io`. Guardar.
+- [ ] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
 - [ ] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
 - [ ] Prueba con dos ordenadores (en local: dos doji en los puertos 4781 y 4782, con datos separados):
   - el segundo trae la configuración de Drive sin preguntar;
@@ -135,8 +137,8 @@ Objetivo: que doji use el Node LTS más reciente y la última versión de cada d
 
 Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue para su sistema.
 
-- [ ] **Mover la web a `site/`** en `main` y publicarla con GitHub Actions (Settings, Pages, Source «GitHub Actions»). Borrar después la rama `gh-pages`.
-  - Mantener las direcciones `/doji/` y `/doji/privacidad`, porque Google las tiene apuntadas.
+- [ ] **Mover la web al repo `dojicharts/dojicharts.github.io`** y publicarla con GitHub Actions (Settings, Pages, Source «GitHub Actions»). Borrar después la rama `gh-pages` de `doji`.
+  - La portada y la privacidad pasan a `https://dojicharts.github.io/` y `https://dojicharts.github.io/privacidad`, y así se apuntan en Google Cloud.
   - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll y falla; con «GitHub Actions» no pasa.
 - [ ] **En inglés y español**, con selector y el idioma del navegador por defecto. La guía, también en los dos.
 - [ ] **Diseño propio**, no una plantilla (usar la skill de frontend-design). Debe tener:
@@ -151,7 +153,7 @@ Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue pa
 - [ ] **Avisos legales:** «No es una recomendación de inversión» y «Los datos vienen de Yahoo Finance y pueden fallar o llegar con retraso». Ya están en el README; llevarlos a la web.
 - [ ] **Que se encuentre:** título y descripción para buscadores, imagen para cuando se comparte el enlace e icono.
 
-**Hecha cuando:** la web está en `site/`, se publica sola al mergear en `main` y alguien que no programa entiende qué es doji y cómo conseguirlo.
+**Hecha cuando:** la web está en `dojicharts.github.io`, se publica sola al mergear en su `main` y alguien que no programa entiende qué es doji y cómo conseguirlo.
 
 ## Fase 3: preparar el código para varias apps
 
@@ -178,7 +180,7 @@ doji/
 │   ├── server/    el doji de siempre: Node + core (npm start)
 │   ├── native/    Tauri 2: Mac, Windows y Linux (y móvil, si algún día se retoma)
 │   └── mcp/       el servidor MCP
-└── site/          la web de presentación
+└── (la web vive en dojicharts/dojicharts.github.io)
 ```
 
 - [ ] **Prueba previa (spike):** antes de mover nada, una app de Tauri mínima que pida a Yahoo el histórico de AAPL y lo pinte en el Mac. Confirma lo que da por hecho todo el plan: que Yahoo responde a la app sin servidor intermedio. También el *streaming* de precios en vivo, que va por WebSocket. Si falla, se replantea aquí y no a mitad de la fase 4.
