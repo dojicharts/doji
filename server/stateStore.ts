@@ -1,6 +1,6 @@
 import { access, copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { normalizeState } from '../shared/normalizeState'
+import { holdsLists, normalizeState } from '../shared/normalizeState'
 import type { AppState } from '../shared/types'
 import { writeAtomic } from './atomicWrite'
 
@@ -43,11 +43,10 @@ const asRegExpText = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 
 const byAge = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true })
 
+// A file read with the default lists holds no settings: doji never writes one without lists of its own.
 const holdsSettings = (text: string): boolean => {
   try {
-    const raw = JSON.parse(text) as { watchlists?: unknown; watchlist?: unknown } | null
-    // doji never writes settings without a watchlist. Old versions wrote a single one, as `watchlist`.
-    return Array.isArray(raw?.watchlists) || Array.isArray(raw?.watchlist)
+    return holdsLists(JSON.parse(text))
   } catch {
     return false
   }

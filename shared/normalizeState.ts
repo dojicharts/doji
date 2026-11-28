@@ -119,7 +119,8 @@ const toList = (raw: unknown): SymbolList | null => {
   }
 }
 
-const toLists = (source: Raw): SymbolList[] => {
+// The lists a state holds of its own: null when reading it would give the default ones instead.
+const ownLists = (source: Raw): SymbolList[] | null => {
   const seen = new Set<string>()
   const lists = (Array.isArray(source.watchlists) ? source.watchlists : [])
     .map(toList)
@@ -128,8 +129,12 @@ const toLists = (source: Raw): SymbolList[] => {
     .slice(0, MAX_LISTS)
   if (lists.length > 0) return lists
   if (Array.isArray(source.watchlist)) return [{ id: DEFAULT_LIST_ID, name: DEFAULT_LIST_NAME, items: toItems(source.watchlist) }]
-  return defaultLists()
+  return null
 }
+
+const toLists = (source: Raw): SymbolList[] => ownLists(source) ?? defaultLists()
+
+export const holdsLists = (raw: unknown): boolean => ownLists(asRecord(raw)) !== null
 
 const toPoint = (raw: unknown): LinePoint | null => {
   const point = asRecord(raw)

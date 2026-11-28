@@ -685,6 +685,7 @@ test.each([
   ['no version', JSON.stringify({ watchlists: [] })],
   ['another version', JSON.stringify({ version: 2, watchlists: [] })],
   ['no watchlists', JSON.stringify({ version: 1 })],
+  ['an empty list of watchlists', JSON.stringify({ version: 1, watchlists: [] })],
   ['an empty file', ''],
 ])('Should never replace the settings with a Drive file holding %s', async (_name, text) => {
   const { google, pc } = await synced()
@@ -1927,6 +1928,7 @@ test.each([
   ['broken', (file: string) => writeFile(file, '{ oops')],
   ['emptied', (file: string) => writeFile(file, '{}')],
   ['cut down to their version', (file: string) => writeFile(file, '{"version":1}')],
+  ['watchlist-less', (file: string) => writeFile(file, '{"version":1,"watchlists":[]}')],
 ])('Should refuse the save of an open page over %s settings and keep the newer copy of Drive', async (_name, lose) => {
   const google = fakeGoogle()
   google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
@@ -1942,6 +1944,16 @@ test.each([
     expect(google.stored()).toBe(newer)
     expect(await pc.saves.read()).toMatchObject({ symbol: 'KO', notes: { KO: 'from the other computer' } })
   }
+})
+
+test('Should bring the copy of Drive back over a file left without watchlists, and upload nothing', async () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
+  const pc = await onDisk(google)
+  await writeFile(pc.file, '{"version":1,"watchlists":[]}')
+  await pc.sync.syncNow()
+  expect(google.uploads).toEqual([])
+  expect(await pc.store.read()).toMatchObject({ symbol: 'KO' })
 })
 
 test('Should stop looking when stopped', async () => {

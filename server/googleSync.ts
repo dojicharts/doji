@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { symbolsOf } from '../shared/listItems'
-import { normalizeState } from '../shared/normalizeState'
+import { holdsLists, normalizeState } from '../shared/normalizeState'
 import type { AppState } from '../shared/types'
 import { type AccessToken, type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { GoogleClient } from './googleClient'
@@ -159,8 +159,8 @@ export const trackSaves = (store: StateStore, hooks: { beforeSave: () => Promise
 
 const remoteStateFrom = (text: string): AppState | null => {
   try {
-    const raw = JSON.parse(text) as { version?: unknown; watchlists?: unknown } | null
-    return raw?.version === 1 && Array.isArray(raw.watchlists) ? normalizeState(raw) : null
+    const raw = JSON.parse(text) as { version?: unknown } | null
+    return raw?.version === 1 && holdsLists(raw) ? normalizeState(raw) : null
   } catch {
     return null
   }

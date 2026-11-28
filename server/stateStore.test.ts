@@ -233,6 +233,8 @@ test.each([
   ['an empty object', '{ }'],
   ['only a version', '{"version":1}'],
   ['watchlists that are no list', '{"version":1,"watchlists":{}}'],
+  ['no watchlist at all', '{"version":1,"watchlists":[]}'],
+  ['only a watchlist without an id', '{"watchlists":[{"id":""}]}'],
 ])('Should count a file holding %s as one that says nothing about when settings changed', async (_name, text) => {
   const { store, dir, file } = await makeStore()
   await store.save(DEFAULT_STATE, 1)
