@@ -1433,6 +1433,47 @@ test.each(['local', 'drive'] as const)('Should apply nothing when the copy answe
   expect(pc.local.state?.symbol).toBe(keep === 'drive' ? 'TSLA' : 'KO')
 })
 
+const asked = async (pc: ReturnType<typeof computer>): Promise<string> => (await pc.sync.status()).choice?.id as string
+
+test('Should not apply the answer to a question that showed other settings of this computer', async () => {
+  const { google, pc } = await differing()
+  const first = await asked(pc)
+  breakSettings(pc)
+  google.box.down = 'offline'
+  expect(await pc.change({ symbol: 'MSFT' })).toMatchObject({ ok: true })
+  google.box.down = null
+  await pc.sync.syncNow()
+  const status = await pc.sync.choose('local', first)
+  expect(status).toMatchObject({ sync: 'choose' })
+  expect(status.choice?.id).not.toBe(first)
+  expect(pc.kept).toEqual([])
+  expect(google.uploads).toEqual([])
+  expect(await pc.sync.choose('local', status.choice?.id as string)).toMatchObject({ sync: 'idle' })
+  expect(pc.kept).toEqual([driveTextOf(stateWith('NVDA'))])
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT')))
+})
+
+test('Should ask under a new id once a change here has been seen', async () => {
+  const { google, pc } = await differing()
+  const first = await asked(pc)
+  pc.edit('MSFT')
+  await pc.fire(3_000)
+  const status = await pc.sync.choose('drive', first)
+  expect(status).toMatchObject({ sync: 'choose' })
+  expect(status.choice?.id).not.toBe(first)
+  expect(pc.local.state?.symbol).toBe('MSFT')
+  expect(google.uploads).toEqual([])
+})
+
+test('Should go on asking under the same id while both copies stay as shown', async () => {
+  const { pc } = await differing()
+  const first = await asked(pc)
+  pc.clock.at = NOW + 5 * MINUTE
+  await pc.fire(5 * MINUTE)
+  expect(await asked(pc)).toBe(first)
+  expect(await pc.sync.choose('drive', first)).toMatchObject({ sync: 'idle' })
+})
+
 test('Should send nothing to Drive with a token that arrived after signing out', async () => {
   const { google, pc } = await synced()
   const asked = pc.tokens.length

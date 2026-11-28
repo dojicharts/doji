@@ -26,7 +26,7 @@ export type GoogleStatus = {
   sync: GoogleSyncState
   signInUrl: string | null
   lastSyncAt: string | null
-  // The id names the copy of Drive described, so that an answer can say which one it is about.
+  // The id names the two copies described, so that an answer can say which question it is about.
   choice: { id: string; local: GoogleSummary; drive: GoogleSummary } | null
   replacedRev: number | null
 }
@@ -369,7 +369,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       text: theirs,
       drive: remote,
       losses: comparedAt,
-      choice: { id: file.hash, local: summaryOf(current, changedAt), drive: summaryOf(remote, file.changedAt) },
+      choice: { id: hashOf(`${file.hash}\n${hash}`), local: summaryOf(current, changedAt), drive: summaryOf(remote, file.changedAt) },
     }
     return true
   }
@@ -547,8 +547,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   const choose = async (keep: GoogleKeep, shown: string): Promise<GoogleStatus> => {
     await inTurn(async () => {
       const asked = question
-      // An answer about another copy than the one asked about now is dropped, and the person sees the new question.
-      if (!asked || asked.hash !== shown) return
+      // An answer to another question than the one asked now is dropped, and the person sees the new one.
+      if (!asked || asked.choice.id !== shown) return
       const mine = generation
       // Drive's copy is about to be written over: it is kept here first, and nothing changes if that fails.
       if (keep === 'local') await deps.local.keepCopy(asked.text)
