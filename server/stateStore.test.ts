@@ -434,6 +434,23 @@ test("Should refuse a page's save once the settings it wrote are gone", async ()
   expect(await store.save(showing('NVDA'), 2, by(2))).toEqual({ ok: false, reason: 'conflict' })
 })
 
+test("Should refuse a page's save when someone else wrote its revision again after the settings were lost", async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1, by(1))
+  await rm(file)
+  await store.save(showing('NVDA'), 1)
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
+  expect(await store.read()).toMatchObject({ symbol: 'NVDA', rev: 2 })
+})
+
+test("Should refuse a page's older save once the file was changed from outside doji", async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1, by(1))
+  await writeFile(file, JSON.stringify({ ...showing('NVDA'), rev: 7 }))
+  expect(await store.save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
+  expect(await store.read()).toMatchObject({ symbol: 'NVDA', rev: 7 })
+})
+
 test('Should expect the revision on disk again after a restart', async () => {
   const { store, file } = await makeStore()
   await store.save(showing('KO'), 1, by(1))
