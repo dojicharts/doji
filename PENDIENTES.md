@@ -100,6 +100,7 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 - [x] Primer inicio de sesión real: funciona, y Google acepta la vuelta a `/oauth/google`.
 - [ ] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
 - [ ] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
+- [ ] Si al publicar Google pide verificar la marca: verificar `dojicharts.github.io` en Google Search Console (gratis, con un archivo HTML en el repo de la web) y enviar la marca a revisión desde «Centro de verificación». Con solo `drive.file` no hace falta la revisión de permisos sensibles, que es la larga.
 - [ ] Prueba con dos ordenadores (en local: dos doji en los puertos 4781 y 4782, con datos separados; al acabar, pararlos y borrar los datos de prueba):
   - el segundo trae la configuración de Drive sin preguntar;
   - un cambio en uno llega al otro en un minuto como mucho;
@@ -271,7 +272,7 @@ Decidido el 28/11/2026: por ahora no. Lo que hay que saber para cuando se retome
   - una interfaz pensada para el móvil (lista y gráfico a pantalla completa, menús táctiles, dibujar con el dedo);
   - clientes de Google de tipo «Android» e «iOS»;
   - probar en móviles reales.
-- **Alertas:** los móviles limitan el trabajo en segundo plano (Android, como mucho cada 15 minutos; iOS, cuando él decide). Las alertas al momento seguirían siendo cosa del escritorio.
+- **Alertas:** los móviles limitan el trabajo en segundo plano (Android deja comprobar cada 15 minutos como mínimo, y el ahorro de batería puede retrasarlo más; iOS, cuando él decide). Las alertas al momento seguirían siendo cosa del escritorio.
 - **Coste:**
   - Android se puede publicar gratis (instalador en GitHub Releases o F-Droid); Google Play cuesta 25 $ una vez.
   - iOS exige la cuenta de Apple, 99 $ al año, y Apple podría rechazar una app que usa datos de Yahoo por una vía no oficial.
