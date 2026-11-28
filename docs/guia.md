@@ -140,7 +140,7 @@ La interfaz está en inglés: los nombres entre comillas son los que ves en pant
 
 ## Guardar en Google Drive
 
-Es opcional: sin iniciar sesión, doji funciona como siempre y no manda nada a Google. Si entras con tu cuenta, doji guarda una copia de tu configuración en tu propio Google Drive, para que no se pierda y te siga a cualquier ordenador donde abras doji. No hay ningún servidor nuestro: doji habla con tu Drive desde tu ordenador. La sección "Google Drive" de "Settings" solo sale si tu copia de doji tiene un [cliente de Google](#crear-el-cliente-de-google-quien-publica-doji).
+Es opcional: sin iniciar sesión, doji funciona como siempre y no manda nada a Google. Si entras con tu cuenta, doji guarda una copia de tu configuración en tu propio Google Drive, para que no se pierda y te siga a cualquier ordenador donde abras doji. No hay ningún servidor nuestro: doji habla con tu Drive desde tu ordenador. doji ya trae su [cliente de Google](#crear-el-cliente-de-google-quien-publica-doji), así que no hay que configurar nada.
 
 - **Iniciar sesión:** en "Settings", "Google Drive", "Sign in with Google". La página de Google se abre en otra pestaña; si el navegador la bloquea, usa "Open the Google page". El enlace vale diez minutos; si cerraste la página sin terminar, "Start again" abre otra. Google te pide permiso solo para los archivos que crea doji: no ve el resto de tu Drive. Al terminar, cierra esa pestaña y vuelve a doji.
 - **Dónde queda la copia:** en el archivo `state.json` de una carpeta `doji` en "Mi unidad". Lleva lo mismo que `data/state.json`: listas, dibujos, alertas, notas y posiciones. No se suben las claves de Telegram ni de Twelve Data, ni `data/cache/`, ni tu sesión de Google.
@@ -153,7 +153,7 @@ Es opcional: sin iniciar sesión, doji funciona como siempre y no manda nada a G
 
 ### Crear el cliente de Google (quien publica doji)
 
-Quien publica doji crea una sola vez el "cliente" con el que la app pide permiso a Google. Quien usa esa copia no tiene que hacer nada de esto: cada persona entra con su cuenta y sus datos van a su Drive.
+doji ya trae el suyo (proyecto `doji-516116`), así que esto solo hace falta si publicas tu propia copia de doji y quieres usar tu propio cliente. Quien la use no tiene que hacer nada: cada persona entra con su cuenta y sus datos van a su Drive.
 
 1. En <https://console.cloud.google.com>, crea un proyecto (por ejemplo, `doji`).
 2. "APIs y servicios" → "Biblioteca" → "Google Drive API" → "Habilitar".

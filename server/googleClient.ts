@@ -1,7 +1,7 @@
-// OWNER: paste here the "Desktop app" OAuth client of doji's Google Cloud project (docs/guia.md, "Crear el cliente de Google").
+// The "Desktop app" OAuth client of doji's Google Cloud project (doji-516116; docs/guia.md, "Crear el cliente de Google").
 // Google documents that an installed app's client secret is not treated as a secret.
-export const GOOGLE_CLIENT_ID = '' // PLACEHOLDER
-export const GOOGLE_CLIENT_SECRET = '' // PLACEHOLDER
+export const GOOGLE_CLIENT_ID = '149243741841-d17pv6u10f1lo45qm7c8bdi4mtct5kma.apps.googleusercontent.com'
+export const GOOGLE_CLIENT_SECRET = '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'
 
 export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 export const GOOGLE_CALLBACK_PATH = '/oauth/google'
