@@ -1,11 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { configDefaults, defineConfig } from 'vitest/config'
+import { HOST, serverPort } from './server/serverEnv.ts'
 
 export default defineConfig({
   plugins: [react()],
   server: {
     host: '127.0.0.1',
-    proxy: { '/api': 'http://127.0.0.1:4780' },
+    proxy: { '/api': `http://${HOST}:${serverPort(process.env)}` },
   },
   test: {
     exclude: [...configDefaults.exclude, 'experimentos/**'],

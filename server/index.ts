@@ -26,7 +26,7 @@ import { callbackPage, createGoogleSync, trackSaves } from './googleSync'
 import { type StateStore, createStateStore } from './stateStore'
 import { createStreamRoute } from './streamRoute'
 import { type TelegramFetch, createTelegram } from './telegram'
-import { removeFile, testHooksOn } from './serverEnv'
+import { HOST, removeFile, serverPort, testHooksOn } from './serverEnv'
 import { createWatchMetrics } from './watchMetrics'
 import { createProfileSource } from './provider/profile'
 import { createTwelveData } from './provider/twelveData'
@@ -35,8 +35,7 @@ import { createBackupKey } from './backupKey'
 import { createNewsCache } from './newsCache'
 import { createYahooSummary } from './provider/yahooSummary'
 
-const HOST = '127.0.0.1'
-const PORT = Number(process.env.PORT ?? 4780)
+const PORT = serverPort(process.env)
 const MAX_BODY_BYTES = 5 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = 8000
 const dataDir = resolve(process.env.DOJI_DATA_DIR ?? 'data')

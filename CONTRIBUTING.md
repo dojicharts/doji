@@ -23,7 +23,7 @@ npm install
 npm run dev   # servidor y Vite con recarga en caliente: http://127.0.0.1:5173
 ```
 
-doji guarda en `data/`. Para no tocar tus datos mientras pruebas: `DOJI_DATA_DIR=/tmp/doji-prueba npm run dev`. Cierra antes cualquier otro doji que tengas en marcha: `npm run dev` usa también el puerto 4780 y, si está ocupado, la app de desarrollo habla con ese otro doji y con sus datos.
+doji guarda en `data/`. Para no tocar tus datos mientras pruebas: `DOJI_DATA_DIR=/tmp/doji-prueba npm run dev`. Si otro doji ya usa el puerto 4780, `npm run dev` no arranca, para no enseñar ni cambiar sus datos: ciérralo, o usa otro puerto y otra carpeta con `PORT=4790 DOJI_DATA_DIR=/tmp/doji-dev-4790 npm run dev`.
 
 Qué hay en cada carpeta, en el [README](README.md#desarrollo).
 

@@ -8,7 +8,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite\"",
+    "dev": "tsx scripts/devGuard.ts && concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
     "start": "vite build && tsx server/index.ts",
     "test": "vitest run",
