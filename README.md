@@ -42,7 +42,7 @@ Con doji en marcha, registra este comando en tu aplicación. Cambia `<doji>` por
 claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/mcp/index.ts
 ```
 
-La IA no puede borrar listas ni los dibujos que hiciste tú, y no ve tus posiciones salvo que lo actives en "Settings". La configuración para otras aplicaciones y la lista de herramientas están en la [guía](docs/guia.md#conectar-tu-ia-mcp).
+La IA no puede borrar listas ni los dibujos que hiciste tú, y no ve cuántas acciones tienes ni a qué precio las compraste salvo que actives "Share positions with the AI" en "Settings". La configuración para otras aplicaciones y la lista de herramientas están en la [guía](docs/guia.md#conectar-tu-ia-mcp).
 
 ## Tus datos
 
