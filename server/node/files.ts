@@ -1,10 +1,8 @@
 import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Files } from '../../packages/core/ports'
-import { removeFile } from '../serverEnv'
 import { writeAtomic } from './atomicWrite'
-
-const isMissing = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'ENOENT'
+import { isMissing, removeFile } from './removeFile'
 
 const unlessMissing = <Found, Missing>(work: Promise<Found>, missing: Missing): Promise<Found | Missing> =>
   work.catch((error: unknown) => {
