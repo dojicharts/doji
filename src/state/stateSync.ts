@@ -2,6 +2,9 @@ import type { AppState } from '../../shared/types'
 
 export type SaveResult = { kind: 'saved'; rev: number } | { kind: 'conflict' } | { kind: 'failed' }
 
+// The page a save comes from, and which of that page's sends it is.
+export type SaveLink = { page: string; seq: number }
+
 export type StateSync = {
   loaded: (state: AppState) => void
   changed: (state: AppState) => void
@@ -12,7 +15,7 @@ export type StateSync = {
 }
 
 type SyncDeps = {
-  put: (state: AppState, keepalive: boolean, saved: AppState | null) => Promise<SaveResult>
+  put: (state: AppState, keepalive: boolean, bases: AppState[], link: SaveLink) => Promise<SaveResult>
   onSaved: () => void
   onConflict: () => void
   onFailed: () => void
@@ -22,12 +25,18 @@ type SyncDeps = {
   retryMs: number
 }
 
+type Sent = { state: AppState; seq: number }
+
 export const createStateSync = (deps: SyncDeps): StateSync => {
+  const page = Math.random().toString(36).slice(2)
+  let sends = 0
   let rev = 1
   let generation = 0
   let pending: AppState | null = null
-  let saved: AppState | null = null
-  let inFlight = false
+  // What the server may hold: the latest state known to be written, and those sent since that may have been.
+  let saved: Sent | null = null
+  let unconfirmed: Sent[] = []
+  let inFlight: Sent | null = null
   let timer: unknown = null
 
   const cancelTimer = (): void => {
@@ -43,6 +52,13 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     }, ms)
   }
 
+  // Answers may come in any order: neither the revision nor the state known to be written ever goes back.
+  const written = (sent: Sent, writtenRev: number): void => {
+    unconfirmed = unconfirmed.filter((other) => other.seq > sent.seq)
+    rev = Math.max(rev, writtenRev)
+    if (!saved || sent.seq > saved.seq) saved = sent
+  }
+
   const settle = (sent: AppState, result: SaveResult): void => {
     if (result.kind === 'conflict') {
       pending = null
@@ -54,8 +70,6 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
       schedule(deps.retryMs)
       return
     }
-    rev = result.rev
-    saved = sent
     if (pending !== sent) {
       schedule(deps.delayMs)
       return
@@ -65,14 +79,22 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
   }
 
   const send = (keepalive: boolean): void => {
-    if (inFlight || !pending) return
-    const sent = pending
+    const state = pending
+    // One save at a time, except as the page is left: the newest change then goes at once.
+    if (!state || (inFlight && (!keepalive || state === inFlight.state))) return
     const sentGeneration = generation
-    inFlight = true
-    deps.put({ ...sent, rev }, keepalive, saved).then((result) => {
+    sends += 1
+    const sent = { state, seq: sends }
+    const bases = [...(saved ? [saved] : []), ...unconfirmed].map((base) => base.state)
+    unconfirmed = [...unconfirmed.filter((other) => other.state !== state), sent]
+    inFlight = sent
+    deps.put({ ...state, rev }, keepalive, bases, { page, seq: sent.seq }).then((result) => {
       if (sentGeneration !== generation) return
-      inFlight = false
-      settle(sent, result)
+      if (result.kind === 'saved') written(sent, result.rev)
+      // Only the newest save says how things stand: the one it overtook may have been refused for being older.
+      if (inFlight !== sent) return
+      inFlight = null
+      settle(state, result)
     })
   }
 
@@ -80,9 +102,10 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     cancelTimer()
     generation += 1
     rev = state.rev
-    saved = state
+    saved = { state, seq: sends }
+    unconfirmed = []
     pending = null
-    inFlight = false
+    inFlight = null
   }
 
   const changed = (state: AppState): void => {
@@ -91,7 +114,7 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
   }
 
   const flush = (): void => {
-    if (!pending || inFlight) return
+    if (!pending) return
     cancelTimer()
     send(true)
   }
@@ -100,7 +123,7 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     loaded,
     changed,
     flush,
-    hasUnsaved: () => pending !== null || inFlight,
+    hasUnsaved: () => pending !== null || inFlight !== null,
     rev: () => rev,
     dispose: cancelTimer,
   }

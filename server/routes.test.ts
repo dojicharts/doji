@@ -1,7 +1,12 @@
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { expect, test } from 'vitest'
 import { type AppState, type CompanyProfile, DEFAULT_STATE, type History } from '../shared/types'
 import { type DataProvider, providerError } from './provider/yahoo'
+import { googleError } from './googleAuth'
+import type { GoogleStatus, GoogleSync } from './googleSync'
 import { type ApiResult, createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
+import type { SaveOutcome, StateStore } from './stateStore'
 import { type Telegram, isTelegramError, telegramError as telegramFailure } from './telegram'
 
 const EMPTY_PROFILE: CompanyProfile = {
@@ -41,6 +46,8 @@ type Overrides = {
   getHistory?: (symbol: string) => Promise<History>
   search?: DataProvider['search']
   quotes?: DataProvider['quotes']
+  google?: GoogleSync
+  state?: StateStore
 }
 
 const makeApi = (over: Overrides = {}) => {
@@ -141,6 +148,7 @@ const makeApi = (over: Overrides = {}) => {
     ...(over.testPrices ? { testPrices: over.testPrices } : {}),
     ...(over.backup ? { backup: over.backup } : {}),
     ...(over.testYahoo ? { testYahoo: over.testYahoo } : {}),
+    ...(over.google ? { google: over.google } : {}),
     backupKey: {
       status: async () => ({ configured: requested.backupKey.length > 0, source: 'Twelve Data' }),
       set: async (key) => {
@@ -160,7 +168,7 @@ const makeApi = (over: Overrides = {}) => {
         return symbol === 'SINLOGO' ? null : { bytes: Buffer.from('PNG'), contentType: 'image/png' }
       },
     },
-    state: {
+    state: over.state ?? {
       read: async () => ({ ...DEFAULT_STATE, symbol: 'KO' }),
       save: async (state, baseRev) => {
         if (baseRev !== 1) return { ok: false, reason: 'conflict' }
@@ -576,4 +584,227 @@ test('Should let the tests take Yahoo down only when the test hooks are on', asy
   const { call } = makeApi({ testYahoo: (down) => void downs.push(down) })
   expect(await call('PUT', '/api/test/yahoo', { down: true })).toEqual({ status: 200, body: { down: true } })
   expect(downs).toEqual([true])
+})
+
+const GOOGLE_STATUS: GoogleStatus = {
+  configured: true,
+  email: 'ana@example.com',
+  sync: 'idle',
+  signInUrl: null,
+  lastSyncAt: '2026-11-27T12:00:00.000Z',
+  choice: null,
+  replacedRev: null,
+}
+
+const fakeGoogle = (over: Partial<GoogleSync> = {}) => {
+  const asked: string[] = []
+  const answer = (what: string) => async () => {
+    asked.push(what)
+    return GOOGLE_STATUS
+  }
+  const google: GoogleSync = {
+    status: answer('status'),
+    signIn: async () => {
+      asked.push('sign in')
+      return { url: 'https://accounts.example/sign-in' }
+    },
+    finishSignIn: async () => undefined,
+    syncNow: answer('sync'),
+    choose: async (keep, shown) => answer(`keep ${keep} of ${shown}`)(),
+    signOut: answer('sign out'),
+    localChanged: () => undefined,
+    beforeSave: async () => undefined,
+    freshen: () => undefined,
+    start: async () => undefined,
+    stop: () => undefined,
+    ...over,
+  }
+  return { google, asked }
+}
+
+test('Should say how Google Drive stands, sign in, sync, choose and sign out', async () => {
+  const { google, asked } = fakeGoogle()
+  const { call } = makeApi({ google })
+  expect(await call('GET', '/api/google')).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(await call('POST', '/api/google/sign-in')).toEqual({ status: 200, body: { url: 'https://accounts.example/sign-in' } })
+  expect(await call('POST', '/api/google/sync')).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(await call('PUT', '/api/google/choice', { keep: 'local', choice: 'copy-1' })).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(await call('PUT', '/api/google/choice', { keep: 'drive', choice: 'copy-2' })).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(await call('DELETE', '/api/google')).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(asked).toEqual(['status', 'sign in', 'sync', 'keep local of copy-1', 'keep drive of copy-2', 'sign out'])
+  expect(expectsBody('PUT')).toBe(true)
+})
+
+test('Should refuse to choose anything but this computer or Drive, about a copy it names', async () => {
+  const { google, asked } = fakeGoogle()
+  const { call } = makeApi({ google })
+  const bodies = [null, 'drive', {}, { keep: 'both', choice: 'copy-1' }, { keep: 1, choice: 'copy-1' }, { keep: 'drive' }, { keep: 'local', choice: 7 }]
+  const results = await Promise.all(bodies.map((body) => call('PUT', '/api/google/choice', body)))
+  expect(results).toEqual(bodies.map(() => ({ status: 400, body: { error: 'invalid_choice' } })))
+  expect(asked).toEqual([])
+})
+
+test.each([
+  ['not_configured', 409],
+  ['invalid_state', 400],
+  ['denied', 400],
+  ['expired', 409],
+  ['offline', 502],
+  ['unavailable', 502],
+] as const)('Should answer a %s failure of Google with %i', async (kind, status) => {
+  const { google } = fakeGoogle({
+    signIn: async () => {
+      throw googleError(kind)
+    },
+  })
+  expect(await makeApi({ google }).call('POST', '/api/google/sign-in')).toEqual({ status, body: { error: kind } })
+})
+
+test('Should have no Google routes when doji runs without Google', async () => {
+  const { call } = makeApi()
+  const results = await Promise.all([
+    call('GET', '/api/google'),
+    call('POST', '/api/google/sign-in'),
+    call('POST', '/api/google/sync'),
+    call('PUT', '/api/google/choice', { keep: 'local', choice: 'copy-1' }),
+    call('DELETE', '/api/google'),
+  ])
+  expect(results).toEqual(results.map(() => ({ status: 404, body: { error: 'not_found' } })))
+})
+
+// A store that writes whatever it is given, whose first write can be held back as a wait for Google Drive does.
+const keptState = () => {
+  const box = { state: { ...DEFAULT_STATE, symbol: 'KO' } as AppState, held: null as Promise<void> | null, fails: false }
+  const asked: { baseRev: number; by: unknown }[] = []
+  const store: StateStore = {
+    read: async () => box.state,
+    save: async (state, baseRev, by) => {
+      asked.push({ baseRev, by })
+      const wait = box.held
+      box.held = null
+      await wait
+      if (box.fails) {
+        box.fails = false
+        throw new Error('disk full')
+      }
+      box.state = { ...state, rev: box.state.rev + 1 }
+      return { ok: true, rev: box.state.rev }
+    },
+  }
+  const hold = () => {
+    let open: () => void = () => undefined
+    box.held = new Promise<void>((done) => (open = done))
+    return () => open()
+  }
+  return { box, asked, hold, ...makeApi({ state: store }) }
+}
+
+const savedAs = (rev: number) => ({ status: 200, body: { ok: true, rev } })
+
+const whole = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 7 }
+const changed = { rev: 7, changes: { theme: 'light' } }
+
+test.each([
+  ['PUT', whole],
+  ['PATCH', changed],
+])('Should tell the store which page a %s comes from and which of its sends it is', async (method, body) => {
+  const { call, box, asked } = keptState()
+  expect(await call(method, '/api/state', { ...body, page: 'p'.repeat(64), seq: 2 })).toEqual(savedAs(2))
+  expect(asked).toEqual([{ baseRev: 7, by: { page: 'p'.repeat(64), seq: 2 } }])
+  expect(box.state).not.toHaveProperty('page')
+  expect(box.state).not.toHaveProperty('seq')
+})
+
+test.each([
+  ['no page', { seq: 1 }],
+  ['an empty page', { page: '', seq: 1 }],
+  ['a page too long', { page: 'p'.repeat(65), seq: 1 }],
+  ['a page that is no text', { page: 7, seq: 1 }],
+  ['no send number', { page: 'tab' }],
+  ['a send number of zero', { page: 'tab', seq: 0 }],
+  ['a send number with decimals', { page: 'tab', seq: 1.5 }],
+  ['a send number as text', { page: 'tab', seq: '1' }],
+  ['a send number too large to count', { page: 'tab', seq: 2 ** 53 }],
+])('Should save for no page in particular a request with %s', async (_name, by) => {
+  const { call, asked } = keptState()
+  await call('PUT', '/api/state', { ...whole, ...by })
+  await call('PATCH', '/api/state', { ...changed, ...by })
+  expect(asked).toEqual([
+    { baseRev: 7, by: undefined },
+    { baseRev: 7, by: undefined },
+  ])
+})
+
+test('Should apply changes over what the saves received before them leave', async () => {
+  const { call, box, hold } = keptState()
+  const open = hold()
+  const one = call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 1, holdings: { KO: { quantity: 2, price: 50 } } })
+  const two = call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' } })
+  open()
+  expect(await Promise.all([one, two])).toEqual([savedAs(2), savedAs(3)])
+  expect(box.state).toMatchObject({ theme: 'light', holdings: { KO: { quantity: 2, price: 50 } } })
+})
+
+test('Should keep nothing of a save once it is answered', async () => {
+  // A weak reference tells whether anything still holds a result, once the memory has been collected.
+  setFlagsFromString('--expose-gc')
+  const collect = runInNewContext('gc') as () => void
+  const results: WeakRef<SaveOutcome>[] = []
+  const { call } = makeApi({
+    state: {
+      read: async () => DEFAULT_STATE,
+      save: async () => {
+        const outcome: SaveOutcome = { ok: true, rev: 2 }
+        results.push(new WeakRef(outcome))
+        return outcome
+      },
+    },
+  })
+  await call('PUT', '/api/state', DEFAULT_STATE)
+  await call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' } })
+  await call('PUT', '/api/state', DEFAULT_STATE)
+  // A weak reference keeps its target until the task that made it ends.
+  await new Promise((done) => setTimeout(done, 0))
+  collect()
+  expect(results.map((result) => result.deref())).toEqual([undefined, undefined, undefined])
+})
+
+test('Should still apply changes after a save received before them failed', async () => {
+  const { call, box, hold } = keptState()
+  const open = hold()
+  box.fails = true
+  const one = call('PUT', '/api/state', { ...DEFAULT_STATE, rev: 1 })
+  const two = call('PATCH', '/api/state', { rev: 1, changes: { theme: 'light' } })
+  open()
+  expect(await one).toEqual({ status: 500, body: { error: 'internal' } })
+  expect(await two).toEqual(savedAs(2))
+})
+
+test('Should answer a read of the state only once the saves already received are written', async () => {
+  const { call, hold } = keptState()
+  const open = hold()
+  const one = call('PUT', '/api/state', { ...DEFAULT_STATE, symbol: 'MSFT', rev: 1 })
+  const two = call('PATCH', '/api/state', { rev: 1, changes: { symbol: 'NVDA' } })
+  let answer: ApiResult | null = null
+  const reading = call('GET', '/api/state').then((result) => (answer = result))
+  await new Promise((done) => setTimeout(done, 0))
+  expect(answer).toBeNull()
+  open()
+  await Promise.all([one, two, reading])
+  expect(answer).toMatchObject({ status: 200, body: { symbol: 'NVDA', rev: 3 } })
+})
+
+test('Should still answer a read of the state after a save that failed', async () => {
+  let fail: () => void = () => undefined
+  const { call } = makeApi({
+    state: {
+      read: async () => DEFAULT_STATE,
+      save: () => new Promise((_done, reject) => (fail = () => reject(new Error('disk full')))),
+    },
+  })
+  const saving = call('PUT', '/api/state', DEFAULT_STATE)
+  const reading = call('GET', '/api/state')
+  fail()
+  expect(await saving).toEqual({ status: 500, body: { error: 'internal' } })
+  expect(await reading).toEqual({ status: 200, body: DEFAULT_STATE })
 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { normalizeState } from './normalizeState'
+import { holdsLists, normalizeState } from './normalizeState'
 import { DEFAULT_STATE, type TrendLine } from './types'
 
 const validLine: TrendLine = {
@@ -74,6 +74,26 @@ test('Should drop lists without id, repeated ids and symbols without ticker', ()
 test('Should fall back to the default list when no list is usable', () => {
   expect(normalizeState({ watchlists: [] }).watchlists).toEqual(DEFAULT_STATE.watchlists)
   expect(normalizeState({ watchlists: [{ name: 'sin id' }] }).watchlists).toEqual(DEFAULT_STATE.watchlists)
+})
+
+test.each([
+  ['nothing', null],
+  ['a list', []],
+  ['an empty object', {}],
+  ['no list at all', { watchlists: [] }],
+  ['only a list without an id', { watchlists: [{ id: '' }] }],
+  ['lists that are no array', { watchlists: {} }],
+])('Should say that %s holds no lists, as reading it would give the default ones', (_name, raw) => {
+  expect(holdsLists(raw)).toBe(false)
+  expect(normalizeState(raw).watchlists).toEqual(DEFAULT_STATE.watchlists)
+})
+
+test.each([
+  ['one list with an id', { watchlists: [{ id: 'a' }] }],
+  ['the single list of an older state, even empty', { watchlist: [] }],
+  ['no usable list but the single one of an older state', { watchlists: [], watchlist: [] }],
+])('Should say that a state with %s holds lists', (_name, raw) => {
+  expect(holdsLists(raw)).toBe(true)
 })
 
 test('Should keep at most twenty lists', () => {

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../../shared/types'
-import { getHistory, getKeptHistory, getWatchMetrics, putState, resolveSymbols } from './client'
+import { getHistory, getKeptHistory, getWatchMetrics, googleApi, googleReloadNotice, putState, resolveSymbols } from './client'
 
 const reply = (status: number, body: unknown) =>
   vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }))
@@ -62,16 +62,16 @@ const heavy: AppState = {
   lines: { AAPL: Array.from({ length: 400 }, (_, index) => line(`linea-${index}`)) },
 }
 
-const sentBy = async (state: AppState, keepalive: boolean, saved: AppState | null) => {
+const sentBy = async (state: AppState, keepalive: boolean, bases: AppState[]) => {
   const fetchMock = reply(200, { ok: true, rev: 8 })
   vi.stubGlobal('fetch', fetchMock)
-  const result = await putState(state, keepalive, saved)
+  const result = await putState(state, keepalive, bases)
   const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
   return { result, path, method: init.method, body: JSON.parse(init.body as string) as Record<string, unknown>, init }
 }
 
 test('Should send only the changes when the whole state is too big to outlive the page', async () => {
-  const sent = await sentBy({ ...heavy, theme: 'light' }, true, heavy)
+  const sent = await sentBy({ ...heavy, theme: 'light' }, true, [heavy])
   expect(sent.path).toBe('/api/state')
   expect(sent.method).toBe('PATCH')
   expect(sent.body).toEqual({ rev: 7, changes: { theme: 'light' } })
@@ -81,20 +81,37 @@ test('Should send only the changes when the whole state is too big to outlive th
 
 test('Should send the whole state when it is small enough to outlive the page', async () => {
   const light: AppState = { ...DEFAULT_STATE, rev: 7 }
-  const sent = await sentBy({ ...light, theme: 'light' }, true, light)
+  const sent = await sentBy({ ...light, theme: 'light' }, true, [light])
   expect(sent.method).toBe('PUT')
   expect(sent.body.theme).toBe('light')
   expect(sent.body.watchlists).toEqual(DEFAULT_STATE.watchlists)
 })
 
 test('Should send the whole state while the page stays open, whatever its size', async () => {
-  const sent = await sentBy({ ...heavy, theme: 'light' }, false, heavy)
+  const sent = await sentBy({ ...heavy, theme: 'light' }, false, [heavy])
   expect(sent.method).toBe('PUT')
   expect(sent.body.lines).toEqual(heavy.lines)
 })
 
+test('Should send the changes since every state the server may hold', async () => {
+  const sent = await sentBy({ ...heavy, timeframe: 'W' }, true, [heavy, { ...heavy, theme: 'light' }])
+  expect(sent.body).toEqual({ rev: 7, changes: { theme: heavy.theme, timeframe: 'W' } })
+})
+
+test.each([
+  ['whole', { ...DEFAULT_STATE, rev: 7 }, 'PUT'],
+  ['as changes', heavy, 'PATCH'],
+])('Should say which page a save comes from and which of its sends it is, sent %s', async (_name, state, method) => {
+  const fetchMock = reply(200, { ok: true, rev: 8 })
+  vi.stubGlobal('fetch', fetchMock)
+  await putState({ ...state, theme: 'light' }, true, [state], { page: 'tab', seq: 2 })
+  const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+  expect(init.method).toBe(method)
+  expect(JSON.parse(init.body as string)).toMatchObject({ rev: 7, page: 'tab', seq: 2 })
+})
+
 test('Should send the whole state when it does not know what the server has', async () => {
-  const sent = await sentBy({ ...heavy, theme: 'light' }, true, null)
+  const sent = await sentBy({ ...heavy, theme: 'light' }, true, [])
   expect(sent.method).toBe('PUT')
 })
 
@@ -132,4 +149,51 @@ test('Should send each group of candidates to be checked and return what Yahoo k
   expect(await resolveSymbols([['AAPL'], ['MC.PA', 'MC.AS']])).toEqual([apple, null])
   const url = (fetchMock.mock.calls[0] as unknown as [string])[0]
   expect(new URL(url, 'http://doji').searchParams.get('symbols')).toBe('AAPL,MC.PA|MC.AS')
+})
+
+test('Should ask the server about Google Drive and tell it what to do', async () => {
+  const fetchMock = reply(200, { url: 'https://accounts.example/sign-in' })
+  vi.stubGlobal('fetch', fetchMock)
+  await googleApi.status()
+  expect(await googleApi.signIn()).toEqual({ url: 'https://accounts.example/sign-in' })
+  await googleApi.syncNow()
+  await googleApi.choose('drive', 'copy-1')
+  await googleApi.signOut()
+  const calls = fetchMock.mock.calls as unknown as [string, RequestInit | undefined][]
+  expect(calls.map(([path, init]) => `${init?.method ?? 'GET'} ${path}`)).toEqual([
+    'GET /api/google',
+    'POST /api/google/sign-in',
+    'POST /api/google/sync',
+    'PUT /api/google/choice',
+    'DELETE /api/google',
+  ])
+  expect(calls[3][1]).toMatchObject({ headers: { 'Content-Type': 'application/json' }, body: '{"keep":"drive","choice":"copy-1"}' })
+})
+
+test.each([
+  ['the settings loaded are the copy of Drive', 8, 7],
+  ['a change was saved on top of the copy before it was seen', 9, 7],
+  ['much changed since the settings were last seen', 20, 1],
+])('Should say that Drive replaced the settings when %s', async (_name, rev, since) => {
+  vi.stubGlobal('fetch', reply(200, { replacedRev: 8 }))
+  expect(await googleReloadNotice(rev, since, false)).toBe('Your settings were replaced by the copy in Google Drive.')
+})
+
+test('Should say in a shorter way that Drive replaced the settings and a change was lost', async () => {
+  vi.stubGlobal('fetch', reply(200, { replacedRev: 8 }))
+  expect(await googleReloadNotice(8, 7, true)).toBe('Replaced by Google Drive. Last change not saved.')
+})
+
+test.each([
+  ['the copy of Drive was already seen', 8, 9, 8],
+  ['the settings loaded are from before the replacement', 8, 7, 6],
+  ['Drive replaced nothing', null, 9, 1],
+])('Should say nothing about a reload when %s', async (_name, replacedRev, rev, since) => {
+  vi.stubGlobal('fetch', reply(200, { replacedRev }))
+  expect(await googleReloadNotice(rev, since, false)).toBeNull()
+})
+
+test('Should say nothing about a reload when it cannot ask', async () => {
+  vi.stubGlobal('fetch', reply(404, { error: 'not_found' }))
+  expect(await googleReloadNotice(8, 7, true)).toBeNull()
 })

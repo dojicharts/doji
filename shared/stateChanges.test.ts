@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { applyChanges, changesSince } from './stateChanges'
+import { normalizeState } from './normalizeState'
+import { applyChanges, changesSince, changesSinceAny } from './stateChanges'
 import { type AppState, DEFAULT_STATE, type TrendLine } from './types'
 
 const line = (id: string): TrendLine => ({
@@ -92,4 +93,72 @@ test('Should list a new way of sorting the watchlist as a change', () => {
   expect(changesSince(saved, { ...saved, watchlistSort: { column: 'ext', direction: 'asc' } })).toEqual({
     watchlistSort: { column: 'ext', direction: 'asc' },
   })
+})
+
+test('Should list what differs from any of the states the server may hold', () => {
+  const sent: AppState = { ...saved, theme: 'light', lines: { ...saved.lines, MSFT: [line('m')] } }
+  const current: AppState = { ...sent, theme: saved.theme, symbol: 'KO', lines: { ...saved.lines } }
+  const changes = changesSinceAny([saved, sent], current)
+  expect(changes).toEqual({ theme: saved.theme, symbol: 'KO', lines: { MSFT: [] } })
+  expect(applyChanges(saved, changes)).toEqual(current)
+  expect(applyChanges(sent, changes)).toEqual(current)
+})
+
+test('Should list the lines changed since any of those states', () => {
+  const sent: AppState = { ...saved, lines: { ...saved.lines, KO: [line('x')] } }
+  const current: AppState = { ...sent, lines: { ...sent.lines, AAPL: [line('y')] } }
+  expect(changesSinceAny([saved, sent], current)).toEqual({ lines: { AAPL: [line('y')], KO: [line('x')] } })
+})
+
+test('Should list nothing when none of those states differs', () => {
+  expect(changesSinceAny([saved, { ...saved }], saved)).toEqual({})
+  expect(changesSinceAny([], saved)).toEqual({})
+})
+
+const untouched = normalizeState(null)
+
+// Every setting changed. A new one has to be changed here too, or the first test below says so.
+const everything: AppState = {
+  version: 1,
+  rev: 9,
+  theme: 'light',
+  symbol: 'KO',
+  timeframe: 'W',
+  watchlists: [{ id: 'banks', name: 'Banks', items: [] }],
+  activeWatchlistId: 'banks',
+  indicators: { ...untouched.indicators, volume: { visible: false } },
+  chart: { ...untouched.chart, invert: true },
+  listWidth: untouched.listWidth + 10,
+  lines: { AAPL: [line('a')] },
+  notes: { KO: 'thesis' },
+  secondChart: 'W',
+  watchlistSort: { column: 'ext', direction: 'asc' },
+  watchlistColumns: ['rsi'],
+  flags: { KO: 'red' },
+  onlyFlagged: true,
+  filters: [{ id: 'cheap', name: 'Cheap', scope: 'all', conditions: [{ field: 'rsi', op: 'below', value: 30 }] }],
+  activeFilterId: 'cheap',
+  holdings: { KO: { quantity: 2, price: 50 } },
+  shareHoldings: true,
+  indicatorAlerts: { KO: [{ id: 'i', kind: 'rsi', value: 30, armed: true }] },
+  drawingsHidden: true,
+  drawingsLocked: true,
+  lineLooks: { hline: { color: '#FFFFFF', width: 2 } },
+  earningsBadge: true,
+  ticker: { visible: false, items: [] },
+  alertHistory: [{ id: 'e', symbol: 'KO', level: 60, price: 61, direction: 'up', at: '2026-11-27T10:00:00.000Z', text: null }],
+  listHidden: true,
+}
+
+test('Should carry every setting that changed, whatever it is', () => {
+  const settings = (Object.keys(untouched) as (keyof AppState)[]).filter((key) => key !== 'version')
+  for (const key of settings) expect(everything[key], key).not.toEqual(untouched[key])
+  expect(applyChanges(untouched, changesSince(untouched, everything))).toEqual({ ...everything, rev: untouched.rev })
+})
+
+test('Should give the current settings over any of the states the server may hold', () => {
+  const sent: AppState = { ...untouched, rev: 4, holdings: { MSFT: { quantity: 1, price: 400 } }, flags: { MSFT: 'blue' } }
+  const changes = changesSinceAny([untouched, sent], everything)
+  expect(applyChanges(untouched, changes)).toEqual({ ...everything, rev: untouched.rev })
+  expect(applyChanges(sent, changes)).toEqual({ ...everything, rev: sent.rev })
 })

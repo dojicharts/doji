@@ -8,12 +8,14 @@ import type { Logo, LogoStore } from './logoStore'
 import type { EarningsSource } from './provider/earnings'
 import type { BackupHistory } from './backupHistory'
 import { type BackupKey, isBackupKeyError } from './backupKey'
+import { type GoogleErrorKind, isGoogleError } from './googleAuth'
+import type { GoogleSync } from './googleSync'
 import type { NewsCache } from './newsCache'
 import { resolveSymbols } from './resolveSymbols'
 import type { ProfileSource } from './provider/profile'
 import { type Telegram, type TelegramErrorKind, isTelegramError } from './telegram'
 import { type DataProvider, isProviderError } from './provider/yahoo'
-import type { StateStore } from './stateStore'
+import type { SaveBy, SaveOutcome, StateStore } from './stateStore'
 import type { WatchMetrics } from './watchMetrics'
 
 export type ApiRequest = { method: string; path: string; query: URLSearchParams; body: unknown }
@@ -34,6 +36,7 @@ type ApiDeps = {
   backup?: BackupHistory
   backupKey: BackupKey
   testYahoo?: (down: boolean) => void
+  google?: GoogleSync
 }
 
 type Route = (request: ApiRequest) => Promise<ApiResult>
@@ -43,6 +46,7 @@ const OWN_FETCH_SITES = ['same-origin', 'none']
 const WRITING_METHODS = ['PUT', 'PATCH']
 const MAX_RESOLVE_GROUPS = 50
 const MAX_CANDIDATES = 5
+const PAGE_MAX_LENGTH = 64
 
 const ok = (body: unknown): ApiResult => ({ status: 200, body })
 
@@ -66,14 +70,32 @@ const TELEGRAM_STATUS: Record<TelegramErrorKind, number> = {
   unavailable: 502,
 }
 
+const GOOGLE_STATUS: Record<GoogleErrorKind, number> = {
+  not_configured: 409,
+  invalid_state: 400,
+  denied: 400,
+  expired: 409,
+  offline: 502,
+  unavailable: 502,
+}
+
 const failureFor = (error: unknown): ApiResult => {
   if (isTelegramError(error)) return fail(TELEGRAM_STATUS[error.kind], error.kind)
+  if (isGoogleError(error)) return fail(GOOGLE_STATUS[error.kind], error.kind)
   if (!isProviderError(error)) return fail(500, 'internal')
   if (error.kind === 'not_found') return fail(404, 'not_found')
   return fail(502, 'unavailable')
 }
 
-const isWholeState = (body: unknown): body is { rev: number } => {
+// A save may say which page it comes from, and which of that page's sends it is.
+type SaveRequest = { rev: number; page?: unknown; seq?: unknown }
+
+const writerOf = ({ page, seq }: SaveRequest): SaveBy | undefined => {
+  if (typeof page !== 'string' || page.length === 0 || page.length > PAGE_MAX_LENGTH) return undefined
+  return typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0 ? { page, seq } : undefined
+}
+
+const isWholeState = (body: unknown): body is SaveRequest => {
   const candidate = body as { rev?: unknown; watchlists?: unknown; lines?: unknown } | null
   return (
     typeof candidate === 'object' &&
@@ -89,7 +111,7 @@ const isWholeState = (body: unknown): body is { rev: number } => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isStateChange = (body: unknown): body is { rev: number; changes: StateChanges } => {
+const isStateChange = (body: unknown): body is SaveRequest & { changes: StateChanges } => {
   if (!isRecord(body) || !Number.isInteger(body.rev) || !isRecord(body.changes)) return false
   const { lines } = body.changes
   return lines === undefined || (isRecord(lines) && Object.values(lines).every(Array.isArray))
@@ -111,7 +133,22 @@ export const isLocalHost = (host: string | undefined): boolean =>
 export const isOwnRequest = (fetchSite: string | string[] | undefined): boolean =>
   fetchSite === undefined || (typeof fetchSite === 'string' && OWN_FETCH_SITES.includes(fetchSite))
 
+const savedAnswer = (outcome: SaveOutcome): ApiResult =>
+  outcome.ok ? ok({ ok: true, rev: outcome.rev }) : fail(409, 'conflict')
+
 export const createApi = (deps: ApiDeps): Route => {
+  // Settles once every save received so far has.
+  let received: Promise<unknown> = Promise.resolve()
+
+  const receive = (outcome: Promise<SaveOutcome>): Promise<SaveOutcome> => {
+    // Resolves to nothing: the list of results would hold the one before it, and so every result there has been.
+    received = Promise.allSettled([received, outcome]).then(() => undefined)
+    return outcome
+  }
+
+  const withGoogle = async (work: (google: GoogleSync) => Promise<unknown>): Promise<ApiResult> =>
+    deps.google ? ok(await work(deps.google)) : fail(404, 'not_found')
+
   const routes: Record<string, Route> = {
     'GET /api/history': async ({ query }) => {
       const symbol = query.get('symbol') ?? ''
@@ -197,6 +234,16 @@ export const createApi = (deps: ApiDeps): Route => {
       return ok({ ok: true })
     },
     'DELETE /api/telegram': async () => ok(await deps.telegram.disconnect()),
+    'GET /api/google': () => withGoogle((google) => google.status()),
+    'POST /api/google/sign-in': () => withGoogle((google) => google.signIn()),
+    'POST /api/google/sync': () => withGoogle((google) => google.syncNow()),
+    'PUT /api/google/choice': async ({ body }) => {
+      if (!deps.google) return fail(404, 'not_found')
+      const { keep, choice } = (body ?? {}) as { keep?: unknown; choice?: unknown }
+      if ((keep !== 'local' && keep !== 'drive') || typeof choice !== 'string') return fail(400, 'invalid_choice')
+      return ok(await deps.google.choose(keep, choice))
+    },
+    'DELETE /api/google': () => withGoogle((google) => google.signOut()),
     'GET /api/backup': async () => ok(await deps.backupKey.status()),
     'PUT /api/backup': async ({ body }) => {
       const key = (body as { key?: unknown } | null)?.key
@@ -224,18 +271,23 @@ export const createApi = (deps: ApiDeps): Route => {
       )
       return ok({ fired: await deps.testPrices(prices) })
     },
-    'GET /api/state': async () => ok(await deps.state.read()),
+    // A page reloaded while a save is held up has to start from what that save writes, or its next one is refused.
+    'GET /api/state': async () => {
+      await received
+      return ok(await deps.state.read())
+    },
     'PUT /api/state': async ({ body }) => {
       if (!isWholeState(body)) return fail(400, 'invalid_state')
-      const outcome = await deps.state.save(normalizeState(body), body.rev)
-      return outcome.ok ? ok({ ok: true, rev: outcome.rev }) : fail(409, 'conflict')
+      return savedAnswer(await receive(deps.state.save(normalizeState(body), body.rev, writerOf(body))))
     },
+    // Changes go over the settings as the saves received before them leave them, so that none of those is undone.
     'PATCH /api/state': async ({ body }) => {
       if (!isStateChange(body)) return fail(400, 'invalid_state')
-      const current = await deps.state.read()
-      if (current.rev !== body.rev) return fail(409, 'conflict')
-      const outcome = await deps.state.save(normalizeState(applyChanges(current, body.changes)), body.rev)
-      return outcome.ok ? ok({ ok: true, rev: outcome.rev }) : fail(409, 'conflict')
+      const outcome = received.then(async () => {
+        const current = await deps.state.read()
+        return deps.state.save(normalizeState(applyChanges(current, body.changes)), body.rev, writerOf(body))
+      })
+      return savedAnswer(await receive(outcome))
     },
   }
 
