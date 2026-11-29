@@ -15,18 +15,27 @@ test('Should use the port in PORT and 4780 when it is missing or empty', () => {
 })
 
 test('Should ask everyone unless DOJI_OFFLINE is set to something', () => {
-  const online = { yahoo: false, telegram: false, google: false }
+  const online = { yahoo: false, telegram: false, google: false, twelveData: false, alphaVantage: false, finnhub: false }
   expect(offlineFrom({})).toEqual(online)
   expect(offlineFrom({ DOJI_OFFLINE: '' })).toEqual(online)
 })
 
-test('Should cut off Yahoo, Telegram and Google when offline, but those given an address for a test', () => {
-  expect(offlineFrom({ DOJI_OFFLINE: '1' })).toEqual({ yahoo: true, telegram: true, google: true })
+test('Should cut off everyone when offline, but those given an address for a test', () => {
+  const offline = { yahoo: true, telegram: true, google: true, twelveData: true, alphaVantage: true, finnhub: true }
+  expect(offlineFrom({ DOJI_OFFLINE: '1' })).toEqual(offline)
   const faked = { DOJI_OFFLINE: '1', DOJI_TELEGRAM_API: 'http://127.0.0.1:4799', DOJI_GOOGLE_API: 'http://127.0.0.1:4798' }
-  expect(offlineFrom(faked)).toEqual({ yahoo: true, telegram: false, google: false })
-  expect(offlineFrom({ DOJI_OFFLINE: '1', DOJI_TELEGRAM_API: '', DOJI_GOOGLE_API: '' })).toEqual({
-    yahoo: true,
-    telegram: true,
-    google: true,
-  })
+  expect(offlineFrom(faked)).toEqual({ ...offline, telegram: false, google: false })
+  for (const [name, source] of [['DOJI_TWELVE_API', 'twelveData'], ['DOJI_ALPHA_VANTAGE_API', 'alphaVantage'], ['DOJI_FINNHUB_API', 'finnhub']]) {
+    expect(offlineFrom({ DOJI_OFFLINE: '1', [name]: 'http://127.0.0.1:4799' })).toEqual({ ...offline, [source]: false })
+  }
+  expect(
+    offlineFrom({
+      DOJI_OFFLINE: '1',
+      DOJI_TELEGRAM_API: '',
+      DOJI_GOOGLE_API: '',
+      DOJI_TWELVE_API: '',
+      DOJI_ALPHA_VANTAGE_API: '',
+      DOJI_FINNHUB_API: '',
+    }),
+  ).toEqual(offline)
 })

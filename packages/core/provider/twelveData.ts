@@ -1,24 +1,26 @@
+import { BACKUP_NAMES } from '../../../shared/backupSources'
 import type { Bar, History } from '../../../shared/types'
+import { type BackupFetch, type HistorySource, askWithin } from './backupSource'
+import { marketSymbol } from './backupSymbols'
+import { createRequestBudget } from './requestBudget'
 import { providerError } from './yahoo'
 
-export type TwelveFetch = (url: string) => Promise<{ status: number; text: () => Promise<string> }>
+const TWELVE_DATA = BACKUP_NAMES.twelveData
 
-export type BackupSource = { name: string; history: (symbol: string) => Promise<History> }
-
-export const TWELVE_DATA = 'Twelve Data'
-
-const CRYPTO = /^([A-Z0-9]{2,10})-([A-Z]{3,4})$/
-const PAIR = /^([A-Z]{3})([A-Z]{3})?=X$/
-const PLAIN = /^[A-Z]{1,6}(-[A-Z])?$/
 const OUTPUT_SIZE = 5000
+// The free plan: 8 requests a minute and 800 a day.
+const BUDGET = [
+  { max: 8, ms: 60_000 },
+  { max: 800, ms: 24 * 60 * 60_000 },
+]
+const KEEP_MS = 15 * 60_000
+const RETRY_MS = 60_000
 
 export const twelveSymbol = (symbol: string): string | null => {
-  const upper = symbol.trim().toUpperCase()
-  const pair = PAIR.exec(upper)
-  if (pair) return pair[2] ? `${pair[1]}/${pair[2]}` : `USD/${pair[1]}`
-  const crypto = CRYPTO.exec(upper)
-  if (crypto && crypto[1].length > 1 && !PLAIN.test(upper)) return `${crypto[1]}/${crypto[2]}`
-  return PLAIN.test(upper) ? upper.replace('-', '.') : null
+  const market = marketSymbol(symbol)
+  if (!market) return null
+  if (market.kind === 'us') return market.ticker.replace('-', '.')
+  return market.kind === 'pair' ? `${market.from}/${market.to}` : `${market.base}/${market.quote}`
 }
 
 const numberOf = (value: unknown): number | null => {
@@ -50,25 +52,28 @@ export const parseTwelveSeries = (json: unknown, symbol: string, fetchedAt: stri
   }
 }
 
-type Deps = { fetch: TwelveFetch; apiUrl: string; key: () => Promise<string | null>; now: () => Date }
+type Deps = { fetch: BackupFetch; apiUrl: string; key: () => Promise<string | null>; now: () => Date }
 
-export const createTwelveData = (deps: Deps): BackupSource => {
+export const createTwelveData = (deps: Deps): HistorySource => {
+  const budget = createRequestBudget(BUDGET, deps.now)
+
   const history = async (symbol: string): Promise<History> => {
     const key = await deps.key()
     if (!key) throw providerError('unavailable', 'No Twelve Data key')
     const wanted = twelveSymbol(symbol)
     if (!wanted) throw providerError('not_found', 'Twelve Data does not cover this symbol here')
     const query = new URLSearchParams({ symbol: wanted, interval: '1day', outputsize: String(OUTPUT_SIZE), order: 'asc', apikey: key })
-    const answer = await deps.fetch(`${deps.apiUrl}/time_series?${query}`).catch(() => null)
-    if (!answer || answer.status !== 200) throw providerError('unavailable', 'Twelve Data did not answer')
-    const json = await answer
-      .text()
-      .then((text) => JSON.parse(text) as { status?: unknown })
-      .catch(() => {
-        throw providerError('unavailable', 'Twelve Data sent a broken answer')
-      })
-    if (json.status !== 'ok') throw providerError('unavailable', 'Twelve Data refused the request')
+    const json = (await askWithin(budget, deps.fetch, `${deps.apiUrl}/time_series?${query}`, TWELVE_DATA)) as { status?: unknown } | null
+    if (json?.status !== 'ok') throw providerError('unavailable', 'Twelve Data refused the request')
     return parseTwelveSeries(json, symbol, deps.now().toISOString())
   }
-  return { name: TWELVE_DATA, history }
+
+  return {
+    name: TWELVE_DATA,
+    depth: 'full',
+    keepMs: KEEP_MS,
+    retryMs: RETRY_MS,
+    ready: async () => (await deps.key()) !== null,
+    history,
+  }
 }

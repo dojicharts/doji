@@ -21,7 +21,8 @@ export type Files = {
 export type SecretName = 'telegram' | 'backup' | 'google'
 
 export type SecretRecord = {
-  // Rejects when there is none or it cannot be read: an unreadable record must not pass for a sign-out.
+  // Rejects when there is none or it cannot be read: an unreadable record must not pass for a sign-out. When there is
+  // none, with a missingSecret(), and when it is not JSON, with a SyntaxError.
   load: () => Promise<unknown>
   save: (value: unknown) => Promise<void>
   // A record that is missing is cleared already.

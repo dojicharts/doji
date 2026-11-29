@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { expect, test } from 'vitest'
 import { type AppState, type CompanyProfile, DEFAULT_STATE, type History } from '../../shared/types'
 import { type DataProvider, providerError } from './provider/yahoo'
+import { BACKUP_SOURCES, type BackupSourceId } from '../../shared/backupSources'
 import { googleError } from './googleAuth'
 import type { GoogleStatus, GoogleSync } from './googleSync'
 import { type ApiResult, createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
@@ -38,9 +39,13 @@ const historyOf = (symbol: string): History => ({
   stale: false,
 })
 
+const backupStatus = (keys: Map<BackupSourceId, string>) => ({
+  sources: BACKUP_SOURCES.map((source) => ({ ...source, configured: keys.has(source.id) })),
+})
+
 type Overrides = {
   backup?: { serve: (symbol: string, primary: () => Promise<History>) => Promise<History> }
-  testYahoo?: (down: boolean) => void
+  testYahoo?: (outage: { down: boolean; quotesDown: boolean }) => void
   telegram?: Partial<Telegram>
   testPrices?: (prices: Record<string, number>) => Promise<unknown>
   getHistory?: (symbol: string) => Promise<History>
@@ -63,9 +68,9 @@ const makeApi = (over: Overrides = {}) => {
     warmed: string[][]
     telegram: string[]
     metrics: string[]
-    backupKey: string[]
+    backupKeys: Map<BackupSourceId, string>
   } = {
-    backupKey: [],
+    backupKeys: new Map(),
     metrics: [],
     earnings: [],
     warmed: [],
@@ -149,18 +154,18 @@ const makeApi = (over: Overrides = {}) => {
     ...(over.backup ? { backup: over.backup } : {}),
     ...(over.testYahoo ? { testYahoo: over.testYahoo } : {}),
     ...(over.google ? { google: over.google } : {}),
-    backupKey: {
-      status: async () => ({ configured: requested.backupKey.length > 0, source: 'Twelve Data' }),
-      set: async (key) => {
+    backupKeys: {
+      status: async () => backupStatus(requested.backupKeys),
+      set: async (source, key) => {
         if (key === 'bad') throw Object.assign(new Error('invalid_key'), { name: 'BackupKeyError' })
-        requested.backupKey.push(key)
-        return { configured: true, source: 'Twelve Data' }
+        requested.backupKeys.set(source, key)
+        return backupStatus(requested.backupKeys)
       },
-      clear: async () => {
-        requested.backupKey.splice(0)
-        return { configured: false, source: 'Twelve Data' }
+      clear: async (source) => {
+        requested.backupKeys.delete(source)
+        return backupStatus(requested.backupKeys)
       },
-      get: async () => requested.backupKey[0] ?? null,
+      get: async (source) => requested.backupKeys.get(source) ?? null,
     },
     logos: {
       get: async (symbol) => {
@@ -589,20 +594,43 @@ test('Should serve the history through the backup when there is one', async () =
   expect(served).toEqual(['AAPL'])
 })
 
-test('Should keep the key of the backup source without ever handing it back', async () => {
-  const { call } = makeApi()
-  expect(await call('GET', '/api/backup')).toEqual({ status: 200, body: { configured: false, source: 'Twelve Data' } })
-  expect(await call('PUT', '/api/backup', { key: 'abcdef0123456789' })).toEqual({ status: 200, body: { configured: true, source: 'Twelve Data' } })
-  expect(await call('PUT', '/api/backup', { key: 'bad' })).toEqual({ status: 400, body: { error: 'invalid_key' } })
-  expect(await call('DELETE', '/api/backup')).toEqual({ status: 200, body: { configured: false, source: 'Twelve Data' } })
+const withKeys = (...configured: BackupSourceId[]) => backupStatus(new Map(configured.map((source) => [source, 'x'])))
+
+test('Should keep the key of each backup source without ever handing it back', async () => {
+  const { call, requested } = makeApi()
+  expect(await call('GET', '/api/backup')).toEqual({ status: 200, body: withKeys() })
+  const saved = await call('PUT', '/api/backup', { source: 'finnhub', key: 'abcdef0123456789' })
+  expect(saved).toEqual({ status: 200, body: withKeys('finnhub') })
+  await call('PUT', '/api/backup', { source: 'alphaVantage', key: '0123456789abcdef' })
+  const status = await call('GET', '/api/backup')
+  expect(status).toEqual({ status: 200, body: withKeys('alphaVantage', 'finnhub') })
+  expect(JSON.stringify([saved, status])).not.toMatch(/abcdef0123456789|0123456789abcdef/)
+  expect(await call('DELETE', '/api/backup?source=finnhub')).toEqual({ status: 200, body: withKeys('alphaVantage') })
+  expect([...requested.backupKeys.keys()]).toEqual(['alphaVantage'])
 })
 
-test('Should let the tests take Yahoo down only when the test hooks are on', async () => {
-  const downs: boolean[] = []
+test('Should refuse a bad key and a backup source it does not have', async () => {
+  const { call, requested } = makeApi()
+  expect(await call('PUT', '/api/backup', { source: 'finnhub', key: 'bad' })).toEqual({ status: 400, body: { error: 'invalid_key' } })
+  expect(await call('PUT', '/api/backup', { source: 'finnhub' })).toEqual({ status: 400, body: { error: 'invalid_key' } })
+  for (const body of [{ key: 'abcdef0123456789' }, { source: 'stooq', key: 'abcdef0123456789' }, null]) {
+    expect(await call('PUT', '/api/backup', body)).toEqual({ status: 400, body: { error: 'invalid_source' } })
+  }
+  expect(await call('DELETE', '/api/backup')).toEqual({ status: 400, body: { error: 'invalid_source' } })
+  expect(await call('DELETE', '/api/backup?source=key')).toEqual({ status: 400, body: { error: 'invalid_source' } })
+  expect(requested.backupKeys.size).toBe(0)
+})
+
+test('Should let the tests take Yahoo down, histories and quotes apart, only when the test hooks are on', async () => {
+  const outages: { down: boolean; quotesDown: boolean }[] = []
   expect((await makeApi().call('PUT', '/api/test/yahoo', { down: true })).status).toBe(404)
-  const { call } = makeApi({ testYahoo: (down) => void downs.push(down) })
-  expect(await call('PUT', '/api/test/yahoo', { down: true })).toEqual({ status: 200, body: { down: true } })
-  expect(downs).toEqual([true])
+  const { call } = makeApi({ testYahoo: (outage) => void outages.push(outage) })
+  expect(await call('PUT', '/api/test/yahoo', { down: true })).toEqual({ status: 200, body: { down: true, quotesDown: false } })
+  expect(await call('PUT', '/api/test/yahoo', { quotesDown: true })).toEqual({ status: 200, body: { down: false, quotesDown: true } })
+  expect(outages).toEqual([
+    { down: true, quotesDown: false },
+    { down: false, quotesDown: true },
+  ])
 })
 
 const GOOGLE_STATUS: GoogleStatus = {

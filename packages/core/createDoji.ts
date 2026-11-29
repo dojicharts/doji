@@ -1,9 +1,11 @@
+import type { BackupSourceId } from '../../shared/backupSources'
 import { tradesOnWeekends } from '../../shared/indicatorAlerts'
 import { type AlertBus, createAlertBus } from './alertBus'
 import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'
 import { createBackupHistory } from './backupHistory'
-import { createBackupKey } from './backupKey'
+import { createBackupKeys } from './backupKey'
+import { createBackupQuotes } from './backupQuotes'
 import { folder, jsonFile } from './files'
 import { createGoogleAuth } from './googleAuth'
 import type { GoogleClient, GoogleUrls } from './googleClient'
@@ -15,7 +17,9 @@ import { LOGO_SOURCES_VERSION, fallbackLogoUrl, finnhubLogoUrl, isUsableLogo } f
 import { createImageFetcher, createLogoStore } from './logoStore'
 import { createNewsCache } from './newsCache'
 import type { Ports } from './ports'
+import { createAlphaVantage } from './provider/alphaVantage'
 import { createEarningsSource } from './provider/earnings'
+import { createFinnhub } from './provider/finnhub'
 import { createProfileSource } from './provider/profile'
 import { createTwelveData } from './provider/twelveData'
 import { type DataProvider, createYahooProvider, providerError } from './provider/yahoo'
@@ -32,9 +36,9 @@ export type DojiOptions = {
   // That of this doji, told to other computers through Drive.
   version: string
   google: { client: GoogleClient | null; urls: GoogleUrls; redirectUri: string }
-  apis: { telegram: string; twelveData: string }
-  // What not to ask: Yahoo (with the logos and the live prices), Telegram and Google. Twelve Data is always asked.
-  offline: { yahoo: boolean; telegram: boolean; google: boolean }
+  apis: { telegram: string; twelveData: string; alphaVantage: string; finnhub: string }
+  // What not to ask: Yahoo (with the logos and the live prices), Telegram, Google and each backup source.
+  offline: { yahoo: boolean; telegram: boolean; google: boolean; twelveData: boolean; alphaVantage: boolean; finnhub: boolean }
   // Lets the full test in Chrome give prices of its own and make Yahoo fail.
   testHooks: boolean
   logError: (message: string, error: unknown) => void
@@ -70,7 +74,7 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
     now: today,
   })
 
-  const testYahoo = { down: false }
+  const testYahoo = { down: false, quotesDown: false }
 
   const provider: DataProvider = options.testHooks
     ? {
@@ -79,14 +83,30 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
           if (testYahoo.down) throw providerError('unavailable', 'Yahoo is down for the test')
           return yahoo.history(symbol, fromDate)
         },
+        quotes: async (symbols) => {
+          if (testYahoo.quotesDown) throw providerError('unavailable', 'Yahoo is down for the test')
+          return yahoo.quotes(symbols)
+        },
       }
     : yahoo
 
-  const backupKey = createBackupKey({ store: secrets('backup') })
+  const backupKeys = createBackupKeys({ store: secrets('backup'), changed: () => backupHistory.forget() })
 
-  const twelveData = createTwelveData({ fetch: http, apiUrl: options.apis.twelveData, key: backupKey.get, now: today })
+  const backupAt = (id: BackupSourceId) => ({
+    fetch: offline[id] ? unreachable : http,
+    apiUrl: options.apis[id],
+    key: () => backupKeys.get(id),
+    now: today,
+  })
 
-  const quotes = createQuoteCache({ fetch: provider.quotes, now: today })
+  const backupHistory = createBackupHistory({
+    sources: [createTwelveData(backupAt('twelveData')), createAlphaVantage(backupAt('alphaVantage'))],
+    now: today,
+  })
+
+  const backupQuotes = createBackupQuotes({ source: createFinnhub(backupAt('finnhub')), now: today })
+
+  const quotes = createQuoteCache({ fetch: (symbols) => backupQuotes.serve(symbols, provider.quotes), now: today })
 
   const stateStore = createStateStore(files, today)
 
@@ -164,12 +184,12 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
     telegram,
     ...(options.testHooks ? { testPrices: (prices: Record<string, number>) => alertMonitor.check(prices) } : {}),
     news: createNewsCache({ fetchNews: provider.news, now: today }),
-    backupKey,
-    backup: createBackupHistory({ backup: twelveData, now: today }),
+    backupKeys,
+    backup: backupHistory,
     ...(options.testHooks
       ? {
-          testYahoo: (down: boolean) => {
-            testYahoo.down = down
+          testYahoo: (outage: { down: boolean; quotesDown: boolean }) => {
+            Object.assign(testYahoo, outage)
           },
         }
       : {}),

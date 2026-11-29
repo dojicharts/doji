@@ -20,6 +20,9 @@ const harness = (
     daily?: () => Promise<DailyCloses | null>
     // What the state becomes while the first save is under way, as when a newer copy of it replaces this one.
     replacedBy?: AppState
+    clock?: () => Date
+    // What the live channel says again to whoever joins it.
+    replayed?: () => LiveTick[]
   } = {},
 ) => {
   const box = {
@@ -59,6 +62,8 @@ const harness = (
     join: (symbols, send) => {
       box.joined.push(symbols)
       box.send = send
+      const again = over.replayed?.() ?? []
+      if (again.length > 0) send(again)
       return () => {
         box.left += 1
       }
@@ -71,7 +76,7 @@ const harness = (
     announce: (alerts) => {
       box.announced.push(...alerts)
     },
-    now: () => new Date('2026-11-24T15:00:00Z'),
+    now: over.clock ?? (() => new Date('2026-11-24T15:00:00Z')),
     every: (run) => {
       box.poll = run
       return () => undefined
@@ -360,4 +365,375 @@ test('Should follow the saves that were written, and no others', async () => {
   expect(await Promise.all(sent)).toEqual(outcomes)
   expect(asked).toEqual([2, 1, 3].map((seq) => [4, { page: 'tab', seq }]))
   expect(followed).toEqual([{ ...DEFAULT_STATE, symbol: 'S2', rev: 5 }])
+})
+
+const yahooQuote = (price: number, over: Partial<Quote> = {}): Quote => ({ symbol: 'KO', price, change: 0, changePercent: 0, extended: null, ...over })
+
+const backupQuote = (price: number, time: number, over: Partial<Quote> = {}): Quote => yahooQuote(price, { source: 'Finnhub', time, ...over })
+
+const polling = async (initial: AppState, daily?: () => Promise<DailyCloses | null>) => {
+  const quotes: Quote[] = []
+  const clock = { ms: Date.parse('2026-11-24T15:00:00Z') }
+  const channel: { replayed: LiveTick[] } = { replayed: [] }
+  const { box, monitor } = harness(initial, {
+    quotes,
+    clock: () => new Date(clock.ms),
+    replayed: () => channel.replayed,
+    ...(daily ? { daily } : {}),
+  })
+  await monitor.start()
+  const poll = async (quote: Quote) => {
+    quotes.splice(0, quotes.length, quote)
+    box.poll?.()
+    await monitor.settled()
+  }
+  const ticked = async (price: number, time: number) => {
+    box.send?.([{ ...tick('KO', price), time }])
+    await monitor.settled()
+  }
+  const fired = () => box.announced.map((alert) => [alert.price, alert.direction])
+  // The settings as the user saves them.
+  const save = async (change: Partial<AppState>) => {
+    box.state = { ...box.state, ...change, rev: box.state.rev + 1 }
+    monitor.stateSaved(box.state)
+    await monitor.settled()
+  }
+  const later = (ms: number) => {
+    clock.ms += ms
+  }
+  const nextDay = () => later(86_400_000)
+  return { box, poll, ticked, fired, save, later, nextDay, channel }
+}
+
+test('Should not fire when a backup takes over from a price outside regular hours it does not have', async () => {
+  const { poll, fired, box } = await polling(stateWith({ KO: [level('k', 103)] }))
+  await poll(yahooQuote(100, { extended: { session: 'post', price: 105, changePercent: 5 }, time: 1_000 }))
+  await poll(backupQuote(100, 1_000))
+  await poll(backupQuote(100, 2_000))
+  expect(fired()).toEqual([])
+  expect(box.state.lines.KO[0]).toHaveProperty('alert', true)
+})
+
+test('Should say once Yahoo is back that a line was crossed while the source changed', async () => {
+  const { poll, fired } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98, 2_000))
+  expect(fired()).toEqual([])
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+test('Should keep comparing the live prices of Yahoo with one another while its quotes come from a backup', async () => {
+  const { poll, ticked, fired } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await ticked(101, 1_000)
+  await poll(backupQuote(101.5, 2_000))
+  await ticked(99, 3_000)
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+// A second line far from the price, which keeps the symbol watched whatever happens to the first.
+const far = level('far', 50)
+
+const koLines = (...drawings: Drawing[]) => ({ lines: { KO: drawings } })
+
+test('Should not announce on the return of Yahoo a line set while a backup priced the symbol', async () => {
+  const { poll, fired, save, box } = await polling(stateWith({ KO: [far] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98, 2_000))
+  await save(koLines(far, level('k', 100)))
+  await poll(backupQuote(98.2, 3_000))
+  await poll(yahooQuote(98.3, { time: 4_000 }))
+  expect(fired()).toEqual([])
+  expect(box.state.lines.KO[1]).toHaveProperty('alert', true)
+  await poll(yahooQuote(100.5, { time: 5_000 }))
+  expect(fired()).toEqual([[100.5, 'up']])
+})
+
+test('Should not announce on the return of Yahoo a line set after its last price, before the backup gave one', async () => {
+  const { poll, fired, save } = await polling(stateWith({ KO: [far] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await save(koLines(far, level('k', 100)))
+  await poll(backupQuote(98, 2_000))
+  await poll(yahooQuote(98.3, { time: 3_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should not announce on the return of Yahoo a line moved, or taken off and put back, while on the backup', async () => {
+  const { poll, fired, save } = await polling(stateWith({ KO: [far, level('k', 90), level('r', 100)] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98.9, 2_000, { time: undefined }))
+  await save(koLines(far, level('k', 99.5), level('r', 100, { alert: false })))
+  await save(koLines(far, level('k', 99.5), level('r', 100)))
+  await poll(yahooQuote(98.8, { time: 3_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should still announce on the return of Yahoo a line crossed meanwhile that was only repainted', async () => {
+  const { poll, fired, save } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98, 2_000))
+  await save(koLines(level('k', 100, { color: '#000000', width: 3 })))
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+test('Should not take for new a tick first heard on joining, even before the backup gave a price', async () => {
+  const { poll, fired, save, channel } = await polling(stateWith({}))
+  channel.replayed = [{ ...tick('KO', 101), time: 1_000 }]
+  await save(koLines(level('k', 100)))
+  await poll(backupQuote(98, 2_000))
+  await poll(yahooQuote(98.3, { time: 3_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should not take a tick older than the prices of the backup for the return of Yahoo', async () => {
+  const { poll, ticked, fired, save } = await polling(stateWith({ KO: [far] }))
+  await ticked(101, 1_000)
+  await poll(backupQuote(98, 5_000))
+  await save(koLines(far, level('k', 100)))
+  await poll(backupQuote(98, 0, { time: undefined }))
+  await ticked(101, 4_000)
+  await ticked(98.3, 4_500)
+  expect(fired()).toEqual([])
+})
+
+test('Should hold a line set meanwhile only for the first new tick of Yahoo, and announce one that stayed at once', async () => {
+  const { poll, ticked, fired, save } = await polling(stateWith({ KO: [level('stayed', 99)] }))
+  await ticked(101, 1_000)
+  await poll(backupQuote(100.5, 2_000))
+  await save(koLines(level('stayed', 99), level('new', 100)))
+  await ticked(98, 3_000)
+  expect(fired()).toEqual([[98, 'down']])
+  await ticked(101, 4_000)
+  expect(fired()).toEqual([[98, 'down'], [101, 'up']])
+})
+
+test('Should announce on the return of Yahoo a day move armed while on the backup that it never announced', async () => {
+  const { poll, fired, save } = await polling({ ...stateWith({ KO: [far] }), indicatorAlerts: {} })
+  await poll(yahooQuote(100, { time: 1_000 }))
+  await poll(backupQuote(106, 2_000, { change: 6 }))
+  await save({ indicatorAlerts: { KO: [moveAlert] } })
+  await poll(backupQuote(106.2, 3_000, { change: 6.2 }))
+  expect(fired()).toEqual([])
+  await poll(yahooQuote(106.3, { time: 4_000 }))
+  expect(fired()).toEqual([[106.3, 'up']])
+})
+
+const averageAlert = { id: 'a', kind: 'average' as const, value: 0, averageId: 's', armed: true }
+
+const watchingAverage = (length = 5): AppState => ({
+  ...stateWith({ KO: [far] }),
+  indicators: { ...DEFAULT_STATE.indicators, sma: [{ id: 's', length, color: '#FFFFFF', width: 1 }] },
+  indicatorAlerts: { KO: [averageAlert] },
+})
+
+const flat = async (): Promise<DailyCloses> => ({ closes: [100, 100, 100, 100, 100, 100], lastDay: '2026-11-23' })
+
+test('Should announce on the return of Yahoo an average crossed meanwhile by an alert that stayed set', async () => {
+  const { poll, fired } = await polling(watchingAverage(), flat)
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98, 2_000))
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+test('Should hold an average alert armed anew even when the price of the backup could not be read against any closes', async () => {
+  const closes: { read: boolean } = { read: true }
+  const { poll, fired, save, later } = await polling(watchingAverage(), async () => (closes.read ? flat() : null))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  closes.read = false
+  later(11 * 60_000)
+  await poll(backupQuote(98, 2_000))
+  await save({ indicators: watchingAverage(3).indicators })
+  closes.read = true
+  later(11 * 60_000)
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should start over with a symbol watched again after its last alert went while on the backup', async () => {
+  const { poll, ticked, fired, save } = await polling(stateWith({ KO: [far] }))
+  await poll(yahooQuote(99, { time: 1_000 }))
+  await poll(backupQuote(99, 2_000))
+  await save(koLines())
+  await save(koLines(level('k', 100)))
+  await ticked(100.1, 3_000)
+  expect(fired()).toEqual([[100.1, 'up']])
+})
+
+test('Should still hold the only alert of a symbol set while on the backup, once the backup prices it again', async () => {
+  const { poll, fired, save } = await polling(stateWith({ KO: [far] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98, 2_000))
+  await save(koLines())
+  await save(koLines(level('k', 100)))
+  await poll(backupQuote(98.2, 3_000))
+  await poll(yahooQuote(98.3, { time: 4_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should compare Yahoo with its last price as ever for a line set while no backup priced the symbol', async () => {
+  const { poll, fired, save } = await polling(stateWith({ KO: [far] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await save(koLines(far, level('k', 100)))
+  await poll(yahooQuote(99, { time: 2_000 }))
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+const NOW = Date.parse('2026-11-24T15:00:00Z')
+
+test('Should neither announce nor save anything on the prices of a backup alone', async () => {
+  const initial: AppState = {
+    ...watchingAverage(),
+    ...koLines(level('k', 100), level('d', 100, { alertRepeat: true } as Partial<Drawing>)),
+    indicatorAlerts: { KO: [averageAlert, moveAlert] },
+  }
+  const { poll, fired, box } = await polling(initial, flat)
+  for (const [index, price] of [101, 98, 102, 90, 120].entries()) await poll(backupQuote(price, index + 1, { change: price - 100 }))
+  await poll(backupQuote(98, 0, { time: undefined }))
+  await poll(backupQuote(101, 0, { time: undefined }))
+  expect(box.quotesAsked).toHaveLength(7)
+  expect(fired()).toEqual([])
+  expect(box.saves).toBe(0)
+  expect(box.state).toEqual(initial)
+})
+
+test('Should announce a daily line crossed while on the backup once, when Yahoo is back another day', async () => {
+  const { poll, fired, nextDay } = await polling(stateWith({ KO: [level('k', 100, { alertRepeat: true } as Partial<Drawing>)] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(101, 2_000))
+  await poll(backupQuote(99, 3_000))
+  nextDay()
+  await poll(backupQuote(98, 4_000))
+  await poll(yahooQuote(98.2, { time: 5_000 }))
+  await poll(yahooQuote(98.1, { time: 6_000 }))
+  expect(fired()).toEqual([[98.2, 'down']])
+})
+
+test('Should say nothing more of a line armed anew after it was announced, whatever the backup says next', async () => {
+  const { poll, fired, save } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await poll(yahooQuote(99, { time: 1_000 }))
+  await poll(backupQuote(101, 2_000))
+  await poll(yahooQuote(101.5, { time: 3_000 }))
+  await save(koLines(level('k', 100)))
+  await poll(yahooQuote(101.6, { time: 4_000 }))
+  await poll(backupQuote(98, 5_000))
+  expect(fired()).toEqual([[101.5, 'up']])
+})
+
+test('Should announce what a live tick crossed once, though the line is armed anew and the backup says its price next', async () => {
+  const { poll, ticked, fired, save } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(101, 2_000))
+  await ticked(99, 3_000)
+  await save(koLines(level('k', 100)))
+  await ticked(99.1, 4_000)
+  await poll(backupQuote(99.2, 5_000))
+  await poll(yahooQuote(99.3, { time: 6_000 }))
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+test('Should not judge a line armed after live ticks against the older prices of the backup', async () => {
+  const { poll, ticked, fired, save } = await polling(stateWith({ KO: [far] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(101, 2_000))
+  await ticked(99, 3_000)
+  await save(koLines(far, level('k', 100)))
+  await ticked(98.9, 4_000)
+  await poll(backupQuote(98.8, 5_000))
+  expect(fired()).toEqual([])
+  await ticked(100.2, 6_000)
+  expect(fired()).toEqual([[100.2, 'up']])
+})
+
+test('Should say nothing more the next day of a daily line a live tick announced while on the backup', async () => {
+  const { poll, ticked, fired, nextDay } = await polling(stateWith({ KO: [level('k', 100, { alertRepeat: true } as Partial<Drawing>)] }))
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(101, 2_000))
+  await ticked(99, 3_000)
+  nextDay()
+  await ticked(98.5, 4_000)
+  await poll(backupQuote(98, 5_000))
+  expect(fired()).toEqual([[99, 'down']])
+})
+
+test('Should not take a tick said again on joining, from before the backup, for a price of a line set meanwhile', async () => {
+  const { poll, ticked, fired, save, channel, box } = await polling(stateWith({ KO: [far] }))
+  await ticked(101, 1)
+  channel.replayed = [{ ...tick('KO', 101), time: 1 }]
+  await poll(backupQuote(98, 2_000))
+  await save(koLines(far, level('k', 100)))
+  await save({ lines: { ...box.state.lines, PEP: [level('p', 50)] } })
+  expect(box.joined).toHaveLength(2)
+  await poll(yahooQuote(98.3, { time: 3_000 }))
+  await save({ lines: { ...box.state.lines, XOM: [level('x', 50)] } })
+  expect(box.joined).toHaveLength(3)
+  expect(fired()).toEqual([])
+  expect(box.state.lines.KO[1]).toHaveProperty('alert', true)
+  await ticked(100.1, 4_000)
+  expect(fired()).toEqual([[100.1, 'up']])
+})
+
+test('Should not take a tick said again on joining, from before the backup, for a price of a line armed anew', async () => {
+  const { poll, ticked, fired, save, channel, box } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await ticked(99, 1)
+  channel.replayed = [{ ...tick('KO', 99), time: 1 }]
+  await poll(backupQuote(101, 0, { time: undefined }))
+  await poll(yahooQuote(101.5, { time: 3_000 }))
+  expect(fired()).toEqual([[101.5, 'up']])
+  await save({ lines: { KO: [level('k', 100)], PEP: [level('p', 50)] } })
+  expect(box.joined.at(-1)).toEqual(['KO', 'PEP'])
+  expect(fired()).toEqual([[101.5, 'up']])
+})
+
+test('Should not take a tick said again on joining for a price of an average alert switched on while on the backup', async () => {
+  const off = { ...watchingAverage(), indicatorAlerts: { KO: [{ ...averageAlert, armed: false }] } }
+  const { poll, ticked, fired, save, channel, box } = await polling(off, flat)
+  await ticked(101, 1)
+  channel.replayed = [{ ...tick('KO', 101), time: 1 }]
+  await poll(backupQuote(98, 2_000))
+  await save({ indicatorAlerts: { KO: [averageAlert] } })
+  await poll(yahooQuote(98.2, { time: 3_000 }))
+  await save({ lines: { ...box.state.lines, PEP: [level('p', 50)] } })
+  expect(box.joined).toHaveLength(2)
+  expect(fired()).toEqual([])
+  await ticked(102, 4_000)
+  expect(fired()).toEqual([[102, 'up']])
+})
+
+test('Should not judge an average alert whose length changed while on the backup against the older price', async () => {
+  const { poll, fired, save } = await polling(watchingAverage(), flat)
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await poll(backupQuote(98, 2_000))
+  await save({ indicators: watchingAverage(3).indicators })
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should announce a day move once Yahoo is back, and nothing more when it is armed anew', async () => {
+  const { poll, fired, save } = await polling({ ...stateWith({ KO: [far] }), indicatorAlerts: { KO: [moveAlert] } })
+  await poll(yahooQuote(100, { time: 1_000 }))
+  await poll(backupQuote(106, 2_000, { change: 6 }))
+  expect(fired()).toEqual([])
+  await poll(yahooQuote(106.3, { time: 3_000 }))
+  await save({ indicatorAlerts: { KO: [moveAlert] } })
+  await poll(backupQuote(106.2, 4_000, { change: 6.2 }))
+  await poll(yahooQuote(106.4, { time: 5_000 }))
+  expect(fired()).toEqual([[106.3, 'up']])
+})
+
+test('Should take a tick said again on joining as ever while no backup priced the symbol', async () => {
+  const { ticked, fired, save, channel } = await polling(stateWith({}))
+  channel.replayed = [{ ...tick('KO', 99), time: 1 }]
+  await save(koLines(level('k', 100)))
+  await ticked(101, 2_000)
+  expect(fired()).toEqual([[101, 'up']])
+})
+
+test('Should keep hearing the live channel after a backup gives a time far in the future', async () => {
+  const { poll, ticked, fired } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await ticked(101, NOW - 2_000)
+  await poll(backupQuote(98, NOW * 1000))
+  await ticked(99, NOW + 1_000)
+  expect(fired()).toEqual([[99, 'down']])
 })

@@ -12,7 +12,7 @@ export type AlertWatcher = {
   symbols: (lines: Record<string, Drawing[]>) => string[]
 }
 
-const isArmed = (drawing: Drawing): boolean => drawing.pane === 'price' && canAlert(drawing) && drawing.alert === true
+export const isArmed = (drawing: Drawing): boolean => drawing.pane === 'price' && canAlert(drawing) && drawing.alert === true
 
 export const isLive = (drawing: Drawing, today: string): boolean =>
   isArmed(drawing) && canAlert(drawing) && !expiredAlert(drawing, today) && !(drawing.alertRepeat && drawing.alertFiredOn === today)

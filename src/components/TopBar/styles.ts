@@ -288,6 +288,7 @@ export const WidthSample = styled.div<{ $width: number }>`
 `
 
 export const MenuAction = styled.button`
+  flex-shrink: 0;
   height: 30px;
   padding: 0 8px;
   border-radius: 4px;
@@ -353,6 +354,12 @@ export const TextButton = styled.button<{ $danger?: boolean }>`
     opacity: 0.5;
     cursor: default;
   }
+`
+
+// A button on a line of its own under a note: it lines up with its text and keeps its name on one line.
+export const LineButton = styled(TextButton)`
+  align-self: flex-start;
+  white-space: nowrap;
 `
 
 export const TypeButton = styled.button`

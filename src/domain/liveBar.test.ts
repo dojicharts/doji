@@ -276,3 +276,25 @@ test('Should keep the highest and lowest trades that no longer fit in the record
   const covered = seeTrade(seen, history({ tradedAt: MIDDAY + 29 }), live({ price: 104, time: MIDDAY + 330 }))
   expect(withSeenRange(live({ price: 104, time: MIDDAY + 330 }), covered)).toMatchObject({ high: 104, low: 104 })
 })
+
+const fromBackup = (over: Partial<Quote> = {}): Quote => ({ ...tracked(), source: 'Finnhub', ...over })
+
+test('Should say which source the live price of a backup quote is from', () => {
+  const quote: Quote = { symbol: 'AAPL', price: 103, change: 1, changePercent: 1, time: MIDDAY, timezone: 'America/New_York', source: 'Finnhub' }
+  expect(livePriceOf(quote)).toMatchObject({ price: 103, source: 'Finnhub' })
+})
+
+test('Should not measure the trade of a history against the close of a backup quote', () => {
+  const quote = fromBackup({ time: MIDDAY - 60_000 })
+  expect(withHistoryTrade(quote, history())).toBe(quote)
+})
+
+test('Should remember no trade of a backup, so that nothing of it stays once Yahoo is back', () => {
+  const seen = seenAfter([[103, MIDDAY]])
+  const backup = live({ price: 130, time: MIDDAY + 1_000, source: 'Finnhub' })
+  expect(seeTrade(seen, history(), backup)).toBe(seen)
+  expect(seeTrade(null, history(), backup)).toBeNull()
+  expect(withSeenRange(backup, seen)).toBe(backup)
+  const after = seeTrade(seen, history(), live({ price: 104, time: MIDDAY + 2_000 }))
+  expect(withSeenRange(live({ price: 104, time: MIDDAY + 2_000 }), after)).toMatchObject({ high: 104, low: 103 })
+})

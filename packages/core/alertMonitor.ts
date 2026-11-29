@@ -5,6 +5,7 @@ import { type IndicatorHit, createIndicatorWatcher, indicatorLabel, sessionDayOf
 import { tradesEveryDay } from '../../shared/symbols'
 import type { AlertEvent, AppState, Drawing, LiveTick, Quote } from '../../shared/types'
 import type { SaveOutcome, StateStore } from './stateStore'
+import { createReturnGuard } from './yahooReturn'
 
 type MonitorDeps = {
   read: () => Promise<AppState>
@@ -109,6 +110,12 @@ const watchedSymbols = (state: AppState): string[] => [...new Set([...armedSymbo
 export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
   const watcher = createAlertWatcher()
   const indicators = createIndicatorWatcher()
+  // A backup's prices are shown and never judge an alert. These keep an older one of Yahoo from judging what it should not.
+  const guard = createReturnGuard()
+  const tickedAt = new Map<string, number>()
+  // Per symbol, the latest time a live tick of before a price of a backup can have.
+  const outdatedAt = new Map<string, number>()
+  let joining = false
   const kept = new Map<string, { at: number; daily: DailyCloses | null }>()
   let state: AppState | null = null
   let watched = ''
@@ -163,14 +170,18 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
     return { state: null, events: due }
   }
 
-  const check = (prices: Record<string, number>): Promise<AlertEvent[]> =>
+  // `isNew` says whether Yahoo is telling these prices now, or only saying them again.
+  const run = (prices: Record<string, number>, isNew: boolean): Promise<AlertEvent[]> =>
     enqueue(async () => {
       if (!state || Object.keys(prices).length === 0) return []
+      const held = guard.held(Object.keys(prices), isNew)
       const moment = deps.now()
       const today = dayOf(moment)
       const before = state
-      const hits = watcher.check(before.lines, prices, today)
-      const indicatorHits = (await indicatorHitsFor(before, prices, today)).filter((hit) => stillArmed(state, hit))
+      const hits = watcher.check(before.lines, prices, today).filter((hit) => !held.has(hit.drawingId))
+      const indicatorHits = (await indicatorHitsFor(before, prices, today)).filter(
+        (hit) => !held.has(hit.alertId) && stillArmed(state, hit),
+      )
       if (hits.length === 0 && indicatorHits.length === 0 && !hasExpired(before, today)) return []
       const lineEvents = hits.map((hit) => ({
         id: deps.newId(),
@@ -202,9 +213,27 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
       return due
     })
 
+  const check = (prices: Record<string, number>): Promise<AlertEvent[]> => run(prices, true)
+
+  const checkQuotes = (quotes: Quote[]): Promise<AlertEvent[]> => {
+    const now = deps.now().getTime()
+    quotes
+      .filter((quote) => quote.source !== undefined)
+      .forEach(({ symbol, time }) => {
+        guard.backedUp(symbol)
+        // No later than now: a wrong time of the backup must not silence the live channel.
+        const upTo = Math.max(outdatedAt.get(symbol) ?? 0, tickedAt.get(symbol) ?? 0, Math.min(time ?? 0, now))
+        outdatedAt.set(symbol, upTo)
+      })
+    const yahoo = quotes.filter((quote) => quote.source === undefined)
+    return check(Object.fromEntries(yahoo.map((quote) => [quote.symbol, latestPrice(quote)])))
+  }
+
   const onTicks = (ticks: LiveTick[]): void => {
-    const prices = Object.fromEntries(ticks.map((tick) => [tick.symbol, tick.price]))
-    check(prices).catch(() => undefined)
+    const current = ticks.filter((tick) => tick.time > (outdatedAt.get(tick.symbol) ?? Number.NEGATIVE_INFINITY))
+    ticks.forEach((tick) => tickedAt.set(tick.symbol, tick.time))
+    // What comes on joining is the last tick the channel had, said again.
+    run(Object.fromEntries(current.map((tick) => [tick.symbol, tick.price])), !joining).catch(() => undefined)
   }
 
   const subscribe = (): void => {
@@ -213,21 +242,23 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
     if (key === watched) return
     watched = key
     leave?.()
+    joining = true
     leave = symbols.length > 0 ? deps.join(symbols, onTicks) : null
+    joining = false
   }
 
   const poll = (): void => {
     const symbols = state ? watchedSymbols(state) : []
     if (symbols.length === 0) return
-    enqueue(async () => {
-      const quotes = await deps.quotes(symbols)
-      return Object.fromEntries(quotes.map((quote) => [quote.symbol, latestPrice(quote)]))
-    })
-      .then((prices) => check(prices))
+    enqueue(() => deps.quotes(symbols))
+      .then(checkQuotes)
       .catch(() => undefined)
   }
 
   const stateSaved = (next: AppState): void => {
+    const before = state ? watchedSymbols(state) : []
+    guard.startedWatching(watchedSymbols(next).filter((symbol) => !before.includes(symbol)))
+    guard.saved(state, next)
     state = next
     subscribe()
   }

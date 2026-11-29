@@ -1,4 +1,5 @@
 import type { Clock, Files, HttpAnswer, HttpRequest, Ports, SecretName, SocketEvent, SocketLike } from './ports'
+import { missingSecret } from './secrets'
 
 // Ports that keep everything in memory and reach nothing outside, for the tests.
 
@@ -145,7 +146,7 @@ export const createMemoryPorts = (
     secrets: (name) => ({
       load: async () => {
         const value = secrets.get(name)
-        if (value === undefined) throw new Error(`There is no secret ${name}`)
+        if (value === undefined) throw missingSecret(name)
         return JSON.parse(value)
       },
       save: async (value) => {

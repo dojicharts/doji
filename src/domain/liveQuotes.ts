@@ -32,8 +32,16 @@ const fromTick = (tick: LiveTick): Quote => ({
   ...withVolume(tick.volume ?? undefined),
 })
 
+// What a quote says of the symbol itself, whoever the price is from.
+const identityOf = ({ timezone, currency }: Quote): Pick<Quote, 'timezone' | 'currency'> => ({
+  ...(timezone === undefined ? {} : { timezone }),
+  ...(currency === undefined ? {} : { currency }),
+})
+
 const withRegularTick = (quote: Quote | undefined, tick: LiveTick): Quote => {
   if (!quote) return fromTick(tick)
+  // Ticks are Yahoo's: over a backup's price they bring their own change, never one against the backup's close.
+  if (quote.source !== undefined) return { ...fromTick(tick), ...identityOf(quote) }
   const today = sameDay(quote, tick.time)
   const previousClose = today ? quote.price - quote.change : quote.price
   const change = tick.price - previousClose
@@ -59,7 +67,7 @@ const applyTick = (book: QuoteBook, tick: LiveTick, now: number): QuoteBook => {
   const quote = book.quotes[tick.symbol]
   const tickedAt = { ...book.tickedAt, [tick.symbol]: now }
   if (tick.session === 'regular') {
-    if (quote?.time !== undefined && tick.time < quote.time) return book
+    if (quote?.source === undefined && quote?.time !== undefined && tick.time < quote.time) return book
     return { ...book, quotes: { ...book.quotes, [tick.symbol]: withRegularTick(quote, tick) }, tickedAt }
   }
   if (!quote || quote.extended?.session !== tick.session) return withoutTick(book, tick.symbol)
@@ -81,6 +89,8 @@ const mergePolled = (current: Quote | undefined, polled: Quote, holdExtended: bo
   const zone = timezone === undefined ? {} : { timezone }
   const today = sameDay(current, polled.time)
   const older = current.time !== undefined && polled.time !== undefined && polled.time < current.time
+  // Two sources are not mixed. Yahoo's quote takes over whatever their times; a backup's only if its trade is not older.
+  if (current.source !== polled.source) return older && polled.source !== undefined ? current : { ...polled, ...zone }
   if (older && !today) return current
   if (older) {
     const previousClose = polled.price - polled.change

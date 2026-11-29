@@ -64,3 +64,24 @@ test('Should fail as unavailable when Twelve Data answers with a broken body', a
   const twelve = createTwelveData({ fetch: async () => ({ status: 200, text: async () => '{"status": "ok", "val' }), apiUrl: 'x', key: async () => 'k', now })
   await expect(twelve.history('AAPL')).rejects.toMatchObject({ kind: 'unavailable' })
 })
+
+test('Should not send a ninth request within a minute', async () => {
+  const clock = { ms: Date.parse('2026-11-25T12:00:00Z') }
+  let asked = 0
+  const twelve = createTwelveData({
+    fetch: async () => {
+      asked += 1
+      return { status: 200, text: async () => JSON.stringify(answer) }
+    },
+    apiUrl: 'x',
+    key: async () => 'k',
+    now: () => new Date(clock.ms),
+  })
+  for (let request = 0; request < 8; request += 1) await twelve.history('AAPL')
+  clock.ms += 59_999
+  await expect(twelve.history('AAPL')).rejects.toMatchObject({ kind: 'rate_limited' })
+  expect(asked).toBe(8)
+  clock.ms += 1
+  await twelve.history('AAPL')
+  expect(asked).toBe(9)
+})

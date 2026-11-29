@@ -9,6 +9,7 @@ export type LivePrice = {
   volume: number | null
   high?: number
   low?: number
+  source?: string
 }
 
 type Trade = { time: number; price: number }
@@ -27,6 +28,7 @@ export const livePriceOf = (quote: Quote | undefined): LivePrice | null => {
     time: quote.time,
     day: dayInZone(quote.timezone, quote.time),
     volume: quote.volume ?? null,
+    ...(quote.source === undefined ? {} : { source: quote.source }),
   }
 }
 
@@ -48,6 +50,8 @@ export const withLivePrice = (history: History, live: LivePrice | null): Bar[] =
 const tradeOf = (quote: Quote, history: History): { close: number; time: number; today: boolean } | null => {
   const last = history.bars.at(-1)
   const { tradedAt } = history
+  // The history's trade is Yahoo's, and is not measured against a backup's close.
+  if (quote.source !== undefined) return null
   if (!last || tradedAt === undefined || quote.time === undefined || quote.timezone === undefined) return null
   const news =
     quote.symbol.toUpperCase() === history.info.symbol.toUpperCase() &&
@@ -93,7 +97,9 @@ const foldRange = (range: Range | undefined, trades: Trade[]): Range | undefined
   return { high: Math.max(range.high, ...prices), low: Math.min(range.low, ...prices), until: Math.max(range.until, until) }
 }
 
+// Only Yahoo's trades are remembered: a backup's price must leave nothing on the candle once Yahoo is back.
 export const seeTrade = (seen: SeenTrades | null, history: History | null, live: LivePrice | null): SeenTrades | null => {
+  if (live?.source !== undefined) return seen
   const last = history?.bars.at(-1)
   if (!history || !last || !live || !isSameSymbol(history, live) || live.day !== last.time) return null
   const since = history.tradedAt ?? Number.NEGATIVE_INFINITY
@@ -111,7 +117,7 @@ export const seeTrade = (seen: SeenTrades | null, history: History | null, live:
 }
 
 export const withSeenRange = (live: LivePrice | null, seen: SeenTrades | null): LivePrice | null => {
-  if (!live || !seen || (seen.trades.length === 0 && !seen.older)) return live
+  if (!live || live.source !== undefined || !seen || (seen.trades.length === 0 && !seen.older)) return live
   const prices = seen.trades.map((trade) => trade.price)
   const highs = seen.older ? [...prices, seen.older.high] : prices
   const lows = seen.older ? [...prices, seen.older.low] : prices
