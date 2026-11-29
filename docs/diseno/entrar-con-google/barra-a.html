@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opción A: cuenta al final de la barra</title>
+<link rel="stylesheet" href="doji.css">
+</head>
+<body>
+<main class="sheet">
+  <h1>Opción A · La cuenta al final de la barra <span class="pill rec">recomendada</span></h1>
+  <p class="lede">Un control al final de la barra, tras el botón de la lista, separado por una raya. Sin sesión es un botón discreto «Sign in» con una nube; con sesión es un círculo con la inicial de la cuenta y una marca de estado en la esquina (cada estado con su color y su forma). Solo los problemas añaden una palabra (y solo en pantalla ancha), a la izquierda de los iconos para que no se muevan; el estado sano no dice nada. En pantalla estrecha el control se queda fijo a la derecha y el medio de la barra cede, como ya hace hoy: la barra de hoy necesita 656 px y se corta.</p>
+  <div class="legend" aria-label="Leyenda de los puntos">
+    <span><span class="dot inline synced"></span> synced (círculo lleno)</span>
+    <span><span class="dot inline syncing"></span> syncing (anillo)</span>
+    <span><span class="dot inline offline"></span> offline (círculo hueco)</span>
+    <span><span class="dot inline error"></span> error (rombo)</span>
+    <span><span class="dot inline replaced"></span> settings replaced (cuadrado)</span>
+  </div>
+
+  <section class="state-block">
+    <div class="state-head"><span class="n">1</span><span class="t">Signed out</span><span class="nota">Texto «Sign in» y nube; en estrecho, solo la nube.</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn signin" aria-label="Sign in with Google"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.5 14h7a3.1 3.1 0 0 0 .4-6.2A4.2 4.2 0 0 0 4.8 7.3 3.4 3.4 0 0 0 5.5 14z" stroke-linejoin="round" class="base"/></svg><span class="label">Sign in</span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">2</span><span class="t">Signing in</span><span class="nota">Solo en el flujo (ii), pestaña nueva: el anillo en el control y «Signing in to Drive…» en el hueco de la palabra de estado (en estrecho, solo el anillo). Con el flujo (i), recomendado, la barra se queda como «sin sesión» y es el menú el que avisa (ver cuenta.html).</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Signing in to Drive…</span></button>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Signing in to Google, waiting for the Google page"><span class="ring"></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">3</span><span class="t">Signed in · synced</span><span class="nota">Círculo con la inicial y marca verde (círculo lleno). Sin texto: lo sano no habla.</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: synced, ana@example.com"><span class="avatar">A<span class="dot synced"></span></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">4</span><span class="t">Syncing</span><span class="nota">Marca en anillo. Solo se muestra tras ~1 s de transferencia real o con «Sync now».</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: syncing, ana@example.com"><span class="avatar">A<span class="dot syncing"></span></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">5</span><span class="t">Offline</span><span class="nota">Círculo hueco y «Drive offline» (solo en ancho). La palabra nombra Drive y va a la izquierda de los iconos para que no se muevan. Se actualiza sola, con el menú cerrado.</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive offline</span></button>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: offline, ana@example.com"><span class="avatar">A<span class="dot offline"></span></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">6</span><span class="t">Error</span><span class="nota">Rombo rojo y «Drive not syncing». Cubre «Google Drive no responde» y «más de 5 MB».</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive not syncing</span></button>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: not syncing, ana@example.com"><span class="avatar">A<span class="dot error"></span></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">7</span><span class="t">Settings replaced</span><span class="nota">Cuadrado dorado y «Settings replaced by Drive». Dura hasta que se vea; sustituye al aviso rojo de hoy.</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Settings replaced by Drive</span></button>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: settings replaced, ana@example.com"><span class="avatar">A<span class="dot replaced"></span></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">8</span><span class="t">Offline con un aviso de la barra a la vez</span><span class="nota">La barra ya tiene un hueco para avisos de doji (hoy, el texto rojo). Los dos conviven, por este orden: primero el aviso y, a su derecha, la palabra de estado de Drive. Los avisos de Google dejan de pasar por ese hueco (ver «Reglas de comportamiento»). Pulsar la palabra abre el menú de la cuenta.</span></div>
+    <div class="frame">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div><div class="notice" role="status">Could not load the euro exchange rate, so the chart shows the symbol currency.</div><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive offline</span></button>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: offline, ana@example.com"><span class="avatar">A<span class="dot offline"></span></span></button></div>
+    </header>
+      <div class="chart-strip"></div>
+    </div>
+  </section>
+  <section class="state-block">
+    <div class="state-head"><span class="n">9</span><span class="t">Menú abierto (synced)</span><span class="nota">Se despliega bajo el control, con el aspecto de los menús de hoy. En estrecho es una hoja a 8 px de los dos bordes. Todos los estados del menú están en <a href="cuenta.html">cuenta.html</a>.</span></div>
+    <div class="frame tall">
+    <header class="bar">
+      <div class="bar-main">
+        <span class="brand" aria-label="doji" ><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg></span>
+        <button type="button" class="btn symbol" aria-label="AAPL"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4" stroke-linecap="round"/></svg>AAPL</button>
+        <div class="divider"></div>
+        <button type="button" class="btn active" aria-pressed="true">D</button>
+        <button type="button" class="btn">W</button>
+        <button type="button" class="btn">M</button>
+        <button type="button" class="btn" aria-label="Two charts"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM9 3.5v11" stroke-linejoin="round"/></svg></button>
+        <div class="divider"></div>
+        <button type="button" class="btn">Indicators</button>
+        <button type="button" class="btn">Chart</button>
+        <button type="button" class="btn">Settings</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn" aria-label="Replay"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.5 5L4 9l4.5 4V5zM14 5L9.5 9l4.5 4V5z" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Alerts, 2 armed"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 12.5V8.5a4 4 0 0 1 8 0v4l1.2 1.5H3.8z" stroke-linejoin="round"/><path d="M7.5 15.5a1.6 1.6 0 0 0 3 0" stroke-linecap="round"/></svg><span class="count">2</span></button>
+        <button type="button" class="btn" aria-label="Earnings calendar"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.5h12v10.5H3zM3 7.5h12M6 3v3M12 3v3" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 12.2h2.8M7.6 10.2h2.8M7.6 10.2v4" stroke-linecap="round"/></svg></button>
+        <button type="button" class="btn" aria-label="Save image"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.7l1.1-1.8h5.4L12.8 6h2.7v8h-13z" stroke-linejoin="round"/><circle cx="9" cy="9.8" r="2.6"/></svg></button>
+        <button type="button" class="btn" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.3-1.2h1.6a3 3 0 0 0 3-3C15.5 4.9 12.6 2.5 9 2.5z" stroke-linejoin="round"/><circle cx="5.6" cy="8.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="11.2" cy="5.6" r="0.9" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="btn" aria-label="Hide watchlist"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h13v11h-13zM11.5 3.5v11" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="bar-pin"><div class="divider"></div><button type="button" class="btn acct" aria-label="Google Drive: synced, ana@example.com"><span class="avatar">A<span class="dot synced"></span></span></button></div>
+    </header>
+      <div class="menu right">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline synced"></span> Synced · 2 min ago</div></div></div>
+      <button type="button" class="menu-action">Sync now</button>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" >Revoke access…</button>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
