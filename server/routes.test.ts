@@ -438,10 +438,29 @@ test('Should refuse changes that are not well formed', async () => {
     { rev: 1, changes: [] },
     { rev: 1, changes: { lines: [] } },
     { rev: 1, changes: { lines: { AAPL: 'x' } } },
+    { rev: 1, changes: { notesBySymbol: 'x' } },
+    { rev: 1, changes: { notesBySymbol: [] } },
+    { rev: 1, changes: { notesBySymbol: { AAPL: 7 } } },
+    { rev: 1, changes: { notesBySymbol: { AAPL: null } } },
   ]
   const results = await Promise.all(bodies.map((body) => call('PATCH', '/api/state', body)))
   expect(results.map((result) => result.status)).toEqual(bodies.map(() => 400))
   expect(saved).toEqual([])
+})
+
+test('Should keep the other notes when only those that changed come', async () => {
+  const saved: AppState[] = []
+  const { call } = makeApi({
+    state: {
+      read: async () => ({ ...DEFAULT_STATE, notes: { AAPL: 'cheap', KO: 'thesis' } }),
+      save: async (state) => {
+        saved.push(state)
+        return { ok: true, rev: 2 }
+      },
+    },
+  })
+  await call('PATCH', '/api/state', { rev: 1, changes: { notesBySymbol: { KO: '', MSFT: 'cloud' } } })
+  expect(saved[0].notes).toEqual({ AAPL: 'cheap', MSFT: 'cloud' })
 })
 
 test('Should clean the changes like any other state', async () => {

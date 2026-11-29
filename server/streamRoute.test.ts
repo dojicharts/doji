@@ -1,13 +1,16 @@
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
-import type { LiveTick } from '../shared/types'
+import type { AlertEvent, LiveTick } from '../shared/types'
+import { type AlertBus, createAlertBus } from './alertStream'
 import type { LiveHub } from './liveHub'
 import { createStreamRoute } from './streamRoute'
 
 type Joined = { symbols: string[]; send: (ticks: LiveTick[]) => void; left: boolean }
 
 const tick: LiveTick = { symbol: 'AAPL', price: 353.2, change: 4.1, changePercent: 1.18, time: 1795532303000, session: 'regular', volume: 100 }
+
+const alert: AlertEvent = { id: 'a1', symbol: 'KO', level: 60, price: 60.2, direction: 'up', at: '2026-11-24T15:00:00.000Z', text: 'R1' }
 
 const servers: Server[] = []
 const aborts: AbortController[] = []
@@ -28,8 +31,13 @@ const fakeHub = (size = 0) => {
   return { hub, joined }
 }
 
-const start = async (hub: LiveHub, keepAliveMs?: number): Promise<string> => {
-  const route = createStreamRoute({ hub, keepAliveMs })
+const busyBus = (size: number): AlertBus => {
+  const bus = createAlertBus()
+  return { ...bus, size: () => size + bus.size() }
+}
+
+const start = async (hub: LiveHub, keepAliveMs?: number, alerts: AlertBus = createAlertBus()): Promise<string> => {
+  const route = createStreamRoute({ hub, alerts, keepAliveMs })
   const server = createServer((req, res) => route(req, res, new URL(req.url ?? '/', 'http://127.0.0.1').searchParams))
   servers.push(server)
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -137,9 +145,74 @@ test('Should refuse a new stream when sixteen are already open', async () => {
   expect(joined).toEqual([])
 })
 
-test('Should follow at most two hundred symbols per stream', async () => {
+test('Should follow at most two hundred and twenty symbols per stream, those of a list and of the ticker', async () => {
   const { hub, joined } = fakeHub()
   const symbols = Array.from({ length: 230 }, (_, index) => `S${index}`).join(',')
   await open(`${await start(hub)}/api/stream?symbols=${symbols}`)
-  expect(joined[0].symbols).toHaveLength(200)
+  expect(joined[0].symbols).toHaveLength(220)
+})
+
+test('Should send the alerts as an event of their own beside the ticks', async () => {
+  const { hub, joined } = fakeHub()
+  const bus = createAlertBus()
+  const { until } = await open(`${await start(hub, undefined, bus)}/api/stream?symbols=AAPL&alerts=1`)
+  await until('retry')
+  joined[0].send([tick])
+  bus.publish([alert])
+  const frame = `event: alerts\ndata: ${JSON.stringify([alert])}\n\n`
+  const text = await until(frame)
+  expect(text).toContain(`\n\ndata: ${JSON.stringify([tick])}\n\n`)
+  expect(text).toContain(frame)
+})
+
+test('Should follow the alerts without joining the prices when no symbol is asked for', async () => {
+  const { hub, joined } = fakeHub()
+  const bus = createAlertBus()
+  const { response, until } = await open(`${await start(hub, undefined, bus)}/api/stream?alerts=1`)
+  expect(response.status).toBe(200)
+  await until('retry')
+  bus.publish([alert])
+  const frame = `event: alerts\ndata: ${JSON.stringify([alert])}\n\n`
+  expect(await until(frame)).toContain(frame)
+  expect(joined).toEqual([])
+})
+
+test('Should not listen for alerts when only prices are asked for', async () => {
+  const { hub } = fakeHub()
+  const bus = createAlertBus()
+  const { until } = await open(`${await start(hub, undefined, bus)}/api/stream?symbols=AAPL`)
+  await until('retry')
+  expect(bus.size()).toBe(0)
+})
+
+test('Should leave both the prices and the alerts when the browser closes the stream', async () => {
+  const { hub, joined } = fakeHub()
+  const bus = createAlertBus()
+  const { abort, until } = await open(`${await start(hub, undefined, bus)}/api/stream?symbols=AAPL&alerts=1`)
+  await until('retry')
+  expect(bus.size()).toBe(1)
+  abort.abort()
+  await waitFor(() => joined[0].left && bus.size() === 0)
+  expect(joined[0].left).toBe(true)
+  expect(bus.size()).toBe(0)
+})
+
+test.each([
+  ['alerts alone, with sixteen pages listening', 'alerts=1', 0, 16],
+  ['prices and alerts, with sixteen pages listening', 'symbols=AAPL&alerts=1', 0, 16],
+  ['prices and alerts, with sixteen streams of prices', 'symbols=AAPL&alerts=1', 16, 0],
+])('Should refuse a new stream of %s', async (_name, query, prices, listening) => {
+  const { hub, joined } = fakeHub(prices)
+  const bus = busyBus(listening)
+  const response = await fetch(`${await start(hub, undefined, bus)}/api/stream?${query}`)
+  expect(response.status).toBe(503)
+  expect(await response.json()).toEqual({ error: 'busy' })
+  expect(joined).toEqual([])
+  expect(bus.size()).toBe(listening)
+})
+
+test('Should take a stream of alerts alone while the prices are full', async () => {
+  const { hub } = fakeHub(16)
+  const { response } = await open(`${await start(hub)}/api/stream?alerts=1`)
+  expect(response.status).toBe(200)
 })

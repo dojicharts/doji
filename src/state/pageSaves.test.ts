@@ -30,6 +30,10 @@ const SIZES = [
   ['sent as changes', HEAVY, 'PATCH'],
 ] as const
 
+const LONG_NOTES: AppState = { ...DEFAULT_STATE, notes: Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`S${index}`, 'x'.repeat(5000)])) }
+
+const KEEPALIVE_MAX_BYTES = 65_536
+
 const dirs: string[] = []
 
 afterEach(async () => {
@@ -86,7 +90,12 @@ const open = async (initial: AppState) => {
       },
     }
   }
-  vi.stubGlobal('fetch', (_path: string, init: RequestInit) => new Promise((resolve, reject) => sent.push(travelling(init, resolve, reject))))
+  vi.stubGlobal('fetch', (_path: string, init: RequestInit) => {
+    if (init.keepalive && new TextEncoder().encode(init.body as string).length > KEEPALIVE_MAX_BYTES) {
+      return Promise.reject(new TypeError('Failed to fetch'))
+    }
+    return new Promise((resolve, reject) => sent.push(travelling(init, resolve, reject)))
+  })
   const events: string[] = []
   let timer: (() => void) | null = null
   const sync = createStateSync({
@@ -220,4 +229,31 @@ test('Should keep what a save still waiting changed when only the changes of the
   await page.sent[1].answer()
   expect(await page.store.read()).toMatchObject({ theme: 'light', holdings: { KO: { quantity: 2, price: 50 } } })
   expect(page.events).toEqual(['saved'])
+})
+
+test('Should keep a note written as the page is left though all the notes together are too big to outlive it', async () => {
+  const page = await open(LONG_NOTES)
+  page.edit({ notes: { ...LONG_NOTES.notes, KO: 'thesis' } })
+  page.sync.flush()
+  await page.sent[0]?.deliver()
+  expect((await page.store.read()).notes).toEqual({ ...LONG_NOTES.notes, KO: 'thesis' })
+})
+
+test('Should keep a theme changed as the page is left while a note is being saved, with long notes', async () => {
+  const page = await open(LONG_NOTES)
+  page.edit({ notes: { ...LONG_NOTES.notes, KO: 'thesis' } })
+  page.wait()
+  page.edit({ theme: 'light' })
+  page.sync.flush()
+  await page.sent[0].drop()
+  await page.sent[1]?.deliver()
+  expect(await page.store.read()).toMatchObject({ theme: 'light', notes: { ...LONG_NOTES.notes, KO: 'thesis' } })
+})
+
+test('Should send the changes as the page is left even when they are too big to outlive it', async () => {
+  const page = await open(DEFAULT_STATE)
+  page.edit({ lines: { AAPL: HEAVY.lines.AAPL } })
+  page.sync.flush()
+  await page.sent[0]?.deliver()
+  expect((await page.store.read()).lines.AAPL).toHaveLength(400)
 })

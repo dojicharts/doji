@@ -111,10 +111,13 @@ const isWholeState = (body: unknown): body is SaveRequest => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const isBySymbol = (value: unknown, isPart: (part: unknown) => boolean): boolean =>
+  value === undefined || (isRecord(value) && Object.values(value).every(isPart))
+
 const isStateChange = (body: unknown): body is SaveRequest & { changes: StateChanges } => {
   if (!isRecord(body) || !Number.isInteger(body.rev) || !isRecord(body.changes)) return false
-  const { lines } = body.changes
-  return lines === undefined || (isRecord(lines) && Object.values(lines).every(Array.isArray))
+  const { lines, notesBySymbol } = body.changes
+  return isBySymbol(lines, Array.isArray) && isBySymbol(notesBySymbol, (note) => typeof note === 'string')
 }
 
 export const expectsBody = (method: string): boolean => WRITING_METHODS.includes(method)

@@ -3,7 +3,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
-import { chromium } from 'playwright-core'
+import { type Page, type Route, chromium } from 'playwright-core'
 import { dayInZone, mondayOf } from '../shared/dates'
 import { sessionDayOf, tradesOnWeekends } from '../shared/indicatorAlerts'
 import { symbolsOf } from '../shared/listItems'
@@ -58,9 +58,14 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const QUIET_STREAM = 'retry: 600000\n\n'
 let streamBody = QUIET_STREAM
-await context.route('**/api/stream*', (route) =>
-  route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: streamBody }),
-)
+const STREAM_ROUTE = '**/api/stream*'
+const quietPrices = (route: Route): Promise<void> => {
+  if (streamBody !== QUIET_STREAM) return route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: streamBody })
+  const alertsOnly = new URL(route.request().url())
+  alertsOnly.searchParams.delete('symbols')
+  return route.continue({ url: alertsOnly.href })
+}
+await context.route(STREAM_ROUTE, quietPrices)
 const frozenPrices = new Map<string, { status: number; body: Buffer; contentType: string }>()
 await context.route(/\/api\/(quotes|history)\?/, async (route) => {
   const known = frozenPrices.get(route.request().url())
@@ -109,6 +114,19 @@ fakeTelegram.close()
 const savedState = async (): Promise<AppState> => {
   await page.waitForTimeout(800)
   return (await fetch(`${url}/api/state`)).json() as Promise<AppState>
+}
+
+const replaceState = (state: AppState): Promise<Response> =>
+  fetch(`${url}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) })
+
+const savedOnLeaving = async (arrived: (state: AppState) => boolean): Promise<AppState> => {
+  await page.goto('about:blank')
+  let state = await savedState()
+  for (let attempt = 0; attempt < 25 && !arrived(state); attempt += 1) {
+    await new Promise((done) => setTimeout(done, 200))
+    state = await savedState()
+  }
+  return state
 }
 
 const activeItems = (state: AppState) =>
@@ -343,6 +361,27 @@ await step('abre la app con AAPL en diario', async () => {
   await page.goto(url)
   await waitForChart()
   await page.getByText('Apple Inc. · 1D · NASDAQ').waitFor({ timeout: 5000 })
+})
+
+await step('mover el cursor sobre el gráfico mientras se crea no deja la app en blanco', async () => {
+  const chart = (await page.locator('.tv-lightweight-charts').first().boundingBox()) as Box
+  let moving = true
+  const pointer = (async () => {
+    for (let move = 0; moving; move += 1) {
+      await page.mouse.move(...at(chart, 0.2 + (move % 7) / 10, 0.2 + (move % 5) / 10)).catch(() => undefined)
+    }
+  })()
+  try {
+    await page.reload({ waitUntil: 'commit' })
+    await page.waitForSelector('canvas', { timeout: 20_000 })
+    await page.waitForTimeout(500)
+  } finally {
+    moving = false
+    await pointer
+  }
+  check((await page.locator('#root > *').count()) > 0, 'la app se quedó en blanco')
+  await waitForChart()
+  await page.mouse.move(700, 10)
 })
 
 await step('la leyenda sigue al cursor y vuelve a la última vela', async () => {
@@ -2598,25 +2637,56 @@ await step('al cerrar con un estado grande se guarda el último cambio', async (
     pricedAt: '9999-12-31',
   }
   const many = Array.from({ length: 400 }, (_, index) => ({ ...template, id: `carga-${index}` }))
-  const send = (body: AppState) =>
-    fetch(`${url}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  check((await send({ ...state, lines: { ...state.lines, CARGA: many } })).ok, 'no se pudo cargar el estado grande')
+  check((await replaceState({ ...state, lines: { ...state.lines, CARGA: many } })).ok, 'no se pudo cargar el estado grande')
   await page.reload()
   await waitForChart()
   const before = await savedState()
   check(new TextEncoder().encode(JSON.stringify(before)).length > 65_536, 'el estado de prueba no supera el límite del navegador')
   await flipTheme(before.theme)
-  await page.goto('about:blank')
-  let after = await savedState()
-  for (let attempt = 0; attempt < 25 && after.theme === before.theme; attempt += 1) {
-    await new Promise((done) => setTimeout(done, 200))
-    after = await savedState()
-  }
+  const after = await savedOnLeaving((saved) => saved.theme !== before.theme)
   check(after.theme !== before.theme, 'el último cambio se perdió al cerrar')
   check((after.lines.CARGA ?? []).length === 400, 'se perdieron líneas al guardar solo los cambios')
   const { CARGA: _load, ...lines } = after.lines
-  check((await send({ ...after, lines })).ok, 'no se pudo retirar el estado grande')
+  check((await replaceState({ ...after, lines })).ok, 'no se pudo retirar el estado grande')
   await page.goto(url)
+  await waitForChart()
+})
+
+await step('al cerrar con notas largas se guarda la que se estaba escribiendo y no se pierde ninguna', async () => {
+  const state = await savedState()
+  const long = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`CARGA${index}`, 'x'.repeat(5000)]))
+  check((await replaceState({ ...state, notes: { ...state.notes, ...long } })).ok, 'no se pudieron cargar las notas largas')
+  await page.reload()
+  await waitForChart()
+  const written = 'Escrita justo antes de cerrar'
+  await button(`Notes for ${state.symbol}`).click()
+  await page.getByRole('textbox', { name: `Notes for ${state.symbol}` }).fill(written)
+  const after = await savedOnLeaving((saved) => saved.notes[state.symbol] === written)
+  check(after.notes[state.symbol] === written, 'la nota se perdió al cerrar')
+  check(Object.entries(long).every(([symbol, text]) => after.notes[symbol] === text), 'se perdieron otras notas')
+  check((await replaceState({ ...after, notes: state.notes })).ok, 'no se pudieron retirar las notas largas')
+  await page.goto(url)
+  await waitForChart()
+})
+
+await step('dos pestañas visibles siguen hablando con el servidor', async () => {
+  const answers = (tab: Page): Promise<boolean> =>
+    tab.evaluate(() => fetch('/api/state', { signal: AbortSignal.timeout(5000) }).then((response) => response.ok, () => false))
+  await context.unroute(STREAM_ROUTE, quietPrices)
+  await page.reload()
+  await waitForChart()
+  const other = await context.newPage()
+  try {
+    await other.goto(url, { timeout: 10_000 })
+    await other.waitForSelector('canvas', { timeout: 10_000 })
+    await other.waitForTimeout(1500)
+    check(await answers(page), 'la primera pestaña se quedó bloqueada')
+    check(await answers(other), 'la segunda pestaña se quedó bloqueada')
+  } finally {
+    await other.close()
+    await context.route(STREAM_ROUTE, quietPrices)
+  }
+  await page.reload()
   await waitForChart()
 })
 

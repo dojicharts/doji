@@ -281,7 +281,7 @@ const liveHub = createLiveHub({ now: () => Date.now(), watch: (symbols) => liveS
 
 const liveStream = process.env.DOJI_OFFLINE ? null : createYahooStream({ connect: openSocket, onTick: liveHub.push, ...timers })
 
-const streamRoute = createStreamRoute({ hub: liveHub })
+const streamRoute = createStreamRoute({ hub: liveHub, alerts: alertBus })
 
 const alertStreamRoute = createAlertStreamRoute({ bus: alertBus })
 

@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { SYMBOL_PATTERN } from '../shared/symbols'
+import type { AlertBus } from './alertStream'
 import type { LiveHub } from './liveHub'
 
-type StreamDeps = { hub: LiveHub; keepAliveMs?: number }
+type StreamDeps = { hub: LiveHub; alerts: AlertBus; keepAliveMs?: number }
 
 export const MAX_STREAM_CLIENTS = 16
 
-const MAX_CLIENT_SYMBOLS = 200
+const MAX_CLIENT_SYMBOLS = 220
 const KEEP_ALIVE_MS = 20_000
 const RECONNECT_MS = 3_000
 const MAX_BUFFERED_BYTES = 1_000_000
@@ -26,14 +27,16 @@ const refuse = (res: ServerResponse, status: number, error: string): void => {
 }
 
 export const createStreamRoute =
-  ({ hub, keepAliveMs = KEEP_ALIVE_MS }: StreamDeps) =>
+  ({ hub, alerts, keepAliveMs = KEEP_ALIVE_MS }: StreamDeps) =>
   (_req: IncomingMessage, res: ServerResponse, query: URLSearchParams): void => {
     const symbols = symbolsOf(query)
-    if (symbols.length === 0) {
+    const wantsPrices = symbols.length > 0
+    const wantsAlerts = query.get('alerts') === '1'
+    if (!wantsPrices && !wantsAlerts) {
       refuse(res, 400, 'invalid_symbols')
       return
     }
-    if (hub.size() >= MAX_STREAM_CLIENTS) {
+    if ((wantsPrices && hub.size() >= MAX_STREAM_CLIENTS) || (wantsAlerts && alerts.size() >= MAX_STREAM_CLIENTS)) {
       refuse(res, 503, 'busy')
       return
     }
@@ -53,11 +56,13 @@ export const createStreamRoute =
       'X-Accel-Buffering': 'no',
     })
     write(`retry: ${RECONNECT_MS}\n\n`)
-    const leave = hub.join(symbols, (ticks) => write(`data: ${JSON.stringify(ticks)}\n\n`))
+    const leavePrices = wantsPrices ? hub.join(symbols, (ticks) => write(`data: ${JSON.stringify(ticks)}\n\n`)) : null
+    const leaveAlerts = wantsAlerts ? alerts.subscribe((fired) => write(`event: alerts\ndata: ${JSON.stringify(fired)}\n\n`)) : null
     const keepAlive = setInterval(() => write(': keep\n\n'), keepAliveMs)
     res.on('error', () => undefined)
     res.on('close', () => {
       clearInterval(keepAlive)
-      leave()
+      leavePrices?.()
+      leaveAlerts?.()
     })
   }
