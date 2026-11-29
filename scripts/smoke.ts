@@ -24,6 +24,7 @@ await mkdir(outDir, { recursive: true })
 const FAKE_TELEGRAM_PORT = 4799
 const FAKE_BOT = 'doji_test_bot'
 const FAKE_CHAT = 4242
+const FAKE_FINNHUB_PRICE = 123.45
 const telegramMessages: { chat: unknown; text: unknown }[] = []
 const fakeTelegram = createServer((req, res) => {
   const chunks: Buffer[] = []
@@ -41,6 +42,18 @@ const fakeTelegram = createServer((req, res) => {
       })
       return reply({ meta: { currency: 'USD', exchange: 'NYSE' }, values, status: 'ok' })
     }
+    if (req.url?.startsWith('/query')) {
+      const series = Object.fromEntries(
+        Array.from({ length: 30 }, (_, index) => {
+          const day = new Date(Date.UTC(2026, 9, 1 + index)).toISOString().slice(0, 10)
+          const close = 200 + index
+          const bar = { '1. open': String(close - 1), '2. high': String(close + 1), '3. low': String(close - 2), '4. close': String(close), '5. volume': '1000' }
+          return [day, bar]
+        }),
+      )
+      return reply({ 'Time Series (Daily)': series })
+    }
+    if (req.url?.startsWith('/quote')) return reply({ c: FAKE_FINNHUB_PRICE, h: 125, l: 119, o: 121, pc: 120, t: Math.floor(Date.now() / 1000) })
     if (req.url?.endsWith('/getMe')) return reply({ ok: true, result: { username: FAKE_BOT } })
     if (req.url?.endsWith('/getUpdates')) return reply({ ok: true, result: [{ update_id: 1, message: { chat: { id: FAKE_CHAT }, text: '/start' } }] })
     if (req.url?.endsWith('/sendMessage')) {
@@ -67,12 +80,14 @@ const quietPrices = (route: Route): Promise<void> => {
 }
 await context.route(STREAM_ROUTE, quietPrices)
 const frozenPrices = new Map<string, { status: number; body: Buffer; contentType: string }>()
+let quotesAreDown = false
 await context.route(/\/api\/(quotes|history)\?/, async (route) => {
   const known = frozenPrices.get(route.request().url())
   if (known) return route.fulfill({ status: known.status, body: known.body, contentType: known.contentType })
   const response = await route.fetch()
   const answer = { status: response.status(), body: await response.body(), contentType: response.headers()['content-type'] ?? 'application/json' }
-  if (response.ok()) frozenPrices.set(route.request().url(), answer)
+  // A price of the backup is not one to keep for the rest of the run.
+  if (response.ok() && !quotesAreDown) frozenPrices.set(route.request().url(), answer)
   return route.fulfill(answer)
 })
 const page = await context.newPage()
@@ -83,7 +98,8 @@ page.on('pageerror', (error) => pageErrors.push(`[paso ${stepNumber}] ${error.me
 page.on('console', (message) => {
   const expectedConflict = message.text().includes('409 (Conflict)') && message.location().url.endsWith('/api/state')
   const missingLogo = message.text().includes('404 (Not Found)') && message.location().url.includes('/api/logo?')
-  if (message.type() === 'error' && !expectedConflict && !missingLogo) {
+  const downQuotes = quotesAreDown && message.text().includes('502 (Bad Gateway)') && message.location().url.includes('/api/quotes?')
+  if (message.type() === 'error' && !expectedConflict && !missingLogo && !downQuotes) {
     pageErrors.push(`[paso ${stepNumber}] ${message.text()} ${message.location().url}`)
   }
 })
@@ -1402,7 +1418,7 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
   const before = (await savedState()).symbol
   await button('Settings').click()
   await page.getByLabel('Twelve Data key').fill('abcdef0123456789')
-  await button('Save key').click()
+  await button('Save Twelve Data key').click()
   await page.getByText('Twelve Data steps in when Yahoo fails three times in a row.').waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
   const yahoo = (down: boolean) =>
@@ -1428,9 +1444,51 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
   await page.reload()
   await waitForChart()
   await button('Settings').click()
-  await button('Remove key').click()
+  await button('Remove Twelve Data key').click()
   await page.getByLabel('Twelve Data key').waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
+})
+
+await step('sin Twelve Data, Alpha Vantage da los históricos y Finnhub los precios cuando Yahoo falla, cada uno con su clave', async () => {
+  const backups = [
+    { source: 'alphaVantage', name: 'Alpha Vantage', set: 'Alpha Vantage steps in when Yahoo fails and Twelve Data cannot answer.' },
+    { source: 'finnhub', name: 'Finnhub', set: 'Finnhub gives the last price of US stocks when Yahoo fails three times in a row.' },
+  ]
+  const outage = (wanted: { down?: boolean; quotesDown?: boolean }) =>
+    fetch(`${url}/api/test/yahoo`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(wanted) })
+  try {
+    await button('Settings').click()
+    for (const { name, set } of backups) {
+      await page.getByLabel(`${name} key`).fill('abcdef0123456789')
+      await button(`Save ${name} key`).click()
+      await page.getByText(set).waitFor({ timeout: 5000 })
+    }
+    await page.keyboard.press('Escape')
+    // Symbols no other step opens, so that doji has nothing saved or fresh for them.
+    await outage({ down: true })
+    const sources: (string | null)[] = []
+    for (const symbol of ['TXN', 'ADBE', 'QCOM', 'AMAT']) {
+      // Alpha Vantage is asked at most once every 1.2 seconds.
+      await page.waitForTimeout(1300)
+      const response = await fetch(`${url}/api/history?symbol=${symbol}`)
+      sources.push(response.ok ? ((await response.json()) as { source?: string }).source ?? 'Yahoo' : null)
+    }
+    check(sources.slice(2).includes('Alpha Vantage'), `Alpha Vantage no entró tras los fallos de Yahoo: ${JSON.stringify(sources)}`)
+    // The open page asks for quotes too, and may be told of the first failures.
+    quotesAreDown = true
+    await outage({ quotesDown: true })
+    const prices: (number | null)[] = []
+    for (const symbol of ['MU', 'ADI', 'LRCX', 'KLAC']) {
+      const response = await fetch(`${url}/api/quotes?symbols=${symbol}`)
+      prices.push(response.ok ? ((await response.json()) as Quote[])[0]?.price ?? null : null)
+    }
+    check(prices[3] === FAKE_FINNHUB_PRICE, `Finnhub no entró tras los fallos de Yahoo: ${JSON.stringify(prices)}`)
+  } finally {
+    await outage({})
+    for (const { source } of backups) await fetch(`${url}/api/backup?source=${source}`, { method: 'DELETE' })
+    await page.waitForTimeout(1000)
+    quotesAreDown = false
+  }
 })
 
 await step('la cinta de mercados da precio y cambio del día, abre su gráfico, se edita y se oculta', async () => {

@@ -220,3 +220,44 @@ test('Should keep the volume it has when a newer poll of the same day brings non
   const ticked = applyTicks(bookOf([quote()]), [tick()], NOW)
   expect(applyPolled(ticked, [quote({ price: 352, time: MIDDAY + 9_000 })], NOW).quotes.AAPL.volume).toBe(1_000)
 })
+
+const backup = (over: Partial<Quote> = {}): Quote =>
+  quote({ price: 360, change: 12, changePercent: 3.4, extended: undefined, source: 'Finnhub', ...over })
+
+const yahooAgain = quote({ extended: { session: 'post', price: 351, changePercent: 0.3 } })
+
+test('Should take the quote of Yahoo back whole over a backup one, even when its trade is older', () => {
+  for (const time of [MIDDAY - 60_000, MIDDAY, MIDDAY + 60_000, TODAY_OPEN - 86_400_000]) {
+    const { quotes } = applyPolled(bookOf([backup({ time: MIDDAY })]), [{ ...yahooAgain, time }], NOW)
+    expect(quotes.AAPL).toEqual({ ...yahooAgain, time })
+  }
+})
+
+test('Should take a backup quote whole over one of Yahoo when its trade is not older', () => {
+  for (const time of [MIDDAY, MIDDAY + 60_000, undefined]) {
+    const { quotes } = applyPolled(bookOf([quote({ volume: 500 })]), [backup({ time })], NOW)
+    expect(quotes.AAPL).toEqual(backup({ time }))
+  }
+})
+
+test('Should leave a quote of Yahoo as it is, change and all, when the backup one is of an older trade', () => {
+  const current = quote({ extended: { session: 'post', price: 351, changePercent: 0.3 } })
+  const { quotes } = applyPolled(bookOf([current]), [backup({ time: MIDDAY - 1 })], NOW)
+  expect(quotes.AAPL).toEqual(current)
+})
+
+test('Should give a backup price way to a tick of Yahoo, with the change the tick brings', () => {
+  const current = backup({ time: MIDDAY + 60_000, currency: 'USD' })
+  const { quotes } = applyTicks(bookOf([current]), [tick({ price: 351.08, change: 2, changePercent: 0.57 })], NOW)
+  expect(quotes.AAPL).toEqual({
+    symbol: 'AAPL',
+    price: 351.08,
+    change: 2,
+    changePercent: 0.57,
+    extended: null,
+    time: MIDDAY + 5_000,
+    timezone: 'America/New_York',
+    currency: 'USD',
+    volume: 1_000,
+  })
+})

@@ -1,3 +1,4 @@
+import { isBackupSourceId } from '../../shared/backupSources'
 import { MAX_CALENDAR_SYMBOLS } from '../../shared/earningsCalendarBatches'
 import { MAX_METRICS_SYMBOLS } from '../../shared/limits'
 import { normalizeState } from '../../shared/normalizeState'
@@ -7,7 +8,7 @@ import type { HistoryCache } from './historyCache'
 import type { Logo, LogoStore } from './logoStore'
 import type { EarningsSource } from './provider/earnings'
 import type { BackupHistory } from './backupHistory'
-import { type BackupKey, isBackupKeyError } from './backupKey'
+import { type BackupKeys, isBackupKeyError } from './backupKey'
 import { type GoogleErrorKind, isGoogleError } from './googleAuth'
 import type { GoogleSync } from './googleSync'
 import type { NewsCache } from './newsCache'
@@ -33,9 +34,9 @@ type ApiDeps = {
   profiles: ProfileSource
   news: NewsCache
   testPrices?: (prices: Record<string, number>) => Promise<unknown>
-  backup?: BackupHistory
-  backupKey: BackupKey
-  testYahoo?: (down: boolean) => void
+  backup?: Pick<BackupHistory, 'serve'>
+  backupKeys: BackupKeys
+  testYahoo?: (outage: { down: boolean; quotesDown: boolean }) => void
   google?: GoogleSync
 }
 
@@ -247,23 +248,29 @@ export const createApi = (deps: ApiDeps): Route => {
       return ok(await deps.google.choose(keep, choice))
     },
     'DELETE /api/google': () => withGoogle((google) => google.signOut()),
-    'GET /api/backup': async () => ok(await deps.backupKey.status()),
+    'GET /api/backup': async () => ok(await deps.backupKeys.status()),
     'PUT /api/backup': async ({ body }) => {
-      const key = (body as { key?: unknown } | null)?.key
+      const { source, key } = (body ?? {}) as { source?: unknown; key?: unknown }
+      if (!isBackupSourceId(source)) return fail(400, 'invalid_source')
       if (typeof key !== 'string') return fail(400, 'invalid_key')
       try {
-        return ok(await deps.backupKey.set(key))
+        return ok(await deps.backupKeys.set(source, key))
       } catch (error) {
         if (isBackupKeyError(error)) return fail(400, 'invalid_key')
         throw error
       }
     },
-    'DELETE /api/backup': async () => ok(await deps.backupKey.clear()),
+    'DELETE /api/backup': async ({ query }) => {
+      const source = query.get('source')
+      if (!isBackupSourceId(source)) return fail(400, 'invalid_source')
+      return ok(await deps.backupKeys.clear(source))
+    },
     'PUT /api/test/yahoo': async ({ body }) => {
       if (!deps.testYahoo) return fail(404, 'not_found')
-      const down = (body as { down?: unknown } | null)?.down === true
-      deps.testYahoo(down)
-      return ok({ down })
+      const wanted = (body ?? {}) as { down?: unknown; quotesDown?: unknown }
+      const outage = { down: wanted.down === true, quotesDown: wanted.quotesDown === true }
+      deps.testYahoo(outage)
+      return ok(outage)
     },
     'PUT /api/test/prices': async ({ body }) => {
       if (!deps.testPrices) return fail(404, 'not_found')

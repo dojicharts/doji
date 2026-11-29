@@ -1,19 +1,97 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { type BackupApi, type BackupStatus, backupApi, isApiError } from '../../api/client'
+import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../../shared/backupSources'
+import { type BackupApi, backupApi, isApiError } from '../../api/client'
 import * as Styles from './styles'
 
 type BackupPanelProps = { api?: BackupApi }
 
-type Note = { text: string; problem: boolean } | null
+type SourceProps = { api: BackupApi; source: BackupStatus['sources'][number] }
 
-const problemOf = (error: unknown): string =>
-  isApiError(error) && error.code === 'invalid_key' ? 'That does not look like a Twelve Data key.' : 'Could not save the key. Try again.'
+type Texts = { offer: string; set: string; invalid: string }
+
+const TEXTS: Record<BackupSourceId, Texts> = {
+  twelveData: {
+    offer: 'If Yahoo stops answering, doji can take daily prices of US stocks, crypto and forex from Twelve Data. Paste a free key from twelvedata.com.',
+    set: 'Twelve Data steps in when Yahoo fails three times in a row.',
+    invalid: 'That does not look like a Twelve Data key.',
+  },
+  alphaVantage: {
+    offer: 'If Yahoo fails and Twelve Data cannot answer, Alpha Vantage gives recent daily prices of US stocks and forex (the last 100 days) and crypto (about a year), up to 25 requests a day. Paste a free key from alphavantage.co.',
+    set: 'Alpha Vantage steps in when Yahoo fails and Twelve Data cannot answer.',
+    invalid: 'That does not look like an Alpha Vantage key.',
+  },
+  finnhub: {
+    offer: 'When Yahoo fails, Finnhub gives the last price of US stocks for your lists. It gives no chart history and fires no alerts. Paste a free key from finnhub.io.',
+    set: 'Finnhub gives the last price of US stocks when Yahoo fails three times in a row.',
+    invalid: 'That does not look like a Finnhub key.',
+  },
+}
+
+const NONE_SET: BackupStatus = { sources: BACKUP_SOURCES.map((source) => ({ ...source, configured: false })) }
+
+const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: SourceProps) => {
+  const [configured, setConfigured] = useState(saved)
+  const [key, setKey] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (work: () => Promise<BackupStatus>) => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const status = await work()
+      // Only its own part: the answer to another source's change may arrive later than this one.
+      setConfigured(status.sources.some((source) => source.id === id && source.configured))
+      setKey('')
+    } catch (error) {
+      setProblem(isApiError(error) && error.code === 'invalid_key' ? TEXTS[id].invalid : 'Could not save the key. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSave = (event: FormEvent) => {
+    event.preventDefault()
+    run(() => api.save(id, key))
+  }
+
+  return (
+    <>
+      {configured ? (
+        // Laid out as the offer is, so that the texts of both line up.
+        <Styles.TelegramForm as="div">
+          <Styles.MenuNote>{TEXTS[id].set}</Styles.MenuNote>
+          <Styles.LineButton type="button" $danger disabled={busy} onClick={() => run(() => api.remove(id))}>
+            Remove {name} key
+          </Styles.LineButton>
+        </Styles.TelegramForm>
+      ) : (
+        <Styles.TelegramForm onSubmit={handleSave}>
+          <Styles.MenuNote>{TEXTS[id].offer}</Styles.MenuNote>
+          <Styles.TokenInput
+            type="password"
+            aria-label={`${name} key`}
+            placeholder={`${name} key`}
+            autoComplete="off"
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+          />
+          <Styles.TextButton type="submit" disabled={busy || key.trim() === ''}>
+            Save {name} key
+          </Styles.TextButton>
+        </Styles.TelegramForm>
+      )}
+      {problem && (
+        <Styles.MenuNote role="alert" $danger>
+          {problem}
+        </Styles.MenuNote>
+      )}
+    </>
+  )
+}
 
 export const BackupPanel = ({ api = backupApi }: BackupPanelProps) => {
   const [status, setStatus] = useState<BackupStatus | null>(null)
-  const [key, setKey] = useState('')
-  const [note, setNote] = useState<Note>(null)
-  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -23,66 +101,21 @@ export const BackupPanel = ({ api = backupApi }: BackupPanelProps) => {
         if (active) setStatus(loaded)
       })
       .catch(() => {
-        if (active) setStatus({ configured: false, source: 'Twelve Data' })
+        if (active) setStatus(NONE_SET)
       })
     return () => {
       active = false
     }
   }, [api])
 
-  const run = async (work: () => Promise<BackupStatus>) => {
-    setBusy(true)
-    setNote(null)
-    try {
-      setStatus(await work())
-      setKey('')
-    } catch (error) {
-      setNote({ text: problemOf(error), problem: true })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleSave = (event: FormEvent) => {
-    event.preventDefault()
-    run(() => api.save(key))
-  }
-
   if (!status) return null
 
   return (
     <>
       <Styles.MenuSection>Backup data</Styles.MenuSection>
-      {status.configured ? (
-        <>
-          <Styles.MenuNote>Twelve Data steps in when Yahoo fails three times in a row.</Styles.MenuNote>
-          <Styles.ConfirmActions>
-            <Styles.TextButton type="button" $danger disabled={busy} onClick={() => run(() => api.remove())}>
-              Remove key
-            </Styles.TextButton>
-          </Styles.ConfirmActions>
-        </>
-      ) : (
-        <Styles.TelegramForm onSubmit={handleSave}>
-          <Styles.MenuNote>If Yahoo stops answering, doji can take daily prices of US stocks, crypto and forex from Twelve Data. Paste a free key from twelvedata.com.</Styles.MenuNote>
-          <Styles.TokenInput
-            type="password"
-            aria-label="Twelve Data key"
-            placeholder="Twelve Data key"
-            autoComplete="off"
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-          />
-          <Styles.TextButton type="submit" disabled={busy || key.trim() === ''}>
-            Save key
-          </Styles.TextButton>
-        </Styles.TelegramForm>
-      )}
-      {note && (
-        <Styles.MenuNote role={note.problem ? 'alert' : 'status'} $danger={note.problem}>
-          {note.text}
-        </Styles.MenuNote>
-      )}
+      {status.sources.map((source) => (
+        <BackupSourceForm key={source.id} api={api} source={source} />
+      ))}
     </>
   )
 }

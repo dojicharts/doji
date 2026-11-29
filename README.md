@@ -52,20 +52,20 @@ Todo se guarda en la carpeta `data/`, que no se versiona:
 |---|---|
 | `data/state.json` | Tu configuración: listas, dibujos, alertas, notas y posiciones. Es lo que hay que copiar para tener una copia de seguridad. |
 | `data/state.json.bak-*` | Copias automáticas: una por día, de los últimos siete días, y aparte las diez últimas copias que doji descarta al sincronizar con Google Drive. |
-| `data/telegram.json`, `data/backup.json` | Las claves de Telegram y de Twelve Data. Nunca salen de tu ordenador. |
+| `data/telegram.json`, `data/backup.json` | Las claves de Telegram y las de las fuentes de reserva. Ni se exportan ni se suben a Google Drive. |
 | `data/google.json` | Tu sesión de Google, si guardas la configuración en Drive. Solo se envía a Google y nunca se sube. |
 | `data/google-synced.json` | Las dos últimas copias de Drive, para mezclar los cambios de varios ordenadores. Nunca se sube. |
 | `data/cache/` | Históricos y logos descargados. Se puede borrar sin perder nada. |
 
 "Export settings", en "Settings", hace la misma copia desde la app. Para usar otra carpeta: `DOJI_DATA_DIR=/otra/carpeta npm start`.
 
-Con "Sign in with Google", en "Settings", doji guarda una copia de `state.json` en la carpeta `doji` de tu Google Drive y la mantiene al día entre ordenadores. Las claves de Telegram y de Twelve Data y `cache/` nunca se suben. Es opcional y necesita un cliente de Google: cómo funciona y cómo se crea, en la [guía](docs/guia.md#guardar-en-google-drive).
+Con "Sign in with Google", en "Settings", doji guarda una copia de `state.json` en la carpeta `doji` de tu Google Drive y la mantiene al día entre ordenadores. Las claves de Telegram, las de las fuentes de reserva y `cache/` nunca se suben. Es opcional y necesita un cliente de Google: cómo funciona y cómo se crea, en la [guía](docs/guia.md#guardar-en-google-drive).
 
 ## De dónde salen los precios
 
 De los endpoints públicos de Yahoo Finance. No es una API oficial: puede cambiar o fallar sin aviso. Las bolsas europeas llegan con 15 minutos de retraso.
 
-Si Yahoo deja de responder, doji enseña el último histórico guardado. Si además pones una clave gratuita de Twelve Data en "Settings", "Backup data", pide ahí los históricos diarios hasta que Yahoo vuelva.
+Si Yahoo deja de responder, doji enseña el último histórico guardado. Si además pones claves gratuitas en "Settings", "Backup data", pide ahí lo que puede hasta que Yahoo vuelva: los históricos diarios a Twelve Data o a Alpha Vantage, y el último precio de las acciones de EE. UU. a Finnhub (no para las alertas). Qué cubre cada una y sus límites, en la [guía](docs/guia.md#configuración).
 
 ## Desarrollo
 

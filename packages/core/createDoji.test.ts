@@ -11,8 +11,8 @@ import { YAHOO_STREAM_URL } from './provider/yahooStream'
 const AAPL = 'CgRBQVBMFYWbsEMYsKqF4cFoKgNOTVMwCDgBRYGdlz9IiIfKBWUAUoRAsAFQ2AEE9QIAUoRA/QKBnZc/'
 const AAPL_TIME = 1795532303000
 const TOKEN = `123456:${'a'.repeat(35)}`
-const ONLINE = { yahoo: false, telegram: false, google: false }
-const OFFLINE = { yahoo: true, telegram: true, google: true }
+const ONLINE = { yahoo: false, telegram: false, google: false, twelveData: false, alphaVantage: false, finnhub: false }
+const OFFLINE = { yahoo: true, telegram: true, google: true, twelveData: true, alphaVantage: true, finnhub: true }
 
 const makeDoji = (over: Partial<DojiOptions> = {}, memory: Parameters<typeof createMemoryPorts>[0] = {}) => {
   const platform = createMemoryPorts(memory)
@@ -24,7 +24,12 @@ const makeDoji = (over: Partial<DojiOptions> = {}, memory: Parameters<typeof cre
       urls: googleUrlsFrom({}),
       redirectUri: 'http://127.0.0.1:4790/oauth/google',
     },
-    apis: { telegram: 'https://telegram.test', twelveData: 'https://twelve.test' },
+    apis: {
+      telegram: 'https://telegram.test',
+      twelveData: 'https://twelve.test',
+      alphaVantage: 'https://alpha.test',
+      finnhub: 'https://finnhub.test',
+    },
     offline: ONLINE,
     testHooks: false,
     logError: (message, error) => errors.push([message, error]),
@@ -108,14 +113,71 @@ test('Should ask nothing of Yahoo, the logos, Telegram or Google while offline, 
   expect(sessions.opened).toBe(0)
 })
 
-test('Should still ask Twelve Data for backup histories while offline', async () => {
-  const { ask, asked } = makeDoji({ offline: OFFLINE })
-  await ask('PUT', '/api/backup', { key: 'k'.repeat(32) })
-  // The backup is asked from the third failure in a row on.
+const SOURCES = ['twelveData', 'alphaVantage', 'finnhub'] as const
+
+// Histories and quotes, often enough for the backups to be asked.
+const askForPrices = async (ask: ReturnType<typeof makeDoji>['ask']) => {
+  for (const source of SOURCES) await ask('PUT', '/api/backup', { source, key: `${source}${'k'.repeat(16)}` })
+  // A backup is asked from the third failure in a row on.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     expect(await ask('GET', '/api/history?symbol=AAPL')).toMatchObject({ status: 502 })
+    expect(await ask('GET', '/api/quotes?symbols=AAPL')).toMatchObject({ status: 502 })
   }
-  expect(asked.map(({ url }) => new URL(url).host)).toEqual(['twelve.test'])
+}
+
+test('Should ask no backup source while offline', async () => {
+  const { ask, asked } = makeDoji({ offline: OFFLINE })
+  await askForPrices(ask)
+  expect(asked).toEqual([])
+})
+
+test('Should ask each backup source at its own address with its own key, also one left in reach while offline', async () => {
+  const all = makeDoji({ offline: { ...ONLINE, yahoo: true } })
+  await askForPrices(all.ask)
+  const key = (source: string) => `${source}${'k'.repeat(16)}`
+  expect(all.asked.map(({ url }) => url)).toEqual([
+    `https://twelve.test/time_series?symbol=AAPL&interval=1day&outputsize=5000&order=asc&apikey=${key('twelveData')}`,
+    `https://alpha.test/query?function=TIME_SERIES_DAILY&symbol=AAPL&apikey=${key('alphaVantage')}`,
+    `https://finnhub.test/quote?symbol=AAPL&token=${key('finnhub')}`,
+  ])
+  const one = makeDoji({ offline: { ...OFFLINE, finnhub: false } })
+  await askForPrices(one.ask)
+  expect(one.asked.map(({ url }) => new URL(url).host)).toEqual(['finnhub.test'])
+})
+
+test('Should try a backup source again at once when its key changes', async () => {
+  const { ask, asked } = makeDoji({ offline: { ...OFFLINE, twelveData: false } })
+  const save = () => ask('PUT', '/api/backup', { source: 'twelveData', key: 'k'.repeat(32) })
+  await save()
+  // Asked on the third failure, and not again while that answer stands.
+  for (let attempt = 0; attempt < 4; attempt += 1) await ask('GET', '/api/history?symbol=AAPL')
+  expect(asked).toHaveLength(1)
+  await save()
+  await ask('GET', '/api/history?symbol=AAPL')
+  expect(asked).toHaveLength(2)
+})
+
+test("Should serve the last price of Finnhub while Yahoo's quotes keep failing, by the platform's clock", async () => {
+  const { ask, advance, asked } = makeDoji(
+    { testHooks: true },
+    { answer: (url) => (url.startsWith('https://finnhub.test/') ? answerOf({ c: 210, pc: 200 }) : answerOf({}, 404)) },
+  )
+  await ask('PUT', '/api/backup', { source: 'finnhub', key: 'k'.repeat(32) })
+  await ask('PUT', '/api/test/yahoo', { quotesDown: true })
+  const quotes = () => ask('GET', '/api/quotes?symbols=AAPL')
+  await quotes()
+  await quotes()
+  const served = { status: 200, body: [{ symbol: 'AAPL', price: 210, source: 'Finnhub' }] }
+  expect(await quotes()).toMatchObject(served)
+  advance(59_000)
+  expect(await quotes()).toMatchObject(served)
+  expect(asked).toHaveLength(1)
+  advance(1000)
+  await quotes()
+  expect(asked).toHaveLength(1)
+  advance(10_000)
+  await quotes()
+  expect(asked).toHaveLength(2)
 })
 
 test("Should tell how old a history of the watchlist is by the platform's clock", async () => {
@@ -140,7 +202,7 @@ test("Should date a backup history by the platform's clock", async () => {
       answer: (url) => (url.startsWith('https://twelve.test/') ? answerOf(series) : answerOf({}, 500)),
     },
   )
-  await ask('PUT', '/api/backup', { key: 'k'.repeat(32) })
+  await ask('PUT', '/api/backup', { source: 'twelveData', key: 'k'.repeat(32) })
   const history = () => ask('GET', '/api/history?symbol=AAPL')
   await history()
   await history()
@@ -159,7 +221,7 @@ test('Should offer no test routes unless the test hooks are on', async () => {
   expect(await off.ask('PUT', '/api/test/yahoo', { down: true })).toMatchObject({ status: 404 })
   const on = makeDoji({ testHooks: true }, { answer: () => answerOf(chart) })
   expect(await on.ask('PUT', '/api/test/prices', { KO: 1 })).toEqual({ status: 200, body: { fired: [] } })
-  expect(await on.ask('PUT', '/api/test/yahoo', { down: true })).toEqual({ status: 200, body: { down: true } })
+  expect(await on.ask('PUT', '/api/test/yahoo', { down: true })).toEqual({ status: 200, body: { down: true, quotesDown: false } })
   expect(await on.ask('GET', '/api/history?symbol=AAPL')).toMatchObject({ status: 502 })
   expect(on.asked).toEqual([])
 })

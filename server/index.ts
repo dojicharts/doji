@@ -44,6 +44,8 @@ const doji = createDoji(
     apis: {
       telegram: process.env.DOJI_TELEGRAM_API ?? 'https://api.telegram.org',
       twelveData: process.env.DOJI_TWELVE_API ?? 'https://api.twelvedata.com',
+      alphaVantage: process.env.DOJI_ALPHA_VANTAGE_API ?? 'https://www.alphavantage.co',
+      finnhub: process.env.DOJI_FINNHUB_API ?? 'https://finnhub.io/api/v1',
     },
     offline: offlineFrom(process.env),
     testHooks: testHooksOn(process.env),

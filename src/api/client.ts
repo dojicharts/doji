@@ -1,3 +1,4 @@
+import type { BackupSourceId, BackupStatus } from '../../shared/backupSources'
 import { MAX_METRICS_SYMBOLS } from '../../shared/limits'
 import { type CalendarAnswer, askInBatches } from '../../shared/earningsCalendarBatches'
 import { changesSinceAny } from '../../shared/stateChanges'
@@ -51,18 +52,17 @@ export const telegramApi: TelegramApi = {
   disconnect: () => request('/api/telegram', { method: 'DELETE' }),
 }
 
-export type BackupStatus = { configured: boolean; source: string }
-
 export type BackupApi = {
   status: () => Promise<BackupStatus>
-  save: (key: string) => Promise<BackupStatus>
-  remove: () => Promise<BackupStatus>
+  save: (source: BackupSourceId, key: string) => Promise<BackupStatus>
+  remove: (source: BackupSourceId) => Promise<BackupStatus>
 }
 
 export const backupApi: BackupApi = {
   status: () => request('/api/backup'),
-  save: (key) => request('/api/backup', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }),
-  remove: () => request('/api/backup', { method: 'DELETE' }),
+  save: (source, key) =>
+    request('/api/backup', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source, key }) }),
+  remove: (source) => request(`/api/backup?source=${source}`, { method: 'DELETE' }),
 }
 
 export type GoogleSummary = { lists: number; symbols: number; drawings: number; changedAt: string | null }

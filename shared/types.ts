@@ -92,6 +92,8 @@ export type Quote = {
   timezone?: string
   volume?: number
   currency?: string
+  // The backup source the price is from; Yahoo's quotes carry none. Prices of two sources are never compared.
+  source?: string
 }
 
 export type TickSession = ExtendedSession | 'regular'

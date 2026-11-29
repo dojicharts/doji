@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { isMissingSecret } from '../../packages/core/secrets'
 import { createNodeSecrets } from './secrets'
 
 const makeSecrets = async () => {
@@ -38,6 +39,15 @@ test('Should refuse to load a secret that is not there or cannot be read', async
   await secrets('google').save({})
   await writeFile(join(dir, 'google.json'), '{broken')
   await expect(secrets('google').load()).rejects.toThrow(SyntaxError)
+})
+
+test('Should tell a secret that is not there from one it cannot read', async () => {
+  const { dir, secrets } = await makeSecrets()
+  expect(isMissingSecret(await secrets('backup').load().catch((error: unknown) => error))).toBe(true)
+  await mkdir(join(dir, 'backup.json'), { recursive: true })
+  const unreadable = await secrets('backup').load().catch((error: unknown) => error)
+  expect(unreadable).toMatchObject({ code: 'EISDIR' })
+  expect(isMissingSecret(unreadable)).toBe(false)
 })
 
 test('Should forget a secret, and do nothing when there is none', async () => {
