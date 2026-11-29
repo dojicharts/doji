@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -17,23 +18,85 @@ const close = (server: Server): Promise<void> => new Promise((done) => server.cl
 
 const taken = (...ports: number[]) => vi.fn(async (port: number) => ports.includes(port))
 
-const runDev = (env: Record<string, string>): Promise<{ code: number | null; output: string }> =>
+// Runs "npm run dev" in a process group of its own, for as long as it is told at most. When the process that started it
+// ends, however it ends, the channel between them closes. Either way the whole group is killed: more than once, because a
+// kill can miss a process being started.
+const SUPERVISOR = `
+  const { spawn } = require('node:child_process')
+
+  if (!process.connected) process.exit(1)
+  const dev = spawn('npm', ['run', 'dev'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] })
+  let code = 124
+  const stop = () => {
+    try {
+      process.kill(-dev.pid, 'SIGKILL')
+    } catch (error) {
+      if (error.code === 'ESRCH') process.exit(code)
+    }
+    setTimeout(stop, 20)
+  }
+  dev.on('error', (error) => {
+    console.error(error.message)
+    process.exit(1)
+  })
+  dev.on('spawn', () => process.send(dev.pid, () => {}))
+  dev.on('exit', (exitCode) => {
+    code = exitCode ?? code
+    stop()
+  })
+  setTimeout(stop, Number(process.argv[1]))
+  process.on('disconnect', () => {
+    setTimeout(() => process.exit(code), 5_000)
+    stop()
+  })
+`
+
+// 124, as the timeout command gives, tells a run that was stopped from one that refused to start.
+const supervisorArgs = (limit: number) => ['--input-type=commonjs', '-e', SUPERVISOR, String(limit)]
+
+// Out of the group that a Ctrl+C interrupts.
+const SUPERVISED = { cwd: ROOT, detached: true }
+
+const runDev = (env: Record<string, string>, limit = 10_000): Promise<{ code: number | null; output: string }> =>
   new Promise((done, reject) => {
-    // Its own process group, so a run that does start can be stopped together with the server and Vite.
-    const child = spawn('npm', ['run', 'dev'], { cwd: ROOT, env: { ...process.env, ...env }, detached: true })
+    const child = spawn(process.execPath, supervisorArgs(limit), {
+      ...SUPERVISED,
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    })
     let output = ''
     const collect = (chunk: Buffer) => {
       output += chunk.toString('utf8')
     }
-    child.stdout.on('data', collect)
-    child.stderr.on('data', collect)
-    const timer = setTimeout(() => process.kill(-child.pid!, 'SIGKILL'), 10_000)
+    child.stdout!.on('data', collect)
+    child.stderr!.on('data', collect)
     child.on('error', reject)
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      done({ code, output })
-    })
+    child.on('close', (code) => done({ code, output }))
   })
+
+// Stands in for the process that runs the tests. The output goes to the test, which outlives it, so that only the channel
+// closes: npm would also end if it could not write.
+const INTERRUPTED = `
+  import { spawn } from 'node:child_process'
+
+  if (!process.connected) process.exit()
+  process.on('disconnect', () => process.exit())
+  const child = spawn(process.execPath, ${JSON.stringify(supervisorArgs(10_000))}, {
+    ...${JSON.stringify(SUPERVISED)},
+    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+  })
+  child.once('message', (group) => process.send([child.pid, -group]))
+`
+
+// A negative number is a process group.
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -112,6 +175,44 @@ test('Should stop npm run dev before it reaches another doji on its port', async
   } finally {
     otherDoji.closeAllConnections()
     await close(otherDoji)
+    await rm(folder, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test('Should leave nothing running when the tests are interrupted while npm run dev starts', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'doji-dev-'))
+  const free = createServer()
+  const port = await listen(free)
+  await close(free)
+  const interrupted = spawn(process.execPath, ['--input-type=module', '-e', INTERRUPTED], {
+    env: { ...process.env, PORT: String(port), DOJI_DATA_DIR: join(folder, 'data'), DOJI_OFFLINE: '1' },
+    detached: true,
+    stdio: ['ignore', 'pipe', 'ignore', 'ipc'],
+  })
+  const firstOutput = once(interrupted.stdout!, 'data')
+  let started: number[] = []
+  try {
+    ;[started] = await once(interrupted, 'message')
+    await firstOutput
+    expect(started.every(isAlive)).toBe(true)
+    process.kill(-interrupted.pid!, 'SIGKILL')
+    await vi.waitFor(() => expect(started.filter(isAlive)).toEqual([]), { timeout: 5_000 })
+  } finally {
+    interrupted.kill('SIGKILL')
+    for (const pid of started.filter(isAlive)) process.kill(pid, 'SIGKILL')
+    await rm(folder, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test('Should stop npm run dev when it is still running at its time limit', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'doji-dev-'))
+  const free = createServer()
+  const port = await listen(free)
+  await close(free)
+  try {
+    const { code } = await runDev({ PORT: String(port), DOJI_DATA_DIR: join(folder, 'data'), DOJI_OFFLINE: '1' }, 100)
+    expect(code).toBe(124)
+  } finally {
     await rm(folder, { recursive: true, force: true })
   }
 }, 20_000)
