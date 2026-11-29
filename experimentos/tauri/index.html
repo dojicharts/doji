@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>doji spike</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; font: 12px ui-monospace, Menlo, monospace; background: #14121f; color: #e7e4f5; }
+      main { display: grid; grid-template-rows: auto 1fr auto auto; height: 100vh; gap: 6px; padding: 8px; box-sizing: border-box; }
+      #status { display: flex; gap: 16px; flex-wrap: wrap; color: #b9b3d9; }
+      #chart { min-height: 220px; }
+      #live { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+      table { border-collapse: collapse; width: 100%; }
+      td, th { text-align: left; padding: 1px 8px 1px 0; }
+      button, select { font: inherit; }
+      #log { height: 130px; overflow: auto; margin: 0; padding: 4px; background: #0d0b16; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="status">
+        <span id="s-history">histórico: …</span>
+        <span id="s-crumb">crumb: …</span>
+        <span id="s-rsi">RSI 14: …</span>
+        <span id="s-oauth">google falso: -</span>
+      </div>
+      <div id="chart"></div>
+      <div id="live">
+        <table>
+          <thead><tr><th>símbolo</th><th>precio</th><th>hora</th><th>ticks</th></tr></thead>
+          <tbody id="ticks"></tbody>
+        </table>
+        <div>
+          <label>WebSocket:
+            <select id="mode"><option value="plugin">plugin</option><option value="webview">webview</option></select>
+          </label>
+          <button id="oauth">Probar vuelta de Google (falsa)</button>
+        </div>
+      </div>
+      <pre id="log"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

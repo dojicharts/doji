@@ -81,6 +81,7 @@ npm run smoke   # prueba completa en Chrome (ver la guía antes de usarla)
 | `shared/` | Lógica que usan los dos lados: indicadores, alertas, fechas, tipos. |
 | `mcp/` | El servidor MCP. |
 | `scripts/` | La prueba completa en Chrome. |
+| `experimentos/` | Pruebas aisladas que no forman parte de doji, cada una con su `package.json`. Hoy, la de Tauri ([resultados](docs/desktop/prueba-tauri.md)). |
 
 Cada cambio entra por un pull request, nunca directo a `main`:
 
