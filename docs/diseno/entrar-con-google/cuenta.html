@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El menú de la cuenta: todos los estados</title>
+<link rel="stylesheet" href="doji.css">
+</head>
+<body>
+<main class="sheet">
+  <h1>El menú de la cuenta (opción A) · todos los estados</h1>
+  <p class="lede">Es el menú que se abre al pulsar el control de la cuenta. Usa el aspecto de los menús de hoy (<code>Menu</code>, <code>MenuNote</code>) y los textos de «Google Drive» de Settings. «Sign out of this computer» y «Revoke access…» son dos acciones separadas; la segunda lleva confirmación. En estrecho, cada menú es una hoja a 8 px de los dos bordes, bajo la barra.</p>
+  <div class="grid">
+    <div class="cell">
+      <div class="state-head"><span class="n">1</span><span class="t">Signed out</span></div>
+      <p class="nota cell-note">Lo que ve quien aún no entró. «Hide from the bar» quita el control de la barra (la entrada sigue en Settings: ver 17 y 18).</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn signin" aria-label="Sign in with Google"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.5 14h7a3.1 3.1 0 0 0 .4-6.2A4.2 4.2 0 0 0 4.8 7.3 3.4 3.4 0 0 0 5.5 14z" stroke-linejoin="round" class="base"/></svg><span class="label">Sign in</span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-note">Keep your settings in your own Google Drive and use them on any computer. doji only sees the files it creates.</div>
+      <div class="menu-note"><button type="button" class="action-btn block">Sign in with Google</button></div>
+      <button type="button" class="menu-action muted">Hide from the bar</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">2</span><span class="t">Signing in · flujo (i), recomendado</span></div>
+      <p class="nota cell-note">Con el flujo de la misma pestaña, doji se fue a Google y el usuario volvió con «Atrás» (o abrió otra pestaña de doji) sin terminar. El intento dura 10 minutos. La barra se queda como «sin sesión» y solo el menú lo cuenta. «Continue on Google» sigue en esta pestaña; «Cancel» olvida el intento.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn signin" aria-label="Sign in with Google"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.5 14h7a3.1 3.1 0 0 0 .4-6.2A4.2 4.2 0 0 0 4.8 7.3 3.4 3.4 0 0 0 5.5 14z" stroke-linejoin="round" class="base"/></svg><span class="label">Sign in</span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-note" role="status">You didn't finish signing in.</div>
+      <div class="menu-note"><button type="button" class="action-btn block">Continue on Google</button></div>
+      <button type="button" class="menu-action muted">Cancel</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">3</span><span class="t">Signing in · flujo (ii), pestaña nueva</span></div>
+      <p class="nota cell-note">Solo si se elige abrir Google en otra pestaña. Es el texto de hoy, y el enlace «Open the Google page» existe por los bloqueadores de ventanas. La barra enseña el anillo.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Signing in to Drive…</span></button><button type="button" class="btn acct" aria-label="Signing in to Google, waiting for the Google page"><span class="ring"></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-note">Finish signing in on the Google page.</div>
+      <a class="menu-link" href="#">Open the Google page</a>
+      <button type="button" class="menu-action muted">Cancel</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">4</span><span class="t">Synced</span></div>
+      <p class="nota cell-note">Correo, estado y hora. «Sign out of this computer» no toca los demás ordenadores; «Revoke access…» sí.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn acct" aria-label="Google Drive: synced, ana@example.com"><span class="avatar">A<span class="dot synced"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline synced"></span> Synced · 2 min ago</div></div></div>
+      <button type="button" class="menu-action">Sync now</button>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" >Revoke access…</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">5</span><span class="t">Syncing</span></div>
+      <p class="nota cell-note">«Sync now» queda con <code>aria-disabled</code>, no <code>disabled</code>, para no perder el foco del teclado.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn acct" aria-label="Google Drive: syncing, ana@example.com"><span class="avatar">A<span class="dot syncing"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline syncing"></span> Syncing…</div></div></div>
+      <button type="button" class="menu-action" aria-disabled="true">Sync now</button>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" >Revoke access…</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">6</span><span class="t">Offline</span></div>
+      <p class="nota cell-note">Se actualiza solo. Retirar el permiso necesita red: queda desactivado.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive offline</span></button><button type="button" class="btn acct" aria-label="Google Drive: offline, ana@example.com"><span class="avatar">A<span class="dot offline"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline offline"></span> Offline</div></div></div>
+      <div class="menu-note" role="status">Offline. Your changes stay on this computer and doji will try again.</div>
+      <button type="button" class="menu-action">Try now</button>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" aria-disabled="true">Revoke access…</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">7</span><span class="t">Error</span></div>
+      <p class="nota cell-note">«Google Drive is not answering». No es un fallo que haya que arreglar a mano: doji reintenta.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive not syncing</span></button><button type="button" class="btn acct" aria-label="Google Drive: not syncing, ana@example.com"><span class="avatar">A<span class="dot error"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline error"></span> Not syncing</div></div></div>
+      <div class="menu-note" role="status">Google Drive is not answering. doji will try again.</div>
+      <button type="button" class="menu-action">Try now</button>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" >Revoke access…</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">8</span><span class="t">Error · más de 5 MB</span></div>
+      <p class="nota cell-note">Variante del error: no hay reintento que lo arregle, así que no se ofrece «Try now».</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive not syncing</span></button><button type="button" class="btn acct" aria-label="Google Drive: not syncing, ana@example.com"><span class="avatar">A<span class="dot error"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline error"></span> Not syncing</div></div></div>
+      <div class="menu-note" role="status">Your settings are over 5 MB, the most Google Drive copies can hold.</div>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" >Revoke access…</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">9</span><span class="t">Settings replaced</span></div>
+      <p class="nota cell-note">Cuadrado dorado hasta que el usuario lo ve: se acaba al pulsar «OK» o al cerrar el menú después de haberlo mostrado. Debe sobrevivir a un reinicio del servidor.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Settings replaced by Drive</span></button><button type="button" class="btn acct" aria-label="Google Drive: settings replaced, ana@example.com"><span class="avatar">A<span class="dot replaced"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline replaced"></span> Settings replaced</div></div></div>
+      <div class="menu-note" role="status">Your settings were replaced by the copy in Google Drive at 14:32. Your previous copy is kept as a backup.</div>
+      <div class="menu-note"><button type="button" class="action-btn small">OK</button></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">10</span><span class="t">Settings replaced · sin guardar el último cambio</span></div>
+      <p class="nota cell-note">Hoy hay dos textos. Si un guardado local se rechazó al reemplazar, ese cambio no se guardó en ninguna copia, y así se dice: la frase de la copia de seguridad sería falsa.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Settings replaced by Drive</span></button><button type="button" class="btn acct" aria-label="Google Drive: settings replaced, ana@example.com"><span class="avatar">A<span class="dot replaced"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline replaced"></span> Settings replaced</div></div></div>
+      <div class="menu-note" role="status">Your settings were replaced by the copy in Google Drive at 14:32. Your last change could not be saved.</div>
+      <div class="menu-note"><button type="button" class="action-btn small">OK</button></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">11</span><span class="t">Expired</span></div>
+      <p class="nota cell-note">Google retiró el permiso o caducó. Un solo botón claro para volver a entrar.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn status only-wide" tabindex="-1" aria-hidden="true" title="Google Drive"><span class="label">Drive sign-in expired</span></button><button type="button" class="btn acct" aria-label="Google Drive: sign-in expired, ana@example.com"><span class="avatar">A<span class="dot error"></span></span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline error"></span> Signed out by Google</div></div></div>
+      <div class="menu-note" role="status">Your Google sign-in expired. Sign in again to keep syncing.</div>
+      <div class="menu-note"><button type="button" class="action-btn block">Sign in with Google</button></div>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">12</span><span class="t">Último resultado: permiso denegado</span></div>
+      <p class="nota cell-note">Con el flujo (i) el usuario vuelve a doji con «Back to doji» y el menú muestra el último resultado encima de «Sign in with Google». Solo se guarda el de un regreso que traiga el <code>state</code> pendiente (denegado, sin conexión, Google no terminó); el de un enlace caducado no se guarda, porque no hay intento al que atribuirlo.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn signin" aria-label="Sign in with Google"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.5 14h7a3.1 3.1 0 0 0 .4-6.2A4.2 4.2 0 0 0 4.8 7.3 3.4 3.4 0 0 0 5.5 14z" stroke-linejoin="round" class="base"/></svg><span class="label">Sign in</span></button></div>
+        <div class="slice-body"><div class="menu flow">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-note" role="status">Sign-in cancelled. You didn't give doji access to Google Drive.</div>
+      <div class="menu-note"><button type="button" class="action-btn block">Sign in with Google</button></div>
+      <button type="button" class="menu-action muted">Hide from the bar</button>
+        </div></div>
+      </div>
+    </div>
+    
+    <div class="cell">
+      <div class="state-head"><span class="n">13</span><span class="t">Éxito, dentro de doji</span></div>
+      <p class="nota cell-note">Con el flujo (i) el éxito no enseña la tarjeta de vuelta: el <code>303</code> abre doji en <code>/</code> y se avisa con un aviso del estilo de las alertas. El control ya está en «synced».</p>
+      <div class="frame"><div class="slice"><button type="button" class="btn acct" aria-label="Google Drive: synced, ana@example.com"><span class="avatar">A<span class="dot synced"></span></span></button></div><div class="toast-area"><div class="toast" role="status">Signed in as ana@example.com. doji will keep your settings in your Drive. <button type="button" class="action-btn small">OK</button></div></div></div>
+    </div>
+    
+    <div class="cell">
+      <div class="state-head"><span class="n">14</span><span class="t">Choose a copy · ventana</span></div>
+      <p class="nota cell-note">Aparece sola cuando el ordenador y Drive tienen ajustes distintos. Es una ventana, no el menú, para que no se cierre por accidente. Las dos copias pesan lo mismo (ningún botón principal) y salir es «Sign out of this computer».</p>
+      <div class="frame"><div class="veil"><div class="dialog" role="dialog" aria-modal="true">
+        <h3>Which settings do you want to keep?</h3>
+        <p>Signed in as ana@example.com. Google Drive already has doji settings that are different from this computer's.</p>
+        <div class="copies">
+          <div class="copy"><b>This computer</b>3 lists, 24 symbols, 41 drawings · Nov 29, 2026, 9:10 AM</div>
+          <div class="copy"><b>Google Drive</b>2 lists, 18 symbols, 12 drawings · Nov 28, 2026, 6:42 PM</div>
+        </div>
+        <p class="hint">The other copy is kept as a backup.</p>
+        <div class="actions two"><button type="button" class="action-btn neutral grow">Keep this computer's</button><button type="button" class="action-btn neutral grow">Use Google Drive's</button></div>
+        <div class="actions"><button type="button" class="text-btn">Sign out of this computer</button></div></div></div></div>
+    </div>
+    
+    <div class="cell">
+      <div class="state-head"><span class="n">15</span><span class="t">Revoke access · confirmación</span></div>
+      <p class="nota cell-note">Retirar el permiso es otra acción, con su confirmación. El botón peligroso es el de confirmar, no el de cancelar.</p>
+      <div class="frame"><div class="veil"><div class="dialog" role="dialog" aria-modal="true">
+        <h3>Revoke access?</h3>
+        <p>Remove doji's access to your Google Drive? Every computer you use doji on stops syncing and has to sign in again. Your file stays in your Drive.</p>
+        <div class="actions"><button type="button" class="action-btn quiet">Cancel</button><button type="button" class="action-btn danger">Revoke access</button></div></div></div></div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">16</span><span class="t">Aviso al instante (opcional)</span></div>
+      <p class="nota cell-note">Solo si doji está abierto cuando ocurre el reemplazo: el gráfico cambia delante del usuario, así que un aviso con el aspecto de los de alertas. Usa los mismos dos textos que el menú (piezas 9 y 10): si un guardado local se rechazó, dice «Your last change could not be saved.» y no promete copia de seguridad. Su «OK» cuenta como haberlo visto: apaga también el cuadrado dorado.</p>
+      <div class="frame"><div class="toast-area"><div class="toast" role="status">Your settings were replaced by the copy in Google Drive at 14:32. Your previous copy is kept as a backup. <button type="button" class="action-btn small">OK</button></div></div></div>
+    </div>
+    
+    <div class="cell">
+      <div class="state-head"><span class="n">17</span><span class="t">Respaldo · el bloque «Google Drive» de Settings (sin sesión)</span></div>
+      <p class="nota cell-note">Settings conserva el bloque, acortado. Si el control está oculto, aquí está «Show in the bar» para devolverlo.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn hover" style="margin-right:auto">Settings</button></div>
+        <div class="slice-body"><div class="menu flow at-left">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-note">Keep your settings in your own Google Drive and use them on any computer. doji only sees the files it creates.</div>
+      <div class="menu-note"><button type="button" class="action-btn block">Sign in with Google</button></div>
+      <button type="button" class="menu-action muted">Show in the bar</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="cell">
+      <div class="state-head"><span class="n">18</span><span class="t">Respaldo · el bloque «Google Drive» de Settings (con sesión)</span></div>
+      <p class="nota cell-note">Mismas acciones que el menú de la cuenta, más «Hide from the bar». A 390 px el menú Settings de hoy queda cortado: por eso, mientras la barra no sea responsive, «Hide from the bar» solo debería ofrecerse en pantalla ancha.</p>
+      <div class="frame">
+        <div class="slice"><button type="button" class="btn hover" style="margin-right:auto">Settings</button></div>
+        <div class="slice-body"><div class="menu flow at-left">
+      <div class="menu-section first">Google Drive</div>
+      <div class="menu-row"><span class="avatar big">A</span><div class="who">ana@example.com<div class="state"><span class="dot inline synced"></span> Synced · 2 min ago</div></div></div>
+      <button type="button" class="menu-action">Sync now</button>
+      <button type="button" class="menu-action">Sign out of this computer</button>
+      <button type="button" class="menu-action danger" >Revoke access…</button>
+      <button type="button" class="menu-action muted">Hide from the bar</button>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

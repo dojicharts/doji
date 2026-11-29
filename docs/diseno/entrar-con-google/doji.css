@@ -1,0 +1,843 @@
+/*
+ * Estilos compartidos de los bocetos. Es solo diseño: no lo carga la app ni entra en el build.
+ * Los colores salen de src/theme/tokens.ts (temas «light» y «doji»); las medidas, de
+ * src/components/TopBar/styles.ts, src/styles.ts y src/theme/GlobalStyle.ts.
+ * Sin URLs, sin fuentes web ni importaciones: cada boceto se abre solo, sin red.
+ */
+
+:root {
+  /* light */
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --popup: #ffffff;
+  --border: #e0e3eb;
+  --sep: #e0e3eb;
+  --gap: 1px;
+  --text: #131722;
+  --muted: #787b86;
+  --hover: #f0f3fa;
+  --active: #e3effd;
+  --accent: #2962ff;
+  --on-accent: #ffffff;
+  --up: #089981;
+  --down: #f23645;
+  --gold: #ff9800;
+  --shadow: rgba(0, 0, 0, 0.15);
+  --veil: rgba(255, 255, 255, 0.6);
+  --font: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
+  /* solo para los bocetos */
+  --page: #f4f5f8;
+  --note: #5d606b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* doji (el tema por defecto) */
+    --bg: #151412;
+    --panel: #0e0d0c;
+    --popup: #1c1a17;
+    --border: #2e2b27;
+    --sep: #24221f;
+    --gap: 4px;
+    --text: #ece7de;
+    --muted: #8f897e;
+    --hover: #24221f;
+    --active: #2a2347;
+    --accent: #7c5cff;
+    --on-accent: #ffffff;
+    --up: #3cc68a;
+    --down: #f25c69;
+    --gold: #f0a04b;
+    --shadow: rgba(0, 0, 0, 0.6);
+    --veil: rgba(21, 20, 18, 0.6);
+    --page: #0a0a09;
+    --note: #a39d91;
+  }
+}
+
+/* ---- Base (GlobalStyle.ts) ---- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---- La barra de arriba (TopBar/styles.ts) ---- */
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: var(--gap) solid var(--sep);
+}
+
+.bar-main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.bar-pin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.chart-strip {
+  height: 40px;
+  background: var(--bg);
+}
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.btn:hover,
+.btn.hover {
+  background: var(--hover);
+}
+
+.btn.active {
+  color: var(--accent);
+}
+
+.btn.symbol {
+  font-weight: 600;
+  padding: 0 10px;
+}
+
+.btn svg {
+  flex: none;
+}
+
+.brand {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin: 0 6px 0 2px;
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.count {
+  min-width: 14px;
+  height: 14px;
+  margin-left: -6px;
+  margin-top: -10px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* ---- Menús y ventanas (Menu, MenuSection, MenuNote, TextButton, ActionButton) ---- */
+
+.menu {
+  position: absolute;
+  top: 34px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 210px;
+  padding: 6px;
+  background: var(--popup);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.menu.right {
+  right: 8px;
+}
+
+.menu.left {
+  left: 8px;
+}
+
+/* Un menú dibujado en el flujo de la página, bajo un trozo de barra (cuenta.html). */
+.menu.flow.at-left {
+  margin: -4px auto 14px 8px;
+}
+
+.menu.flow {
+  position: relative;
+  top: 0;
+  width: 300px;
+  margin: -4px 8px 14px auto;
+}
+
+.menu-section {
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.menu-section.first {
+  margin-top: 0;
+  padding: 4px 8px 4px;
+  border-top: none;
+}
+
+.menu-note {
+  max-width: 250px;
+  padding: 6px 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.menu.flow .menu-note {
+  max-width: none;
+}
+
+.menu-note.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menu-note.danger {
+  color: var(--down);
+}
+
+.menu-link {
+  display: block;
+  padding: 0 8px 6px;
+  color: var(--accent);
+}
+
+.menu-action {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 4px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu-action:hover {
+  background: var(--hover);
+}
+
+.menu-action.danger {
+  color: var(--down);
+  font-size: 12px;
+}
+
+.menu-action.muted {
+  color: var(--muted);
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.menu-row .who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.menu-row .state {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.text-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.text-btn:hover {
+  background: var(--hover);
+}
+
+.text-btn.danger {
+  color: var(--down);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 0 2px;
+}
+
+[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.action-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.action-btn.block {
+  width: 100%;
+}
+
+.action-btn.danger {
+  background: var(--down);
+}
+
+.action-btn.small {
+  height: 28px;
+  padding: 0 12px;
+}
+
+.action-btn.neutral {
+  background: var(--hover);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.action-btn.quiet {
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+/* Ventana (diálogo) sobre un velo, y aviso (AlertToasts/styles.ts). */
+
+.veil {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 250px;
+  padding: 16px;
+  background: var(--bg);
+}
+
+.veil::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+}
+
+.dialog {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  padding: 16px;
+  background: var(--popup);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.dialog h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.dialog p {
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+
+.dialog .actions {
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 0 0;
+}
+
+.copies {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.copy {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.copy b {
+  display: block;
+  font-size: 13px;
+}
+
+.toast-area {
+  position: relative;
+  height: 130px;
+  background: var(--bg);
+}
+
+.toast {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--popup);
+  box-shadow: 0 2px 8px var(--shadow);
+  line-height: 1.4;
+}
+
+/* ---- Marcadores de estado (nuevos: son lo que se propone) ---- */
+
+.avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--active);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.avatar.big {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.dot.inline {
+  position: static;
+  display: inline-block;
+  flex: none;
+  box-shadow: none;
+  vertical-align: baseline;
+}
+
+.dot.synced {
+  background: var(--up);
+}
+
+.dot.syncing {
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-top-color: transparent;
+}
+
+.dot.offline {
+  background: var(--panel);
+  border: 1.5px solid var(--muted);
+}
+
+.dot.error {
+  width: 7px;
+  height: 7px;
+  margin: 0.5px;
+  border-radius: 1px;
+  background: var(--down);
+  transform: rotate(45deg);
+}
+
+.dot.replaced {
+  border-radius: 2px;
+  background: var(--gold);
+}
+
+.menu .dot {
+  box-shadow: none;
+}
+
+.menu .dot.syncing,
+.menu .dot.offline {
+  background: var(--popup);
+}
+
+.acct .label,
+.btn .label {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* La palabra de estado va en el color del texto (el color queda en el punto): contraste suficiente en claro. */
+.btn.status {
+  color: var(--text);
+}
+
+/* El hueco de avisos de la barra de hoy (Warning en TopBar/styles.ts). */
+.notice {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--down);
+  text-overflow: ellipsis;
+}
+
+.btn.signin {
+  color: var(--muted);
+}
+
+.btn.signin:hover {
+  color: var(--text);
+}
+
+.ring {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--muted);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+
+/* El cuadro del icono de nube de la opción B */
+.btn.cloud {
+  --c: var(--muted);
+  color: var(--muted);
+}
+
+.btn.cloud.on {
+  color: var(--text);
+}
+
+.btn.cloud .ov {
+  stroke: var(--c);
+}
+
+/* ---- Hojas de los bocetos ---- */
+
+.sheet {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px 24px 56px;
+}
+
+.sheet h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.sheet .lede {
+  max-width: 78ch;
+  margin: 0 0 20px;
+  color: var(--note);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.cell-note {
+  margin: 0 0 8px;
+}
+
+.hint {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.actions.two {
+  justify-content: stretch;
+}
+
+.actions .grow {
+  flex: 1;
+  padding: 0 8px;
+}
+
+.nota {
+  color: var(--note);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.state-block {
+  margin: 0 0 22px;
+}
+
+.state-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+
+.state-head .n {
+  color: var(--note);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.state-head .t {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.state-head .nota {
+  flex: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 22px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 20px 20px;
+  align-items: start;
+}
+
+.cell .frame {
+  padding-bottom: 0;
+}
+
+.slice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 38px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: var(--gap) solid var(--sep);
+}
+
+.slice .nota {
+  margin-right: auto;
+}
+
+.slice-body {
+  padding-top: 8px;
+  background: var(--bg);
+}
+
+.tall {
+  min-height: 330px;
+}
+
+.tall-sm {
+  min-height: 250px;
+}
+
+.pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--note);
+  font-size: 11px;
+}
+
+.pill.rec {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Solo se ven con la pantalla ancha o estrecha (los bocetos no llevan script). */
+.only-narrow {
+  display: none !important;
+}
+
+/* ---- Ancho estrecho: la única parte responsive es el control de la cuenta ---- */
+
+@media (max-width: 600px) {
+  .sheet {
+    padding: 18px 0 40px;
+  }
+
+  .sheet h1,
+  .sheet .lede,
+  .legend,
+  .state-head {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+
+  .legend {
+    padding: 10px 12px;
+  }
+
+  .state-head {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+
+  .state-head .nota {
+    flex-basis: 100%;
+  }
+
+  .frame {
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .cell .nota,
+  .cell .state-head {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+
+  .only-wide {
+    display: none !important;
+  }
+
+  .only-narrow {
+    display: inline-flex !important;
+  }
+
+  .acct .label,
+  .btn.signin .label {
+    display: none;
+  }
+
+  .btn.signin {
+    padding: 0 6px;
+  }
+
+  /* Un menú de la barra pasa a ser una hoja a 8 px de los dos bordes. */
+  .menu.right,
+  .menu.left {
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+  }
+
+  .menu.flow {
+    width: auto;
+    margin: -4px 8px 14px;
+  }
+
+  .menu.flow.at-left {
+    margin: -4px 8px 14px;
+  }
+
+  .menu-note {
+    max-width: none;
+  }
+}

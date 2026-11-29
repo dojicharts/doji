@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La página a la que vuelve Google</title>
+<link rel="stylesheet" href="doji.css">
+<style>
+  /* Solo de este boceto: la ventana de navegador y la tarjeta de resultado. */
+  .wgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; max-width: 1400px; }
+  .wcell { display: flex; flex-direction: column; min-width: 0; }
+  .win { margin-top: auto; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg); }
+  .wbar { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .wd { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+  .addr { flex: 1; margin-left: 10px; padding: 4px 12px; border-radius: 12px; background: var(--hover); color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .addr s { color: var(--down); }
+  .wpage { display: flex; align-items: center; justify-content: center; min-height: 400px; padding: 24px 16px; background: var(--bg); }
+  .rcard { width: 100%; max-width: 380px; padding: 28px 28px 22px; text-align: center; background: var(--popup); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 2px 8px var(--shadow); }
+  .rbrand { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 18px; font-size: 18px; font-weight: 600; }
+  .rglyph { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--g) 16%, transparent); }
+  .rcard h2 { margin: 14px 0 6px; font-size: 20px; line-height: 1.25; }
+  .rcard p { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .rbtn { display: inline-flex; align-items: center; justify-content: center; height: 40px; min-width: 160px; padding: 0 22px; font-size: 14px; text-decoration: none; }
+  .rfoot { margin-top: 14px; color: var(--muted); font-size: 12px; min-height: 16px; }
+  .flow-strip { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; max-width: 1400px; margin: 0 0 8px; }
+  .flow-strip .win { border-radius: 8px; }
+  .flow-arrow { color: var(--note); font-size: 12px; text-align: center; line-height: 1.4; }
+  @media (max-width: 600px) {
+    .wgrid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+    .wcell .state-head, .wcell .nota { margin-left: 16px; margin-right: 16px; }
+    .win { border-left: none; border-right: none; border-radius: 0; }
+    .wpage { min-height: 380px; padding: 20px 12px; }
+    .rbtn { width: 100%; }
+    .flow-strip { grid-template-columns: 1fr; margin: 0; }
+    .flow-strip > * { margin: 0 16px; }
+    .flow-strip .win { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <h1>La página a la que vuelve Google · cinco resultados</h1>
+  <p class="lede">Una tarjeta centrada con el logo de doji, el color del tema elegido en doji, un icono de resultado, un título, una frase y un solo botón: «Back to doji». Reintentar se hace desde doji (el menú de la cuenta muestra el último resultado), no desde esta página. Cada ventana lleva su barra de direcciones: lo que se ve es la dirección limpia, sin el código de Google. Los textos son los que propone el diseño; el pie «Going back to doji…» solo existe si la página vuelve sola.</p>
+  <div class="wgrid">
+    <div class="wcell">
+      <div class="state-head"><span class="n">1</span><span class="t">Success</span></div>
+      <p class="nota cell-note">Con el flujo en la misma pestaña (el recomendado), doji se abre en <code>/</code> con el resultado dentro; esta tarjeta es la que se ve en el flujo (ii) o si se abre la dirección limpia. Si la pestaña no puede cerrarse sola, el pie «Going back to doji…» pasa a «You can close this tab.». El código ya no está en la dirección.</p>
+      <div class="win">
+        <div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr">127.0.0.1:4780/oauth/google/done?result=ok</div></div>
+        <div class="wpage">
+          <div class="rcard" role="main">
+            <div class="rbrand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg><span>doji</span></div>
+            <div class="rglyph" style="--g:var(--up)"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--up)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13.5l4.8 4.8L20 8"/></svg></div>
+            <h2>Signed in to Google Drive</h2>
+            <p>doji will keep your settings in your Drive as ana@example.com.</p>
+            <a class="action-btn rbtn" href="#">Back to doji</a>
+            <div class="rfoot">Going back to doji…</div>
+          </div></div>
+      </div>
+    </div>
+    <div class="wcell">
+      <div class="state-head"><span class="n">2</span><span class="t">Permission denied</span></div>
+      <p class="nota cell-note">Google devuelve <code>error=access_denied</code>. No pasó nada y doji sigue funcionando en este ordenador.</p>
+      <div class="win">
+        <div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr">127.0.0.1:4780/oauth/google/done?result=denied</div></div>
+        <div class="wpage">
+          <div class="rcard" role="main">
+            <div class="rbrand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg><span>doji</span></div>
+            <div class="rglyph" style="--g:var(--down)"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--down)" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7.5 7.5l11 11M18.5 7.5l-11 11"/></svg></div>
+            <h2>Sign-in cancelled</h2>
+            <p>You didn't give doji access to Google Drive. Nothing changed; doji keeps working on this computer.</p>
+            <a class="action-btn rbtn" href="#">Back to doji</a>
+            <div class="rfoot"></div>
+          </div></div>
+      </div>
+    </div>
+    <div class="wcell">
+      <div class="state-head"><span class="n">3</span><span class="t">Expired or reused link</span></div>
+      <p class="nota cell-note">El enlace dura 10 minutos y solo vale una vez. También es lo que se vería hoy al recargar tras un éxito (el fallo que se arregla).</p>
+      <div class="win">
+        <div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr">127.0.0.1:4780/oauth/google/done?result=expired</div></div>
+        <div class="wpage">
+          <div class="rcard" role="main">
+            <div class="rbrand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg><span>doji</span></div>
+            <div class="rglyph" style="--g:var(--gold)"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--gold)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="13" r="8.5"/><path d="M13 8v5.5l3.5 2"/></svg></div>
+            <h2>This sign-in link has expired</h2>
+            <p>Links last 10 minutes and work once. Start again from doji.</p>
+            <a class="action-btn rbtn" href="#">Back to doji</a>
+            <div class="rfoot"></div>
+          </div></div>
+      </div>
+    </div>
+    <div class="wcell">
+      <div class="state-head"><span class="n">4</span><span class="t">Offline</span></div>
+      <p class="nota cell-note">doji no pudo hablar con Google al cambiar el código. </p>
+      <div class="win">
+        <div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr">127.0.0.1:4780/oauth/google/done?result=offline</div></div>
+        <div class="wpage">
+          <div class="rcard" role="main">
+            <div class="rbrand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg><span>doji</span></div>
+            <div class="rglyph" style="--g:var(--muted)"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 19.5h10a4.4 4.4 0 0 0 .6-8.7A6 6 0 0 0 6.6 10 4.8 4.8 0 0 0 7.5 19.5z"/><path d="M4.5 4.5l17 17"/></svg></div>
+            <h2>Couldn't reach Google</h2>
+            <p>Check your internet connection and try again from doji.</p>
+            <a class="action-btn rbtn" href="#">Back to doji</a>
+            <div class="rfoot"></div>
+          </div></div>
+      </div>
+    </div>
+    <div class="wcell">
+      <div class="state-head"><span class="n">5</span><span class="t">Google didn't finish (genérico)</span></div>
+      <p class="nota cell-note">Para <code>unavailable</code> y <code>not_configured</code>: no es culpa de la conexión del usuario, así que título y icono son neutros.</p>
+      <div class="win">
+        <div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr">127.0.0.1:4780/oauth/google/done?result=unavailable</div></div>
+        <div class="wpage">
+          <div class="rcard" role="main">
+            <div class="rbrand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="8" fill="#7C5CFF"/><rect x="7.2" y="5" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="5" y="7.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/><rect x="15.2" y="11" width="1.6" height="16" rx="0.8" fill="#FFFFFF"/><rect x="11.5" y="17.6" width="9" height="2.8" rx="1.4" fill="#FFFFFF"/><rect x="23.2" y="6" width="1.6" height="16" rx="0.8" fill="#FFFFFF" fill-opacity="0.6"/><rect x="21" y="8.5" width="6" height="10" rx="1.4" fill="#FFFFFF" fill-opacity="0.6"/></svg><span>doji</span></div>
+            <div class="rglyph" style="--g:var(--muted)"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="13" cy="13" r="8.5"/><path d="M13 8.5v5.5M13 17.4h.01"/></svg></div>
+            <h2>Google didn't finish the sign-in</h2>
+            <p>Something went wrong on the way back from Google. Try again from doji.</p>
+            <a class="action-btn rbtn" href="#">Back to doji</a>
+            <div class="rfoot"></div>
+          </div></div>
+      </div>
+    </div>
+  </div>
+
+  <h1 style="margin-top:34px;font-size:16px">Cómo sale el código de la dirección</h1>
+  <p class="lede">Google devuelve el navegador a doji con <code>?code=…&amp;state=…</code>. El servidor cambia el código por los permisos y responde <code>303 See Other</code> a una dirección limpia: lo que queda en la barra, en el historial y en las capturas ya no lleva el código (que, además, se gasta al cambiarlo). El resultado viaja en la propia dirección limpia (<code>?result=…</code>, sin nada secreto); sin <code>result</code>, esa dirección redirige a <code>/</code>. Recargar la dirección limpia vuelve a mostrar el mismo resultado, en vez del falso «link no longer valid» de hoy.</p>
+  <div class="flow-strip">
+    <div class="win"><div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr"><s>127.0.0.1:4780/oauth/google?code=4%2F0AEXAMPLE…&amp;state=…</s></div></div></div>
+    <div class="flow-arrow">303 See Other<br><span class="only-wide">→</span><span class="only-narrow">↓</span></div>
+    <div class="win"><div class="wbar"><span class="wd"></span><span class="wd"></span><span class="wd"></span><div class="addr">127.0.0.1:4780/oauth/google/done?result=expired</div></div></div>
+  </div>
+</main>
+</body>
+</html>
