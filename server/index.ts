@@ -290,7 +290,14 @@ const openSocket = (url: string): SocketLike => {
 
 const liveHub = createLiveHub({ now: () => Date.now(), watch: (symbols) => liveStream?.setSymbols(symbols), ...timers })
 
-const liveStream = process.env.DOJI_OFFLINE ? null : createYahooStream({ connect: openSocket, onTick: liveHub.push, ...timers })
+const liveStream = process.env.DOJI_OFFLINE
+  ? null
+  : createYahooStream({
+      connect: openSocket,
+      onTick: liveHub.push,
+      onError: (error) => console.error('Could not read a live price from Yahoo:', error),
+      ...timers,
+    })
 
 const streamRoute = createStreamRoute({ hub: liveHub, alerts: alertBus })
 

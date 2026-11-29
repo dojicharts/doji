@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { decodeTick } from './pricing'
 
 const AAPL = 'CgRBQVBMFYWbsEMYsKqF4cFoKgNOTVMwCDgBRYGdlz9IiIfKBWUAUoRAsAFQ2AEE9QIAUoRA/QKBnZc/'
@@ -63,6 +63,17 @@ test('Should read a real tick of a currency pair, which has no volume', () => {
 test('Should read a real tick with fields it does not use', () => {
   expect(decodeTick(BTC)).toMatchObject({ symbol: 'BTC-USD', price: 60316.13, time: 1795532303000, volume: 36818890752 })
   expect(decodeTick(SANTANDER)).toMatchObject({ symbol: 'SAN.MC', price: 10.552, time: 1795531403000, volume: 5907112 })
+})
+
+test('Should read a tick where there is no Buffer, as in the app without Node', () => {
+  vi.stubGlobal('Buffer', undefined)
+  let tick: ReturnType<typeof decodeTick>
+  try {
+    tick = decodeTick(AAPL)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  expect(tick).toMatchObject({ symbol: 'AAPL', price: 353.215, time: 1795532303000 })
 })
 
 test('Should tell the session of a tick from its market hours', () => {

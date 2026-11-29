@@ -14,6 +14,8 @@ export type TickStream = { setSymbols: (symbols: string[]) => void }
 type StreamDeps = {
   connect: (url: string) => SocketLike
   onTick: (tick: LiveTick) => void
+  // Told why a message could not be read, once per connection: a change of format at Yahoo spoils every one of them.
+  onError: (error: unknown) => void
   setTimer: (run: () => void, ms: number) => unknown
   clearTimer: (timer: unknown) => void
 }
@@ -38,12 +40,13 @@ const succeeds = (run: () => void): boolean => {
   }
 }
 
-const readTick = (data: unknown): LiveTick | null => {
+const readTick = (data: unknown, onError: (error: unknown) => void): LiveTick | null => {
   if (typeof data !== 'string' || data.length > MAX_MESSAGE_CHARS) return null
   try {
     const message = (JSON.parse(data) as { message?: unknown } | null)?.message
     return typeof message === 'string' ? decodeTick(message) : null
-  } catch {
+  } catch (error) {
+    onError(error)
     return null
   }
 }
@@ -102,6 +105,12 @@ export const createYahooStream = (deps: StreamDeps): TickStream => {
   }
 
   const listen = (current: SocketLike): void => {
+    let reported = false
+    const report = (error: unknown): void => {
+      if (reported) return
+      reported = true
+      deps.onError(error)
+    }
     current.addEventListener('open', () => {
       if (socket !== current) return
       ready = true
@@ -109,7 +118,7 @@ export const createYahooStream = (deps: StreamDeps): TickStream => {
       if (socket === current) beat(current)
     })
     current.addEventListener('message', (event) => {
-      const tick = socket === current ? readTick(event.data) : null
+      const tick = socket === current ? readTick(event.data, report) : null
       if (!tick) return
       failures = 0
       if (following.has(tick.symbol)) deps.onTick(tick)

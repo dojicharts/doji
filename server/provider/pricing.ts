@@ -1,5 +1,6 @@
 import { SYMBOL_PATTERN } from '../../shared/symbols'
 import type { LiveTick, TickSession } from '../../shared/types'
+import { bytesFromBase64 } from '../base64'
 
 type FieldValue = bigint | number | Uint8Array
 
@@ -72,7 +73,7 @@ const symbolOf = (value: FieldValue | undefined): string | null => {
 const positive = (value: number | null): number | null => (value !== null && value > 0 && Number.isFinite(value) ? value : null)
 
 export const decodeTick = (base64: string): LiveTick | null => {
-  const bytes = Buffer.from(base64, 'base64')
+  const bytes = bytesFromBase64(base64)
   const fields = bytes.length <= MAX_BYTES ? readFields(bytes) : null
   if (!fields) return null
   const symbol = symbolOf(fields.get(FIELD.symbol))

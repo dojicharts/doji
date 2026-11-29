@@ -29,6 +29,7 @@ const setup = () => {
   const sockets: ReturnType<typeof fakeSocket>[] = []
   const urls: string[] = []
   const ticks: LiveTick[] = []
+  const errors: unknown[] = []
   const stream = createYahooStream({
     connect: (url) => {
       urls.push(url)
@@ -37,10 +38,11 @@ const setup = () => {
       return created.socket
     },
     onTick: (tick) => ticks.push(tick),
+    onError: (error) => errors.push(error),
     setTimer: (run, ms) => setTimeout(run, ms),
     clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   })
-  return { stream, sockets, urls, ticks }
+  return { stream, sockets, urls, ticks, errors }
 }
 
 beforeEach(() => {
@@ -76,7 +78,7 @@ test('Should pass on the ticks of the symbols it follows', () => {
 })
 
 test('Should ignore messages it cannot read', () => {
-  const { stream, sockets, ticks } = setup()
+  const { stream, sockets, ticks, errors } = setup()
   stream.setSymbols(['AAPL'])
   sockets[0].emit('open')
   sockets[0].emit('message', 'no es json')
@@ -86,6 +88,38 @@ test('Should ignore messages it cannot read', () => {
   sockets[0].emit('message', JSON.stringify({ message: 'x'.repeat(20_000) }))
   sockets[0].pricing(AAPL)
   expect(ticks).toHaveLength(1)
+  expect(errors).toEqual([expect.any(SyntaxError)])
+})
+
+test('Should say why it could not read a message only once for each connection', () => {
+  const { stream, sockets, errors } = setup()
+  stream.setSymbols(['AAPL'])
+  sockets[0].emit('open')
+  sockets[0].emit('message', 'no es json')
+  sockets[0].emit('message', 'tampoco')
+  expect(errors).toHaveLength(1)
+  sockets[0].emit('close')
+  vi.advanceTimersByTime(1_000)
+  sockets[0].emit('message', 'de la conexión vieja')
+  expect(errors).toHaveLength(1)
+  sockets[1].emit('open')
+  sockets[1].emit('message', 'ni este')
+  sockets[1].emit('message', 'ni este otro')
+  expect(errors).toHaveLength(2)
+})
+
+test('Should say why when the platform cannot decode a message', () => {
+  const { stream, sockets, ticks, errors } = setup()
+  stream.setSymbols(['AAPL'])
+  sockets[0].emit('open')
+  vi.stubGlobal('atob', undefined)
+  try {
+    sockets[0].pricing(AAPL)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  expect(ticks).toEqual([])
+  expect(errors).toEqual([expect.any(TypeError)])
 })
 
 test('Should subscribe again every fifteen seconds so Yahoo keeps sending', () => {
@@ -228,6 +262,7 @@ test('Should try again later when the connection cannot even be started', () => 
       throw new Error('no network')
     },
     onTick: (tick) => ticks.push(tick),
+    onError: () => undefined,
     setTimer: (run, ms) => setTimeout(run, ms),
     clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   })
