@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { access, copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { mergeOver } from '../shared/mergeState'
@@ -7,6 +6,7 @@ import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, isWhole, k
 import { isRecord } from '../shared/stateShape'
 import type { AppState } from '../shared/types'
 import { writeAtomic } from './atomicWrite'
+import { newId } from './random'
 
 // A superseded save wrote nothing: the same page had already written a newer one. The lineage is that of the file
 // written.
@@ -207,7 +207,7 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     const rev = replacing ? Math.max(current.rev + 1, moment.getTime()) : current.rev + 1
     // The lineage names these settings through every write over them. Those written where there were none, or over a
     // part that could not be read, start another, which tells them apart from the ones lost.
-    const lineage = text !== null && holdsSettings(text) && !damaged ? keptIn(text, 'lineage') : randomUUID()
+    const lineage = text !== null && holdsSettings(text) && !damaged ? keptIn(text, 'lineage') : newId()
     const { holds, fields } = write(raw)
     await mkdir(dir, { recursive: true })
     if (damaged) await backUpAside(moment)

@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto'
+import { base64Url } from './base64'
 import { GOOGLE_SCOPE, type GoogleClient, type GoogleUrls } from './googleClient'
+import { sha256 } from './hash'
 
 export type GoogleFetch = (
   url: string,
@@ -27,7 +28,7 @@ type AuthDeps = {
   redirectUri: string
   fetch: GoogleFetch
   now: () => number
-  randomBytes: (size: number) => Buffer
+  randomBytes: (size: number) => Uint8Array
 }
 
 type PendingSignIn = { state: string; verifier: string; url: string; createdAt: number }
@@ -43,9 +44,9 @@ export const googleError = (kind: GoogleErrorKind): Error & { kind: GoogleErrorK
 export const isGoogleError = (error: unknown): error is Error & { kind: GoogleErrorKind } =>
   error instanceof Error && error.name === ERROR_NAME
 
-export const pkcePair = (randomBytes: (size: number) => Buffer): { verifier: string; challenge: string } => {
-  const verifier = randomBytes(32).toString('base64url')
-  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
+export const pkcePair = (randomBytes: (size: number) => Uint8Array): { verifier: string; challenge: string } => {
+  const verifier = base64Url(randomBytes(32))
+  return { verifier, challenge: base64Url(sha256(verifier)) }
 }
 
 const parsed = (text: string): TokenAnswer => {
@@ -87,7 +88,7 @@ export const createGoogleAuth = (deps: AuthDeps): GoogleAuth => {
 
   const start = (): string => {
     const client = configured()
-    const state = deps.randomBytes(16).toString('base64url')
+    const state = base64Url(deps.randomBytes(16))
     const { verifier, challenge } = pkcePair(deps.randomBytes)
     const query = new URLSearchParams({
       client_id: client.id,

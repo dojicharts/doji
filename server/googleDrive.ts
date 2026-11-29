@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto'
 import { type GoogleFetch, googleError } from './googleAuth'
+import { newId } from './random'
 
 export type DriveFile = { id: string; hash: string; changedAt: number }
 
@@ -96,7 +96,7 @@ export const createDrive = (deps: DriveDeps): Drive => {
   }
 
   const upload = async (method: string, path: string, metadata: object, text: string): Promise<DriveFile> => {
-    const boundary = `doji-${randomUUID()}`
+    const boundary = `doji-${newId()}`
     const answer = await call(
       path,
       { uploadType: 'multipart', fields: FILE_FIELDS },

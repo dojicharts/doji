@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs'
-import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readFile } from 'node:fs/promises'
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
@@ -19,6 +18,7 @@ import { type EarningsFetch, createEarningsSource } from './provider/earnings'
 import { type DataProvider, type FetchLike, createYahooProvider, providerError } from './provider/yahoo'
 import { type SocketLike, createYahooStream } from './provider/yahooStream'
 import { createQuoteCache } from './quoteCache'
+import { newId, randomBytes } from './random'
 import { createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
 import { type GoogleErrorKind, type GoogleFetch, createGoogleAuth, isGoogleError } from './googleAuth'
 import { GOOGLE_CALLBACK_PATH, googleClientFrom, googleUrlsFrom } from './googleClient'
@@ -210,7 +210,7 @@ const alertMonitor = createAlertMonitor({
     const timer = setInterval(run, ms)
     return () => clearInterval(timer)
   },
-  newId: randomUUID,
+  newId,
 })
 
 const watchedState: StateStore = {

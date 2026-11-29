@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from 'node:crypto'
 import { symbolsOf } from '../shared/listItems'
 import { mergeDocs } from '../shared/mergeState'
 import { holdsLists, normalizeState } from '../shared/normalizeState'
@@ -22,6 +21,8 @@ import type { AppState } from '../shared/types'
 import { type AccessToken, type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { GoogleClient } from './googleClient'
 import type { Drive, DriveFile } from './googleDrive'
+import { md5Hex } from './hash'
+import { newId } from './random'
 import type { LocalStateFile, StateStore } from './stateStore'
 
 export type SyncAction = 'none' | 'upload' | 'download' | 'merge' | 'choose'
@@ -186,7 +187,7 @@ export const driveTextOf = (state: AppState): string =>
     2,
   )
 
-export const hashOf = (text: string): string => createHash('md5').update(text).digest('hex')
+export const hashOf = md5Hex
 
 export const decideSync = ({ local, remote, synced }: SyncSides): SyncAction => {
   // A computer without settings has only defaults, which go nowhere.
@@ -366,7 +367,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let generation = 0
   // Names this run among those that upload. A copy of the data folder never carries it along, and an upload that fails
   // ends it.
-  const newRun = (): string => randomUUID().slice(-12)
+  const newRun = (): string => newId().slice(-12)
   let run = newRun()
   let uploads = 0
   // The generation of the sign-in in force. Signing out moves past it at once, so no look starts until the next one.
