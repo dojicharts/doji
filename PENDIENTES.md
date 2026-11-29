@@ -255,6 +255,14 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 - [ ] «Offline» no desaparece hasta reabrir el panel.
 - [ ] Las acciones que cambian la vista de Google pierden el foco del teclado.
 
+## Entrar con Google
+
+- [ ] **Entrar, a la vista.** Hoy solo se puede desde Settings, donde nadie lo busca. Ponerlo en la pantalla principal (por ejemplo, en la barra de arriba): «Sign in» sin sesión y, con sesión, la cuenta y el estado de la sincronización. Sigue siendo opcional y no molesta a quien no quiera usarlo. Dibujarlo y aprobarlo antes de construirlo.
+- [ ] **La página de vuelta de Google** («doji is now signed in to Google Drive») es texto suelto sobre blanco. Diseñarla con el aspecto de doji: logo, claro y oscuro, móvil y un botón claro para volver. También cuando algo falla: permiso denegado, enlace caducado o sin conexión.
+  - Que vuelva sola a doji si puede, en vez de dejar una pestaña suelta.
+  - Que la dirección no se quede con el código de Google a la vista.
+  - En los dos idiomas, cuando la interfaz los tenga.
+
 ---
 
 ## Riesgos que hay que tener presentes
