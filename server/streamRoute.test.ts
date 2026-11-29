@@ -2,7 +2,7 @@ import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
 import type { AlertEvent, LiveTick } from '../shared/types'
-import { type AlertBus, createAlertBus } from './alertStream'
+import { type AlertBus, createAlertBus } from './alertBus'
 import type { LiveHub } from './liveHub'
 import { createStreamRoute } from './streamRoute'
 

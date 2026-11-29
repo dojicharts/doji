@@ -1,34 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AlertEvent } from '../shared/types'
-
-type Listener = (alerts: AlertEvent[]) => void
-
-export type AlertBus = { publish: (alerts: AlertEvent[]) => void; subscribe: (listener: Listener) => () => void; size: () => number }
+import type { AlertBus } from './alertBus'
 
 const RECONNECT_MS = 3_000
 const KEEP_ALIVE_MS = 20_000
 const MAX_CLIENTS = 16
-
-export const createAlertBus = (): AlertBus => {
-  const listeners = new Set<Listener>()
-  return {
-    publish: (alerts) =>
-      listeners.forEach((listener) => {
-        try {
-          listener(alerts)
-        } catch {
-          listeners.delete(listener)
-        }
-      }),
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    size: () => listeners.size,
-  }
-}
 
 export const createAlertStreamRoute =
   ({ bus, keepAliveMs = KEEP_ALIVE_MS, maxClients = MAX_CLIENTS }: { bus: AlertBus; keepAliveMs?: number; maxClients?: number }) =>
