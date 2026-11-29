@@ -68,3 +68,13 @@ export type Clock = {
 export type YahooSession = { crumb: string; headers: Record<string, string> }
 
 export type OpenYahooSession = () => Promise<YahooSession>
+
+// Everything doji needs from a platform.
+export type Ports = {
+  http: Http
+  openSocket: OpenSocket
+  files: Files
+  secrets: Secrets
+  clock: Clock
+  openYahooSession: OpenYahooSession
+}
