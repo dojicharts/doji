@@ -75,6 +75,8 @@ export type GoogleStatus = {
   lastSyncAt: string | null
   choice: { id: string; local: GoogleSummary; drive: GoogleSummary } | null
   replacedRev: number | null
+  replaced: 'copy' | 'merge' | null
+  otherDoji: 'newer' | 'older' | null
 }
 
 export type GoogleApi = {
@@ -94,14 +96,18 @@ export const googleApi: GoogleApi = {
   signOut: () => request('/api/google', { method: 'DELETE' }),
 }
 
-// Why the settings now at `rev` differ from those last seen at `since`, when Google Drive replaced them in between.
+const RELOAD_NOTICES = {
+  copy: { seen: 'Your settings were replaced by the copy in Google Drive.', refused: 'Replaced by Google Drive. Last change not saved.' },
+  merge: { seen: 'Your settings were merged with the changes in Google Drive.', refused: 'Merged with Google Drive. Last change not saved.' },
+}
+
+// Why the settings now at `rev` differ from those last seen at `since`, when Google Drive changed them in between.
 // A change that was refused gets a shorter text, so that both facts fit in the top bar.
 export const googleReloadNotice = async (rev: number, since: number, refused: boolean): Promise<string | null> => {
-  const replacedRev = (await googleApi.status().catch(() => null))?.replacedRev ?? null
+  const status = await googleApi.status().catch(() => null)
+  const replacedRev = status?.replacedRev ?? null
   if (replacedRev === null || replacedRev <= since || replacedRev > rev) return null
-  return refused
-    ? 'Replaced by Google Drive. Last change not saved.'
-    : 'Your settings were replaced by the copy in Google Drive.'
+  return RELOAD_NOTICES[status?.replaced ?? 'copy'][refused ? 'refused' : 'seen']
 }
 
 export const getHistory = (symbol: string): Promise<History> =>

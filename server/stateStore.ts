@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { access, copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { mergeOver } from '../shared/mergeState'
 import { holdsLists, normalizeState } from '../shared/normalizeState'
+import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, isWhole, knownOf, unknownOf } from '../shared/stateDoc'
+import { isRecord } from '../shared/stateShape'
 import type { AppState } from '../shared/types'
 import { writeAtomic } from './atomicWrite'
 
@@ -18,14 +21,16 @@ export type StateStore = {
 }
 
 export type LocalStateFile = StateStore & {
-  replace: (state: AppState, baseRev: number) => Promise<SaveOutcome>
+  // Writes settings brought from elsewhere over these, which are copied first.
+  replace: (doc: StateDoc, baseRev: number) => Promise<SaveOutcome>
   // Keeps settings from elsewhere, as they came, among the copies of what was replaced.
   keepCopy: (text: string) => Promise<void>
   // Null when there is no file, or none that can be read as settings.
   changedAt: () => Promise<number | null>
-  // The settings, the time they changed and their lineage as they stand together, with no save in between. Time and
-  // lineage are null while there are no settings.
-  snapshot: () => Promise<{ state: AppState; changedAt: number | null; lineage: string | null }>
+  // The settings, as read and as the file states them, the time they changed and their lineage as they stand together,
+  // with no save in between. Time and lineage are null while there are no settings. A file that cannot be read in full
+  // is first copied aside and written again with what can be read, under another lineage.
+  snapshot: () => Promise<{ state: AppState; doc: StateDoc; changedAt: number | null; lineage: string | null }>
 }
 
 // The saves a page has written in a row, with nobody else's in between: the revision the first was based on, and the
@@ -62,6 +67,34 @@ const holdsSettings = (text: string): boolean => {
     return false
   }
 }
+
+// What a file holds, when it is a JSON object.
+const objectIn = (text: string | null): Record<string, unknown> | null => {
+  try {
+    const raw: unknown = JSON.parse(text ?? '')
+    return isRecord(raw) ? raw : null
+  } catch {
+    return null
+  }
+}
+
+// What a write leaves in the file, apart from what the file keeps about itself.
+type Content = { holds: number; fields: Record<string, unknown> }
+
+// A save changes what this doji reads. Whatever else the file holds stays in it.
+const saved = (state: AppState, file: Record<string, unknown> | null): Content => {
+  const holds = Math.max(STATE_FORMAT, holdsOf(file))
+  const save = knownOf(normalizeState(state))
+  if (holds === STATE_FORMAT) return { holds, fields: { ...save, ...unknownOf(file ?? {}) } }
+  const newer = docOf(file)
+  return { holds, fields: mergeOver(newer.fields, knownOf(normalizeState(file)), save) }
+}
+
+// Settings from elsewhere take the place of the ones in the file, which keeps the fields they say nothing about.
+const brought = (doc: StateDoc, file: Record<string, unknown> | null): Content => ({
+  holds: Math.max(STATE_FORMAT, doc.holds, holdsOf(file)),
+  fields: { ...unknownOf(file ?? {}), ...completeFields(doc) },
+})
 
 // A text the file keeps beside the state, empty when it has none.
 const keptIn = (text: string, field: 'savedOn' | 'lineage'): string => {
@@ -130,6 +163,12 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     return replacedName(kept && byAge(kept, stem) > 0 ? kept : stem)
   }
 
+  // Copied with the replaced ones: the daily copies would not keep it apart from the one made before a first save.
+  const backUpAside = async (moment: Date): Promise<void> => {
+    await copyFile(file, join(dir, await timedName(moment)))
+    await rotate()
+  }
+
   const backUp = async (moment: Date, always: boolean): Promise<void> => {
     const daily = `${backupPrefix}${localDay(moment)}`
     const taken = await exists(join(dir, daily))
@@ -147,8 +186,16 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
 
   // Each state a page sends holds all it sent before. So its newest save may go over its own earlier ones, whatever
   // became of them, and an older one that comes late has nothing to add.
-  const persist = async (state: AppState, baseRev: number, replacing: boolean, by?: SaveBy): Promise<SaveOutcome> => {
+  const persist = async (
+    write: (file: Record<string, unknown> | null) => Content,
+    baseRev: number,
+    replacing: boolean,
+    by?: SaveBy,
+  ): Promise<SaveOutcome> => {
     const text = await readText()
+    const raw = objectIn(text)
+    // Part of it cannot be read, so what is written over it lacks that part.
+    const damaged = raw !== null && !isWhole(raw)
     const current = await parse(text)
     const own = runOf(by, baseRev, current.rev)
     if (by && own && by.seq <= own.seq) return { ok: true, rev: current.rev, superseded: true }
@@ -158,12 +205,14 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     // A copy brought from elsewhere takes a revision no open page can hold. Counting on from the file is not enough:
     // lost settings read as revision 1, so the count would pass again through revisions pages were already given.
     const rev = replacing ? Math.max(current.rev + 1, moment.getTime()) : current.rev + 1
-    // The lineage names these settings through every write over them. Those written where there were none start
-    // another, which tells them apart from the ones lost.
-    const lineage = text !== null && holdsSettings(text) ? keptIn(text, 'lineage') : randomUUID()
+    // The lineage names these settings through every write over them. Those written where there were none, or over a
+    // part that could not be read, start another, which tells them apart from the ones lost.
+    const lineage = text !== null && holdsSettings(text) && !damaged ? keptIn(text, 'lineage') : randomUUID()
+    const { holds, fields } = write(raw)
     await mkdir(dir, { recursive: true })
-    if (text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
-    await writeAtomic(file, JSON.stringify({ ...normalizeState(state), rev, savedOn: today, lineage }, null, 2))
+    if (damaged) await backUpAside(moment)
+    else if (text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
+    await writeAtomic(file, JSON.stringify({ ...fields, rev, savedOn: today, lineage, doji: { holds } }, null, 2))
     run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
     return { ok: true, rev, lineage }
   }
@@ -196,17 +245,27 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
 
   const changedAt = async (): Promise<number | null> => (await onFile()).changedAt
 
+  // A damaged file is written again at once, so that its new lineage says it is no longer what was last synced.
+  const mended = async (): ReturnType<typeof onFile> => {
+    const seen = await onFile()
+    const raw = objectIn(seen.text)
+    if (seen.changedAt === null || raw === null || isWhole(raw)) return seen
+    const { rev } = await parse(seen.text)
+    await persist((current) => brought(docOf(current), current), rev, true)
+    return onFile()
+  }
+
   const snapshot = () =>
     queued(async () => {
-      const { text, changedAt } = await onFile()
+      const { text, changedAt } = await mended()
       const lineage = text === null || changedAt === null ? null : keptIn(text, 'lineage')
-      return { state: await parse(text), changedAt, lineage }
+      return { state: await parse(text), doc: docOf(objectIn(text)), changedAt, lineage }
     })
 
   return {
     read,
-    save: (state, baseRev, by) => queued(() => persist(state, baseRev, false, by)),
-    replace: (state, baseRev) => queued(() => persist(state, baseRev, true)),
+    save: (state, baseRev, by) => queued(() => persist((file) => saved(state, file), baseRev, false, by)),
+    replace: (doc, baseRev) => queued(() => persist((file) => brought(doc, file), baseRev, true)),
     keepCopy,
     changedAt,
     snapshot,

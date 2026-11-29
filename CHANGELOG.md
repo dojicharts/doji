@@ -4,6 +4,12 @@ Qué cambia en cada versión, contado para quien usa doji. El detalle de cada fu
 
 Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
+## Sin publicar
+
+- Con Google Drive y todos tus ordenadores actualizados, doji intenta juntar lo que cambias en cada uno (por ejemplo, una nota en uno y una bandera en otro) en vez de quedarse con una sola copia entera.
+- Un ordenador sin configuración ya no sube nada a Drive hasta que cambias algo en él, y si doji no puede leer entera la configuración de un ordenador, pregunta antes de sustituir con ella la que está guardada en Drive.
+- El aviso de que Drive ha cambiado tu configuración ya no se pierde al reiniciar doji, y "Settings" puede avisarte de que otro de tus ordenadores usa un doji más nuevo o más antiguo.
+
 ## 0.1.0 (29/11/2026)
 
 La primera versión de esta lista: todo lo que trae doji hasta ese día. Necesita Node 26 o posterior.

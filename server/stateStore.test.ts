@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { normalizeState } from '../shared/normalizeState'
+import { docOf } from '../shared/stateDoc'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../shared/types'
 import { type LocalStateFile, createStateStore } from './stateStore'
 
@@ -29,7 +31,7 @@ const makeStore = async () => {
   // The revision a copy brought from elsewhere takes at the moment of the clock.
   const broughtAt = () => clock
   const replaced = async (state: AppState, baseRev: number): Promise<number> => {
-    const outcome = await store.replace(state, baseRev)
+    const outcome = await store.replace(docOf(state), baseRev)
     if (!outcome.ok) throw new Error('refused')
     return outcome.rev
   }
@@ -130,7 +132,7 @@ test('Should keep a copy of the file it replaces even when today already has one
   await store.save({ ...DEFAULT_STATE, symbol: 'KO' }, 1)
   advanceDays(1)
   await store.save({ ...DEFAULT_STATE, symbol: 'MSFT' }, 2)
-  expect(await store.replace({ ...DEFAULT_STATE, symbol: 'NVDA' }, 3)).toEqual(wrote(broughtAt()))
+  expect(await store.replace(docOf({ ...DEFAULT_STATE, symbol: 'NVDA' }), 3)).toEqual(wrote(broughtAt()))
   expect((await store.read()).symbol).toBe('NVDA')
   expect((await readdir(dir)).sort()).toEqual(['state.json', 'state.json.bak-2026-11-24', 'state.json.bak-2026-11-24-120000'])
   const daily = JSON.parse(await readFile(join(dir, 'state.json.bak-2026-11-24'), 'utf8')) as AppState
@@ -141,7 +143,7 @@ test('Should keep a copy of the file it replaces even when today already has one
 test('Should keep a copy under the day when the file it replaces is the first change of the day', async () => {
   const { store, dir } = await makeStore()
   await store.save({ ...DEFAULT_STATE, symbol: 'KO' }, 1)
-  await store.replace({ ...DEFAULT_STATE, symbol: 'NVDA' }, 2)
+  await store.replace(docOf({ ...DEFAULT_STATE, symbol: 'NVDA' }), 2)
   expect((await readdir(dir)).sort()).toEqual(['state.json', 'state.json.bak-2026-11-23'])
   expect(JSON.parse(await readFile(join(dir, 'state.json.bak-2026-11-23'), 'utf8'))).toMatchObject({ symbol: 'KO' })
 })
@@ -160,7 +162,7 @@ test('Should never overwrite an earlier copy when it replaces twice in the same 
 test('Should refuse to replace a state that changed since it was read', async () => {
   const { store, dir } = await makeStore()
   await store.save({ ...DEFAULT_STATE, symbol: 'KO' }, 1)
-  expect(await store.replace({ ...DEFAULT_STATE, symbol: 'MSFT' }, 1)).toEqual({ ok: false, reason: 'conflict' })
+  expect(await store.replace(docOf({ ...DEFAULT_STATE, symbol: 'MSFT' }), 1)).toEqual({ ok: false, reason: 'conflict' })
   expect((await store.read()).symbol).toBe('KO')
   expect(await readdir(dir)).toEqual(['state.json'])
 })
@@ -209,7 +211,7 @@ test('Should tell replaced copies from daily ones whatever the file is called', 
   await store.save(DEFAULT_STATE, 1)
   for (let turn = 0; turn < 12; turn += 1) {
     clock += 1000
-    await store.replace(DEFAULT_STATE, (await store.read()).rev)
+    await store.replace(docOf(DEFAULT_STATE), (await store.read()).rev)
   }
   const { daily, replaced } = await copiesIn(dir)
   expect(daily).toEqual(['my (state).json.bak-2026-11-23'])
@@ -317,7 +319,7 @@ test('Should give the settings and the time they changed as they stand together,
 
 test('Should give the defaults and no time of change while there are no settings', async () => {
   const { store } = await makeStore()
-  expect(await store.snapshot()).toEqual({ state: DEFAULT_STATE, changedAt: null, lineage: null })
+  expect(await store.snapshot()).toEqual({ state: DEFAULT_STATE, doc: { holds: 0, fields: {} }, changedAt: null, lineage: null })
 })
 
 test.each([
@@ -397,7 +399,7 @@ test.each([1, 2])("Should answer send %i of a page that arrives after its second
 test.each([
   ['another page', (store: LocalStateFile, rev: number) => store.save(showing('NVDA'), rev, by(1, 'page-b'))],
   ['a save that names no page', (store: LocalStateFile, rev: number) => store.save(showing('NVDA'), rev)],
-  ['a copy brought from elsewhere', (store: LocalStateFile, rev: number) => store.replace(showing('NVDA'), rev)],
+  ['a copy brought from elsewhere', (store: LocalStateFile, rev: number) => store.replace(docOf(showing('NVDA')), rev)],
 ])("Should refuse a page's save on an older revision once %s has written", async (_name, write) => {
   const { store } = await makeStore()
   await store.save(showing('KO'), 1, by(1))
@@ -466,7 +468,7 @@ test('Should keep one lineage through the writes over its settings', async () =>
   expect(started).toMatch(/\S/)
   expect(first).toEqual({ ok: true, rev: 2, lineage: started })
   expect(await store.save(showing('MSFT'), 2)).toMatchObject({ lineage: started })
-  expect(await store.replace(showing('NVDA'), 3)).toMatchObject({ lineage: started })
+  expect(await store.replace(docOf(showing('NVDA')), 3)).toMatchObject({ lineage: started })
   expect(await lineageIn(file)).toBe(started)
 })
 
@@ -490,7 +492,7 @@ test.each([
     await store.save(showing('KO'), 1)
     const before = await lineageIn(file)
     await lose(file)
-    const outcome = await store[write](showing('MSFT'), 1)
+    const outcome = await (write === 'save' ? store.save(showing('MSFT'), 1) : store.replace(docOf(showing('MSFT')), 1))
     const after = await lineageIn(file)
     expect(after).toMatch(/\S/)
     expect([before, 'left']).not.toContain(after)
@@ -507,4 +509,118 @@ test('Should give the lineage together with the settings, and show it nowhere el
   expect(await store.read()).not.toHaveProperty('lineage')
   await writeFile(file, '{}')
   expect((await store.snapshot()).lineage).toBeNull()
+})
+
+const fileIn = async (file: string): Promise<Record<string, unknown>> => JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+
+// A file as doji signs it, changed as an edit by hand would.
+const editByHand = async (file: string, change: (raw: Record<string, unknown>) => unknown): Promise<string> => {
+  const text = JSON.stringify(change(await fileIn(file)))
+  await writeFile(file, text)
+  return text
+}
+
+test('Should keep the fields it does not know through a save and a copy brought from elsewhere', async () => {
+  const { store, file, replaced } = await makeStore()
+  await store.save(showing('KO'), 1)
+  await editByHand(file, (raw) => ({ ...raw, future: { a: 1 } }))
+  await store.save(showing('MSFT'), 2)
+  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', future: { a: 1 }, doji: { holds: 1 } })
+  const rev = await replaced(showing('NVDA'), 3)
+  expect(await fileIn(file)).toMatchObject({ symbol: 'NVDA', future: { a: 1 } })
+  await store.replace(docOf({ ...showing('TSLA'), other: 2 }), rev)
+  expect(await fileIn(file)).toMatchObject({ symbol: 'TSLA', future: { a: 1 }, other: 2 })
+  expect(await store.read()).not.toHaveProperty('future')
+})
+
+test('Should keep newer content through an edit of this doji', async () => {
+  const { store, file } = await makeStore()
+  const line = { id: 'a', kind: 'hline', pane: 'price', timeframe: 'D', value: 1, color: '#FFFFFF', width: 2, pricedAt: '2026-11-01' }
+  const spiral = { id: 'z', kind: 'spiral', pane: 'price' }
+  await store.replace({ holds: 2, fields: { ...showing('KO'), theme: 'neon', lines: { KO: [{ ...line, shadow: 3 }, spiral] } } }, 1)
+  const read = await store.read()
+  expect(read).toMatchObject({ theme: 'doji', lines: { KO: [{ id: 'a' }] } })
+  await store.save({ ...read, symbol: 'MSFT' }, read.rev)
+  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', theme: 'neon', lines: { KO: [{ ...line, shadow: 3 }, spiral] }, doji: { holds: 2 } })
+  const next = await store.read()
+  await store.save({ ...next, theme: 'light', lines: {} }, next.rev)
+  expect(await fileIn(file)).toMatchObject({ theme: 'light', lines: { KO: [spiral] } })
+})
+
+test('Should go on saying that a file may hold newer content when a copy with none is brought over it', async () => {
+  const { store, file } = await makeStore()
+  await store.replace({ holds: 2, fields: { ...showing('KO'), future: 1 } }, 1)
+  const read = await store.read()
+  await store.replace(docOf(showing('MSFT')), read.rev)
+  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', future: 1, doji: { holds: 2 } })
+})
+
+test('Should say what the file states, apart from what it reads', async () => {
+  const { store, file } = await makeStore()
+  await store.save(showing('KO'), 1)
+  await writeFile(file, JSON.stringify({ watchlists: DEFAULT_STATE.watchlists, symbol: 'KO', future: 1, rev: 4 }))
+  const seen = await store.snapshot()
+  expect(seen.doc).toEqual({ holds: 0, fields: { watchlists: DEFAULT_STATE.watchlists, symbol: 'KO', future: 1 } })
+  expect(seen.state).toMatchObject({ symbol: 'KO', theme: 'doji', rev: 4 })
+})
+
+const damages: [string, (raw: Record<string, unknown>) => unknown][] = [
+  ['drawings it cannot read', (raw) => ({ ...raw, lines: 'oops' })],
+  ['a setting gone', ({ notes: _notes, ...raw }) => raw],
+  ['no watchlist it can read', (raw) => ({ ...raw, watchlists: 'oops' })],
+]
+
+test.each(damages)('Should copy aside a file with %s before a save writes over it, under another lineage', async (_name, damage) => {
+  const { store, dir, file } = await makeStore()
+  await store.save({ ...showing('KO'), notes: { KO: 'n' } }, 1)
+  const before = await lineageIn(file)
+  const edited = await editByHand(file, damage)
+  expect(await store.save(showing('MSFT'), 2)).toMatchObject({ ok: true, rev: 3 })
+  expect(await lineageIn(file)).not.toBe(before)
+  const copies = (await readdir(dir)).filter((name) => name.includes('.bak-'))
+  expect(copies).toEqual(['state.json.bak-2026-11-23-120000'])
+  expect(await readFile(join(dir, copies[0]), 'utf8')).toBe(edited)
+})
+
+test.each(damages.slice(0, 2))('Should write again what it can read of a file with %s once it is looked at, keeping a copy', async (_name, damage) => {
+  const { store, dir, file, broughtAt, advanceSeconds } = await makeStore()
+  await store.save({ ...showing('KO'), notes: { KO: 'n' } }, 1)
+  const before = await lineageIn(file)
+  const edited = await editByHand(file, (raw) => ({ ...(damage(raw) as object), future: 1 }))
+  advanceSeconds(1)
+  const seen = await store.snapshot()
+  expect(seen.lineage).toMatch(/\S/)
+  expect(seen.lineage).not.toBe(before)
+  expect(seen.state).toMatchObject({ symbol: 'KO', rev: broughtAt() })
+  expect(seen.state.lines).toEqual({})
+  expect(seen.doc.fields.future).toBe(1)
+  expect(await fileIn(file)).toMatchObject({ future: 1, notes: expect.any(Object) })
+  expect((await fileIn(file)).lines).toEqual({})
+  const copies = (await readdir(dir)).filter((name) => name.includes('.bak-'))
+  expect(await Promise.all(copies.map((name) => readFile(join(dir, name), 'utf8')))).toEqual([edited])
+  expect(await store.snapshot()).toEqual(seen)
+  expect((await readdir(dir)).filter((name) => name.includes('.bak-'))).toHaveLength(1)
+})
+
+test('Should keep a timed copy of a value it cannot read inside a drawing before a save drops it', async () => {
+  const { store, dir, file } = await makeStore()
+  const lines = normalizeState({ lines: { KO: [{ kind: 'hline', id: 'h', pane: 'price', value: 60, alert: true }] } }).lines
+  await store.save({ ...showing('KO'), lines }, 1)
+  const edited = await editByHand(file, (raw) => ({ ...raw, lines: { KO: [{ ...lines.KO[0], alert: 'true' }] } }))
+  expect(await store.save(showing('MSFT'), 2)).toMatchObject({ ok: true })
+  const copies = (await readdir(dir)).filter((name) => name.includes('.bak-'))
+  expect(copies).toEqual(['state.json.bak-2026-11-23-120000'])
+  expect(await readFile(join(dir, copies[0]), 'utf8')).toBe(edited)
+})
+
+test('Should leave alone a file it can read in full, and one that holds no settings', async () => {
+  const { store, dir, file } = await makeStore()
+  await store.save(showing('KO'), 1)
+  const whole = await readFile(file, 'utf8')
+  await store.snapshot()
+  expect(await readFile(file, 'utf8')).toBe(whole)
+  await writeFile(file, '{"version":1,"watchlists":"oops"}')
+  await store.snapshot()
+  expect(await readFile(file, 'utf8')).toBe('{"version":1,"watchlists":"oops"}')
+  expect(await readdir(dir)).toEqual(['state.json'])
 })

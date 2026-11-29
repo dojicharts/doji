@@ -1,10 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { type GoogleApi, type GoogleStatus, type GoogleSummary, googleApi } from '../../api/client'
 import * as Styles from './styles'
 
-type GooglePanelProps = { api?: GoogleApi; openPage?: (url: string) => void }
+type GooglePanelProps = {
+  api?: GoogleApi
+  openPage?: (url: string) => void
+  // Whether the top bar knows of a question of Google Drive, and where it learns what this panel is told.
+  asking?: boolean
+  told?: (status: GoogleStatus) => void
+}
 
 const CHECK_MS = 2000
+
+const OTHER_DOJI = {
+  newer: 'Another of your computers has a newer doji. Update this one so it shows everything.',
+  older: 'Another of your computers has an older doji. Update it: until then it can drop what it does not know.',
+}
+
+const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline', 'failed']
+
+// What a person does to a menu on moving or using it.
+const HANDS = ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']
 
 const openInNewTab = (url: string): void => {
   window.open(url, '_blank', 'noopener,noreferrer')
@@ -26,7 +42,7 @@ const syncLine = ({ sync, lastSyncAt }: GoogleStatus): string => {
   return lastSyncAt ? `Last synced ${dateText(lastSyncAt)}` : 'Not synced yet'
 }
 
-export const GooglePanel = ({ api = googleApi, openPage = openInNewTab }: GooglePanelProps) => {
+export const GooglePanel = ({ api = googleApi, openPage = openInNewTab, asking, told }: GooglePanelProps) => {
   const [status, setStatus] = useState<GoogleStatus | null>(null)
   const [problem, setProblem] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -44,7 +60,28 @@ export const GooglePanel = ({ api = googleApi, openPage = openInNewTab }: Google
     return () => {
       active = false
     }
-  }, [api])
+  }, [api, asking])
+
+  useEffect(() => {
+    if (status) told?.(status)
+  }, [status, told])
+
+  // Settings scrolls and ends with this panel, so a question can show up out of sight. The sections above fill in on
+  // their own and can push it out again: it is brought back until the person does something in the menu.
+  const reveal = useCallback((question: HTMLDivElement | null) => {
+    const menu = question?.parentElement
+    if (!question || !menu) return undefined
+    const show = () => question.scrollIntoView?.({ block: 'nearest' })
+    const filling = new MutationObserver(show)
+    const leave = () => {
+      filling.disconnect()
+      for (const hand of HANDS) menu.removeEventListener(hand, leave)
+    }
+    show()
+    filling.observe(menu, { childList: true, subtree: true })
+    for (const hand of HANDS) menu.addEventListener(hand, leave)
+    return leave
+  }, [])
 
   useEffect(() => {
     if (!moving) return
@@ -131,7 +168,7 @@ export const GooglePanel = ({ api = googleApi, openPage = openInNewTab }: Google
         </>
       )}
       {status.sync === 'choose' && status.choice && (
-        <>
+        <Styles.Question ref={reveal}>
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
           <Styles.MenuNote>Google Drive already has doji settings that are different from this computer's. Which do you want to keep?</Styles.MenuNote>
           <Styles.MenuNote>{summaryLine('This computer', status.choice.local)}</Styles.MenuNote>
@@ -142,7 +179,7 @@ export const GooglePanel = ({ api = googleApi, openPage = openInNewTab }: Google
             {signOutButton}
           </Styles.WrappingActions>
           <Styles.MenuNote>The other copy is kept as a backup.</Styles.MenuNote>
-        </>
+        </Styles.Question>
       )}
       {(status.sync === 'idle' || status.sync === 'syncing' || status.sync === 'offline' || status.sync === 'failed') && (
         <>
@@ -166,6 +203,7 @@ export const GooglePanel = ({ api = googleApi, openPage = openInNewTab }: Google
           </Styles.WrappingActions>
         </>
       )}
+      {status.otherDoji && SIGNED_IN.includes(status.sync) && <Styles.MenuNote>{OTHER_DOJI[status.otherDoji]}</Styles.MenuNote>}
       {problem && (
         <Styles.MenuNote role="alert" $danger>
           Could not reach Google Drive. Try again.

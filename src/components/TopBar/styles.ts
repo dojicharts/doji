@@ -42,9 +42,15 @@ export const Spacer = styled.div`
   flex: 1;
 `
 
+// Two lines at most, which is what the bar has room for.
 export const Warning = styled.div`
+  display: -webkit-box;
+  min-width: 0;
   padding: 0 8px;
+  overflow: hidden;
   color: ${(props) => props.theme.ui.down};
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 `
 
 export const MenuAnchor = styled.div`
@@ -313,6 +319,14 @@ export const MenuLink = styled.a`
 export const ConfirmBox = styled.div`
   margin-top: 4px;
   border-top: 1px solid ${(props) => props.theme.ui.border};
+`
+
+// Settings kept together, to be brought into view as one.
+export const Question = styled.div`
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
 `
 
 export const ConfirmActions = styled.div`

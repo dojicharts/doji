@@ -4,6 +4,9 @@ import { getState, googleReloadNotice, putState } from '../api/client'
 import { type Action, appReducer } from './appReducer'
 import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
 
+// Unsaved: the notice is about a change that was not saved.
+type Notice = { text: string; unsaved: boolean }
+
 type StateApi = {
   getState: () => Promise<AppState>
   putState: (state: AppState, keepalive?: boolean, bases?: AppState[], link?: SaveLink) => Promise<SaveResult>
@@ -13,8 +16,9 @@ type StateApi = {
 const SAVE_DELAY_MS = 300
 const CHECK_MS = 5000
 const RETRY_DELAY_MS = 5000
-const SAVE_FAILED = 'Could not save your changes'
-const RELOADED = 'The settings changed in another tab and were reloaded'
+const SAVE_FAILED: Notice = { text: 'Could not save your changes', unsaved: true }
+// Told when a save is refused, which reloads the settings.
+const RELOADED: Notice = { text: 'The settings changed in another tab and were reloaded', unsaved: true }
 const SEEN_REV_KEY = 'doji.seenRev'
 const DEFAULT_API: StateApi = { getState, putState, whyReloaded: googleReloadNotice }
 
@@ -42,7 +46,7 @@ const unseenSince = (seen: number | null, rev: number): number => (seen !== null
 export const useAppState = (api: StateApi = DEFAULT_API) => {
   const [state, setState] = useState<AppState | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [replaced, setReplaced] = useState(0)
   const apiRef = useRef(api)
   const baselineRef = useRef<AppState | null>(null)
@@ -52,7 +56,9 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
     const seenBefore = lastSeenRev()
     // Every reload and every outcome of a save puts an explanation still on its way out of date.
     let latest = 0
-    const apply = (loaded: AppState, message: string | null): void => {
+    // Reloads up to this one have nothing left to tell that only informs.
+    let hushed = 0
+    const apply = (loaded: AppState, message: Notice | null): void => {
       baselineRef.current = loaded
       sync.loaded(loaded)
       setState(loaded)
@@ -62,7 +68,7 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
       rememberSeenRev(loaded.rev)
       latest += 1
     }
-    const report = (message: string | null): void => {
+    const report = (message: Notice | null): void => {
       latest += 1
       setNotice(message)
     }
@@ -71,7 +77,7 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
       apiRef.current
         .whyReloaded?.(loaded.rev, unseenSince(seen, loaded.rev), refused)
         .then((reason) => {
-          if (reason && latest === asked) setNotice(reason)
+          if (reason && latest === asked && (refused || asked > hushed)) setNotice({ text: reason, unsaved: refused })
         })
         .catch(() => undefined)
     }
@@ -116,7 +122,12 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
         })
         .catch(() => undefined)
     }
-    return { sync, load, refreshIfChanged }
+    // Puts aside what only informs: a notice on screen, or one still on its way.
+    const dismissNews = (): void => {
+      hushed = latest
+      setNotice((current) => (current?.unsaved ? current : null))
+    }
+    return { sync, load, refreshIfChanged, dismissNews }
   })
 
   useEffect(() => {
@@ -149,5 +160,15 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
     tools.load()
   }, [tools])
 
-  return { state, dispatch, loadFailed, notice, retry, replaced, refresh: tools.refreshIfChanged }
+  return {
+    state,
+    dispatch,
+    loadFailed,
+    notice: notice?.text ?? null,
+    unsaved: notice?.unsaved ?? false,
+    retry,
+    replaced,
+    refresh: tools.refreshIfChanged,
+    dismissNews: tools.dismissNews,
+  }
 }

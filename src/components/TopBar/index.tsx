@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/types'
 import { newId } from '../../domain/newId'
 import { SMA_WIDTHS, addSma } from '../../domain/smaConfig'
+import type { GoogleStatus } from '../../api/client'
 import { THEME_OPTIONS, themes } from '../../theme/tokens'
 import { Logo } from '../Logo'
 import { ConfigPanel } from './ConfigPanel'
@@ -31,6 +32,8 @@ type TopBarProps = {
   theme: ThemeName
   indicators: Indicators
   notice: string | null
+  driveAsking?: boolean
+  onDriveStatus?: (status: GoogleStatus) => void
   onOpenSearch: () => void
   onTimeframe: (timeframe: Timeframe) => void
   onTheme: (theme: ThemeName) => void
@@ -159,6 +162,8 @@ export const TopBar = ({
   theme,
   indicators,
   notice,
+  driveAsking,
+  onDriveStatus,
   onOpenSearch,
   onTimeframe,
   onTheme,
@@ -507,13 +512,17 @@ export const TopBar = ({
             )}
             <TelegramPanel />
             <BackupPanel />
-            <GooglePanel />
+            <GooglePanel asking={driveAsking} told={onDriveStatus} />
           </Styles.Menu>
         )}
       </Styles.MenuAnchor>
       </Styles.Menus>
       <Styles.Spacer />
-      {notice && <Styles.Warning role="status">{notice}</Styles.Warning>}
+      {notice && (
+        <Styles.Warning role="status" title={notice}>
+          {notice}
+        </Styles.Warning>
+      )}
       {onReplay && (
         <Styles.Button type="button" title="Replay" aria-label="Replay" aria-pressed={replaying} onClick={onReplay}>
           <ReplayIcon />
