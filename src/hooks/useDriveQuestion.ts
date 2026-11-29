@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { type GoogleApi, type GoogleStatus, googleApi } from '../api/client'
+import type { GoogleApi, GoogleStatus } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 
 const CHECK_MS = 60_000
 const ASKING_CHECK_MS = 10_000
@@ -16,14 +17,16 @@ export const shownNotice = (
 // Nothing syncs while Google Drive's question waits, and Settings alone shows it: this says so on the screen. It asks
 // again whenever the settings are reloaded, and learns from `told` what Settings is told. `onAsking` hears of each
 // question as it comes up.
-export const useDriveQuestion = (replaced: number, onAsking?: () => void, api: Pick<GoogleApi, 'status'> = googleApi) => {
+export const useDriveQuestion = (replaced: number, onAsking?: () => void, api?: Pick<GoogleApi, 'status'>) => {
+  const doji = useDoji()
+  const google = api ?? doji.google
   const [asking, setAsking] = useState(false)
   const told = useCallback((status: GoogleStatus) => setAsking(status.sync === 'choose'), [])
 
   useEffect(() => {
     let active = true
     const check = () => {
-      api
+      google
         .status()
         .then((status) => {
           if (active) told(status)
@@ -41,7 +44,7 @@ export const useDriveQuestion = (replaced: number, onAsking?: () => void, api: P
       active = false
       clearInterval(timer)
     }
-  }, [api, replaced, asking, told])
+  }, [google, replaced, asking, told])
 
   useEffect(() => {
     if (asking) onAsking?.()

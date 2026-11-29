@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { NewsItem } from '../../shared/types'
-import { getNews } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 
 type Loaded = { symbol: string; news: NewsItem[] | null }
 
 export const useNews = (
   symbol: string,
   open: boolean,
-  fetchNews: (symbol: string) => Promise<NewsItem[]> = getNews,
+  fetchNews?: (symbol: string) => Promise<NewsItem[]>,
 ): NewsItem[] | null | undefined => {
+  const doji = useDoji()
+  const ask = fetchNews ?? doji.getNews
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const fetchRef = useRef(fetchNews)
+  const fetchRef = useRef(ask)
 
   useEffect(() => {
-    fetchRef.current = fetchNews
-  }, [fetchNews])
+    fetchRef.current = ask
+  }, [ask])
 
   useEffect(() => {
     if (!open) return undefined

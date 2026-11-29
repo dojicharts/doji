@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppState } from '../../shared/types'
-import { getState, googleReloadNotice, putState } from '../api/client'
+import { googleReloadNotice } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 import { type Action, appReducer } from './appReducer'
 import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
 
@@ -20,7 +21,6 @@ const SAVE_FAILED: Notice = { text: 'Could not save your changes', unsaved: true
 // Told when a save is refused, which reloads the settings.
 const RELOADED: Notice = { text: 'The settings changed in another tab and were reloaded', unsaved: true }
 const SEEN_REV_KEY = 'doji.seenRev'
-const DEFAULT_API: StateApi = { getState, putState, whyReloaded: googleReloadNotice }
 
 // The last revision this browser showed, so that on opening it can tell what changed while it was not looking.
 const lastSeenRev = (): number | null => {
@@ -43,12 +43,22 @@ const rememberSeenRev = (rev: number): void => {
 // With nothing seen before, or revisions that started again, only the settings on screen themselves can be news.
 const unseenSince = (seen: number | null, rev: number): number => (seen !== null && seen <= rev ? seen : rev - 1)
 
-export const useAppState = (api: StateApi = DEFAULT_API) => {
+export const useAppState = (api?: StateApi) => {
+  const doji = useDoji()
+  const fromClient = useMemo<StateApi>(
+    () => ({
+      getState: doji.getState,
+      putState: doji.putState,
+      whyReloaded: (rev, since, refused) => googleReloadNotice(doji.google, rev, since, refused),
+    }),
+    [doji],
+  )
+  const usedApi = api ?? fromClient
   const [state, setState] = useState<AppState | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [replaced, setReplaced] = useState(0)
-  const apiRef = useRef(api)
+  const apiRef = useRef(usedApi)
   const baselineRef = useRef<AppState | null>(null)
 
   const [tools] = useState(() => {
@@ -131,8 +141,8 @@ export const useAppState = (api: StateApi = DEFAULT_API) => {
   })
 
   useEffect(() => {
-    apiRef.current = api
-  }, [api])
+    apiRef.current = usedApi
+  }, [usedApi])
 
   useEffect(() => {
     tools.load()

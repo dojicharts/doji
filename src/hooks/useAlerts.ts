@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { displaySymbol } from '../../shared/symbols'
-import type { AlertEvent } from '../../shared/types'
-import { openAlertMessages } from '../api/tickStream'
+import type { OpenAlerts } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 import { formatPrice } from '../chart/format'
 
 export type FiredNotice = { id: string; text: string; time: string }
-
-export type OpenAlerts = (onAlerts: (alerts: AlertEvent[]) => void) => () => void
 
 type AlertsArgs = {
   notify?: (title: string, body: string) => void
@@ -17,30 +15,6 @@ type AlertsArgs = {
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
 const clockOf = (date: Date): string => `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
-
-const isAlert = (value: unknown): value is AlertEvent => {
-  const alert = value as Partial<AlertEvent> | null
-  return (
-    typeof alert === 'object' &&
-    alert !== null &&
-    typeof alert.id === 'string' &&
-    typeof alert.symbol === 'string' &&
-    typeof alert.level === 'number' &&
-    typeof alert.price === 'number' &&
-    (alert.direction === 'up' || alert.direction === 'down') &&
-    typeof alert.at === 'string'
-  )
-}
-
-export const openAlertStream: OpenAlerts = (onAlerts) =>
-  openAlertMessages((data) => {
-    try {
-      const parsed: unknown = typeof data === 'string' ? JSON.parse(data) : null
-      if (Array.isArray(parsed)) onAlerts(parsed.filter(isAlert))
-    } catch {
-      return
-    }
-  })
 
 export const notifyDesktop = (title: string, body: string): void => {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
@@ -56,13 +30,15 @@ export const askToNotify = (): void => {
   Notification.requestPermission().catch(() => undefined)
 }
 
-export const useAlerts = ({ notify = notifyDesktop, openAlerts = openAlertStream, onFired }: AlertsArgs = {}) => {
+export const useAlerts = ({ notify = notifyDesktop, openAlerts, onFired }: AlertsArgs = {}) => {
+  const doji = useDoji()
+  const open = openAlerts ?? doji.openAlerts
   const [fired, setFired] = useState<FiredNotice[]>([])
-  const latest = useRef({ notify, openAlerts, onFired })
+  const latest = useRef({ notify, open, onFired })
   const seen = useRef(new Set<string>())
 
   useEffect(() => {
-    latest.current = { notify, openAlerts, onFired }
+    latest.current = { notify, open, onFired }
   })
 
   useEffect(() => {
@@ -73,7 +49,7 @@ export const useAlerts = ({ notify = notifyDesktop, openAlerts = openAlertStream
         return
       }
     }
-    return latest.current.openAlerts((alerts) => {
+    return latest.current.open((alerts) => {
       const fresh = alerts.filter((alert) => !seen.current.has(alert.id))
       fresh.forEach((alert) => seen.current.add(alert.id))
       const notices = fresh.map((alert): FiredNotice => {

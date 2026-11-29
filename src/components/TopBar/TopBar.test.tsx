@@ -4,7 +4,9 @@ import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
 import { SMA_COLORS } from '../../../shared/limits'
-import { type GoogleStatus, googleApi } from '../../api/client'
+import type { GoogleStatus } from '../../api/client'
+import { DojiProvider } from '../../api/DojiContext'
+import { createHttpClient } from '../../api/httpClient'
 import { renderWithTheme } from '../../test/render'
 import { themes } from '../../theme/tokens'
 import { TopBar } from '.'
@@ -336,7 +338,9 @@ test('Should show a notice about saving when there is one', () => {
 })
 
 test('Should tell what Settings learns of Google Drive, and look again when a question comes up', async () => {
-  const status = vi.spyOn(googleApi, 'status').mockResolvedValue({ configured: false } as GoogleStatus)
+  const status = vi.fn(async () => ({ configured: false }) as GoogleStatus)
+  const http = createHttpClient()
+  const doji = { ...http, google: { ...http.google, status } }
   const told = vi.fn()
   const noop = () => undefined
   const bar = (asking: boolean) => (
@@ -363,7 +367,7 @@ test('Should tell what Settings learns of Google Drive, and look again when a qu
       />
     </ThemeProvider>
   )
-  const view = render(bar(false))
+  const view = render(bar(false), { wrapper: ({ children }) => <DojiProvider value={doji}>{children}</DojiProvider> })
   await openConfigMenu(userEvent.setup())
   await waitFor(() => expect(told).toHaveBeenCalledWith({ configured: false }))
   view.rerender(bar(true))

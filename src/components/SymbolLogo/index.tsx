@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { currencyPair } from '../../../shared/symbols'
+import { useLogo } from '../../hooks/useLogo'
 import { type LogoShape, readShape } from './logoShape'
 import * as Styles from './styles'
 
@@ -40,6 +41,7 @@ const PairLogo = ({ pair: [base, quote], size }: { pair: [string, string]; size:
 }
 
 const CompanyLogo = ({ symbol, size }: { symbol: string; size: number }) => {
+  const source = useLogo(symbol)
   const [state, setState] = useState<LogoState>({ symbol, status: 'loading', shape: 'mark' })
   const status = state.symbol === symbol ? state.status : 'loading'
   const shape = status === 'loaded' ? state.shape : 'mark'
@@ -47,10 +49,10 @@ const CompanyLogo = ({ symbol, size }: { symbol: string; size: number }) => {
   return (
     <Styles.Badge $size={size} aria-hidden="true">
       {status !== 'loaded' && initialOf(symbol)}
-      {status !== 'missing' && (
+      {source !== null && status !== 'missing' && (
         <Styles.Image
           key={symbol}
-          src={`/api/logo?symbol=${encodeURIComponent(symbol)}`}
+          src={source}
           alt=""
           draggable={false}
           data-loaded={status === 'loaded'}

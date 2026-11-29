@@ -8,7 +8,7 @@ import { createNodeFiles } from '../../server/node/files'
 import { type ApiResult, createApi } from '../../packages/core/routes'
 import { createStateStore } from '../../packages/core/stateStore'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../../shared/types'
-import { putState } from '../api/client'
+import { createHttpClient } from '../api/httpClient'
 import { createStateSync } from './stateSync'
 
 const line = (id: string): TrendLine => ({
@@ -22,6 +22,8 @@ const line = (id: string): TrendLine => ({
   extendRight: false,
   pricedAt: '2026-11-23',
 })
+
+const { putState } = createHttpClient()
 
 // Too big to outlive the page whole: a page being left sends only what changed.
 const HEAVY: AppState = { ...DEFAULT_STATE, lines: { AAPL: Array.from({ length: 400 }, (_, index) => line(`line-${index}`)) } }

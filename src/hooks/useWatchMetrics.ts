@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
-import { type WatchMetricsAnswer, getWatchMetrics } from '../api/client'
+import type { WatchMetricsAnswer } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 
 type Delays = { soon: number; later: number }
 
@@ -12,17 +13,19 @@ const NO_METRICS: Record<string, SymbolMetrics> = {}
 export const useWatchMetrics = (
   symbols: string[],
   { enabled, withLevel, everyList = false }: MetricsWanted,
-  fetchMetrics: (symbols: string[], withLevel: boolean, everyList?: boolean) => Promise<WatchMetricsAnswer> = getWatchMetrics,
+  fetchMetrics?: (symbols: string[], withLevel: boolean, everyList?: boolean) => Promise<WatchMetricsAnswer>,
   delays: Delays = DELAYS,
 ): Record<string, SymbolMetrics> => {
+  const doji = useDoji()
+  const askMetrics = fetchMetrics ?? doji.getWatchMetrics
   const [answer, setAnswer] = useState<{ key: string; metrics: Record<string, SymbolMetrics> } | null>(null)
-  const fetchRef = useRef(fetchMetrics)
+  const fetchRef = useRef(askMetrics)
   const key = [...new Set(symbols)].sort().join(',')
   const asked = `${key}|${withLevel}|${everyList}`
 
   useEffect(() => {
-    fetchRef.current = fetchMetrics
-  }, [fetchMetrics])
+    fetchRef.current = askMetrics
+  }, [askMetrics])
 
   useEffect(() => {
     if (!enabled || !key) return undefined

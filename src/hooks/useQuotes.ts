@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Quote } from '../../shared/types'
-import { getQuotes } from '../api/client'
-import { type OpenTickStream, openTickStream } from '../api/tickStream'
+import type { OpenTicks } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 import { EMPTY_BOOK, type QuoteBook, applyPolled, applyTicks, isLive, quietSymbols } from '../domain/liveQuotes'
 
 type Quotes = { quotes: Record<string, Quote>; live: boolean }
@@ -11,21 +11,24 @@ const FULL_REFRESH_EVERY = 4
 
 export const useQuotes = (
   symbols: string[],
-  fetchQuotes: (symbols: string[]) => Promise<Quote[]> = getQuotes,
+  fetchQuotes?: (symbols: string[]) => Promise<Quote[]>,
   background = false,
-  openStream: OpenTickStream = openTickStream,
+  openStream?: OpenTicks,
 ): Quotes => {
+  const doji = useDoji()
+  const ask = fetchQuotes ?? doji.getQuotes
+  const listen = openStream ?? doji.openTicks
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [live, setLive] = useState(false)
   const bookRef = useRef<QuoteBook>(EMPTY_BOOK)
-  const fetchRef = useRef(fetchQuotes)
-  const openRef = useRef(openStream)
+  const fetchRef = useRef(ask)
+  const openRef = useRef(listen)
   const key = [...symbols].sort().join(',')
 
   useEffect(() => {
-    fetchRef.current = fetchQuotes
-    openRef.current = openStream
-  }, [fetchQuotes, openStream])
+    fetchRef.current = ask
+    openRef.current = listen
+  }, [ask, listen])
 
   useEffect(() => {
     if (!key) return undefined

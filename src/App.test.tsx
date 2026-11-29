@@ -1,0 +1,267 @@
+// The whole interface over a doji, through each of its two clients. Only the chart is left out: it needs a canvas.
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import spark from '../packages/core/provider/__fixtures__/spark.json'
+import { type AppState, DEFAULT_STATE, type Drawing, type History, type HorizontalLine } from '../shared/types'
+import { DojiProvider } from './api/DojiContext'
+import { App } from './App'
+import { formatPrice } from './chart/format'
+import { CONNECTIONS, type Connected, OVER_HTTP } from './test/connections'
+import { BACKUP_KEY, FINNHUB_PRICE, LOGO_PNG, LOGO_SYMBOL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from './test/dojis'
+
+vi.mock('./chart/ChartView', () => ({
+  ChartView: ({ history, lines }: { history: History; lines: Drawing[] }) => (
+    <>
+      <div>{`chart of ${history.info.symbol} · ${lines.filter((line) => 'alert' in line && line.alert).length} alerts`}</div>
+      {history.source && <div>{`data from ${history.source}`}</div>}
+    </>
+  ),
+}))
+
+const POLLED_PRICE = spark.spark.result[0].response[0].meta.regularMarketPrice
+
+const list = (...symbols: string[]): Partial<AppState> => ({
+  symbol: symbols[0],
+  watchlists: [
+    { id: 'mine', name: 'Mine', items: symbols.map((symbol) => ({ symbol, name: `${symbol} Inc.`, exchange: 'NASDAQ' })) },
+  ],
+  activeWatchlistId: 'mine',
+})
+
+const armedLine: HorizontalLine = {
+  id: 'line',
+  kind: 'hline',
+  pane: 'price',
+  timeframe: 'D',
+  value: 150,
+  color: '#2962FF',
+  width: 2,
+  pricedAt: '2026-11-23',
+  alert: true,
+}
+
+const open: Connected[] = []
+
+beforeAll(() => {
+  // Room for a busy machine: each wait ends as soon as what it waits for is there.
+  configure({ asyncUtilTimeout: 5000 })
+})
+
+afterEach(async () => {
+  // The interface first, which closes what it holds open.
+  cleanup()
+  vi.restoreAllMocks()
+  await Promise.all(open.splice(0).map((connection) => connection.close()))
+  localStorage.clear()
+})
+
+// The row of the watchlist of a symbol, by the name kept with it.
+const row = (name: string): HTMLElement => screen.getByTitle(name)
+
+const bytesAt = async (address: string): Promise<number[]> => {
+  const [, data] = /^data:image\/png;base64,(.*)$/.exec(address) ?? []
+  if (data !== undefined) return [...atob(data)].map((letter) => letter.charCodeAt(0))
+  const answer = await fetch(address)
+  expect(answer.status).toBe(200)
+  return [...new Uint8Array(await answer.arrayBuffer())]
+}
+
+describe.each(CONNECTIONS)('%s', (way, connect) => {
+  // doji with some settings already kept, and the interface not yet open.
+  const prepare = async (over: Partial<AppState> = {}) => {
+    const test = makeTestDoji()
+    await test.ask('PUT', '/api/state', { ...DEFAULT_STATE, ...over })
+    const connection = await connect(test.doji)
+    open.push(connection)
+    const kept = async (): Promise<AppState> => JSON.parse((await test.platform.ports.files.readText('state.json')) ?? '')
+    const show = () =>
+      render(
+        <DojiProvider value={connection.client}>
+          <App />
+        </DojiProvider>,
+      )
+    return { ...test, client: connection.client, kept, show, user: userEvent.setup() }
+  }
+
+  const setup = async (over: Partial<AppState> = {}) => {
+    const test = await prepare(over)
+    return { ...test, view: test.show() }
+  }
+
+  test('Should open with the kept settings and their prices', async () => {
+    await setup(list('KO', 'PEP'))
+    expect(await screen.findByText('chart of KO · 0 alerts')).toBeTruthy()
+    await waitFor(() => expect(row('PEP Inc.').textContent).toContain(formatPrice(POLLED_PRICE, 'PEP')))
+    expect(row('KO Inc.').getAttribute('aria-current')).toBe('true')
+    await waitFor(() => expect(document.title).toContain(`KO ${formatPrice(POLLED_PRICE, 'KO')}`))
+  })
+
+  test('Should find a symbol, add it to the list and keep it', async () => {
+    const { user, kept } = await setup()
+    await user.click(await screen.findByRole('button', { name: 'Add symbol' }))
+    await user.type(screen.getByPlaceholderText('Search symbol or company'), 'apple')
+    await user.click(await screen.findByRole('option', { name: /APLE/ }))
+    await user.keyboard('{Escape}')
+    expect(row('Apple Hospitality REIT, Inc.')).toBeTruthy()
+    await waitFor(async () => expect((await kept()).watchlists[0].items).toContainEqual(expect.objectContaining({ symbol: 'APLE' })))
+  })
+
+  test('Should reload the settings when someone else saved them in between', async () => {
+    const { user, ask, kept } = await setup()
+    await screen.findByText('chart of AAPL · 0 alerts')
+    await user.click(screen.getByRole('button', { name: 'Notes for AAPL' }))
+    await ask('PUT', '/api/state', { ...(await kept()), notes: { AAPL: 'from an AI app' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Notes for AAPL' }), { target: { value: 'from the page' } })
+    expect(await screen.findByText('The settings changed in another tab and were reloaded')).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Notes for AAPL' }) as HTMLTextAreaElement).value).toBe('from an AI app')
+    expect((await kept()).notes.AAPL).toBe('from an AI app')
+  })
+
+  test('Should change the row of a symbol with its live price', async () => {
+    const { doji, quote } = await setup()
+    await waitFor(() => expect(row('Apple Inc.').textContent).toContain(formatPrice(POLLED_PRICE, 'AAPL')))
+    await waitFor(() => expect(doji.hub.size()).toBeGreaterThan(0))
+    quote('AAPL', 123.45)
+    await waitFor(() => expect(row('Apple Inc.').textContent).toContain('123.45'))
+  })
+
+  test('Should tell once of an alert that fired and show its line disarmed', async () => {
+    const { doji, ask } = await setup({ lines: { AAPL: [armedLine] } })
+    await screen.findByText('chart of AAPL · 1 alerts')
+    await waitFor(() => expect(doji.alerts.size()).toBe(1))
+    await ask('PUT', '/api/test/prices', { AAPL: 100 })
+    expect(await ask('PUT', '/api/test/prices', { AAPL: 200 })).toMatchObject({ body: { fired: [{ symbol: 'AAPL' }] } })
+    expect(await screen.findByText('AAPL crossed 150.00 going up')).toBeTruthy()
+    expect(await screen.findByText('chart of AAPL · 0 alerts')).toBeTruthy()
+    expect(screen.getAllByText('AAPL crossed 150.00 going up')).toHaveLength(1)
+  })
+
+  test('Should show the logo of a company, and the initial of one without', async () => {
+    const test = await prepare(list(LOGO_SYMBOL, 'KO'))
+    const api = vi.spyOn(test.doji, 'api')
+    test.show()
+    await screen.findByText(`chart of ${LOGO_SYMBOL} · 0 alerts`)
+    const image = await waitFor(() => {
+      const found = row(`${LOGO_SYMBOL} Inc.`).querySelector('img')
+      if (!found) throw new Error('no logo yet')
+      return found
+    })
+    expect(await bytesAt(image.getAttribute('src') ?? '')).toEqual([...LOGO_PNG])
+    // A browser asks for an image at its address, and says when there is none there.
+    const none = row('KO Inc.').querySelector('img')
+    if (none) {
+      expect((await fetch(none.getAttribute('src') ?? '')).status).toBe(404)
+      fireEvent.error(none)
+    }
+    await waitFor(() => {
+      const asked = api.mock.calls.findIndex(([request]) => request.path === '/api/logo' && request.query.get('symbol') === 'KO')
+      expect(api.mock.settledResults[asked]?.type).toBe('fulfilled')
+    })
+    expect(row('KO Inc.').querySelector('img')).toBeNull()
+    expect(within(row('KO Inc.')).getByText('K')).toBeTruthy()
+  })
+
+  test('Should set up Telegram, the backup data and Google Drive from the settings', async () => {
+    const { user } = await setup()
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+
+    await user.type(await screen.findByLabelText('Bot token'), 'no token')
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByText('Telegram did not accept that token.')).toBeTruthy()
+    await user.clear(screen.getByLabelText('Bot token'))
+    await user.type(screen.getByLabelText('Bot token'), TELEGRAM_TOKEN)
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('button', { name: 'Link chat' })).toBeTruthy()
+
+    const sources = [
+      ['Twelve Data', 'That does not look like a Twelve Data key.'],
+      ['Alpha Vantage', 'That does not look like an Alpha Vantage key.'],
+      ['Finnhub', 'That does not look like a Finnhub key.'],
+    ]
+    for (const [name, refused] of sources) {
+      await user.type(await screen.findByLabelText(`${name} key`), 'short')
+      await user.click(screen.getByRole('button', { name: `Save ${name} key` }))
+      expect(await screen.findByText(refused)).toBeTruthy()
+      await user.clear(screen.getByLabelText(`${name} key`))
+      await user.type(screen.getByLabelText(`${name} key`), BACKUP_KEY)
+      await user.click(screen.getByRole('button', { name: `Save ${name} key` }))
+      expect(await screen.findByRole('button', { name: `Remove ${name} key` })).toBeTruthy()
+      expect(screen.queryByText(refused)).toBeNull()
+    }
+    await user.click(screen.getByRole('button', { name: 'Remove Alpha Vantage key' }))
+    expect(await screen.findByLabelText('Alpha Vantage key')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove Twelve Data key' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove Finnhub key' })).toBeTruthy()
+
+    await user.click(await screen.findByRole('button', { name: 'Sign in with Google' }))
+    expect(await screen.findByText('Finish signing in on the Google page.')).toBeTruthy()
+    const url = screen.getByRole('link', { name: 'Open the Google page' }).getAttribute('href')
+    expect(opened).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer')
+  })
+
+  test('Should keep a change not yet saved as the page is left', async () => {
+    const { user, kept, view } = await setup()
+    await user.click(await screen.findByRole('button', { name: 'Notes for AAPL' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Notes for AAPL' }), { target: { value: 'written at the last moment' } })
+    window.dispatchEvent(new Event('pagehide'))
+    // Gone before the pause that follows a change ends: only what leaving the page sent can keep it.
+    view.unmount()
+    await waitFor(async () => expect((await kept()).notes.AAPL).toBe('written at the last moment'))
+  })
+
+  test('Should say that there is no data for a symbol Yahoo does not know', async () => {
+    await setup(list(UNKNOWN_SYMBOL))
+    expect(await screen.findByText(`No data for ${UNKNOWN_SYMBOL}`)).toBeTruthy()
+  })
+
+  test('Should offer to try again while Yahoo does not answer, and load the chart then', async () => {
+    // A symbol of its own: the interface keeps the histories it has loaded.
+    const symbol = way === OVER_HTTP ? 'RTRY' : 'AGAIN'
+    const test = await prepare(list(symbol))
+    await test.ask('PUT', '/api/test/yahoo', { down: true })
+    test.show()
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.getByText('Could not load the data')).toBeTruthy()
+    await test.ask('PUT', '/api/test/yahoo', { down: false })
+    await test.user.click(retry)
+    expect(await screen.findByText(`chart of ${symbol} · 0 alerts`)).toBeTruthy()
+  })
+
+  test.each([
+    ['Twelve Data', 'twelveData'],
+    ['Alpha Vantage', 'alphaVantage'],
+  ])('Should draw the chart with %s once Yahoo has failed three times', async (name, source) => {
+    // A symbol of its own, of letters alone as the backups take them: the interface keeps the histories it has loaded.
+    const symbol = `${way === OVER_HTTP ? 'H' : 'P'}${source === 'twelveData' ? 'TWE' : 'ALP'}`
+    const test = await prepare(list(symbol))
+    await test.ask('PUT', '/api/backup', { source, key: BACKUP_KEY })
+    await test.ask('PUT', '/api/test/yahoo', { down: true })
+    test.show()
+    await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
+    await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText(`data from ${name}`)).toBeTruthy()
+    expect(screen.getByText(`chart of ${symbol} · 0 alerts`)).toBeTruthy()
+  })
+
+  test("Should show Finnhub's price in the list while Yahoo's prices do not answer", async () => {
+    const test = await prepare(list('KO', 'PEP'))
+    await test.ask('PUT', '/api/backup', { source: 'finnhub', key: BACKUP_KEY })
+    await test.ask('PUT', '/api/test/yahoo', { quotesDown: true })
+    // Two failures before the page opens: its first prices are the third.
+    await test.ask('GET', '/api/quotes?symbols=KO')
+    await test.ask('GET', '/api/quotes?symbols=KO')
+    test.show()
+    await waitFor(() => expect(row('PEP Inc.').textContent).toContain(formatPrice(FINNHUB_PRICE, 'PEP')))
+    expect(row('KO Inc.').textContent).toContain(formatPrice(FINNHUB_PRICE, 'KO'))
+  })
+
+  test('Should leave doji once the interface is closed', async () => {
+    const { doji, view } = await setup()
+    await waitFor(() => expect(doji.hub.size()).toBeGreaterThan(0))
+    await waitFor(() => expect(doji.alerts.size()).toBe(1))
+    view.unmount()
+    await waitFor(() => expect([doji.hub.size(), doji.alerts.size()]).toEqual([0, 0]))
+  })
+})

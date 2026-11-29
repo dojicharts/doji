@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { History } from '../../shared/types'
-import { getHistory, isApiError } from '../api/client'
+import { isApiError } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 import { type HistoryStore, sharedHistoryStore } from './historyStore'
 
 type HistoryState = {
@@ -23,16 +24,18 @@ const startFor = (symbol: string, store: HistoryStore): HistoryState => {
 
 export const useHistory = (
   symbol: string,
-  fetchHistory: (symbol: string) => Promise<History> = getHistory,
+  fetchHistory?: (symbol: string) => Promise<History>,
   store: HistoryStore = sharedHistoryStore,
 ) => {
+  const doji = useDoji()
+  const ask = fetchHistory ?? doji.getHistory
   const [state, setState] = useState<HistoryState>(() => startFor(symbol, store))
   const [attempt, setAttempt] = useState(0)
-  const fetchRef = useRef(fetchHistory)
+  const fetchRef = useRef(ask)
 
   useEffect(() => {
-    fetchRef.current = fetchHistory
-  }, [fetchHistory])
+    fetchRef.current = ask
+  }, [ask])
 
   useEffect(() => {
     let active = true

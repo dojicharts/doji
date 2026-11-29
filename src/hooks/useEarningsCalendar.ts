@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { type EarningsCalendarAnswer, getEarningsCalendar } from '../api/client'
+import type { EarningsCalendarAnswer } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 
 const NO_EARNINGS: EarningsCalendarAnswer['earnings'] = {}
 const POLL_MS = 3000
@@ -8,17 +9,19 @@ const REFRESH_MS = 30 * 60_000
 export const useEarningsCalendar = (
   symbols: string[],
   enabled: boolean,
-  fetchCalendar: (symbols: string[]) => Promise<EarningsCalendarAnswer> = getEarningsCalendar,
+  fetchCalendar?: (symbols: string[]) => Promise<EarningsCalendarAnswer>,
   pollMs = POLL_MS,
   refreshMs = REFRESH_MS,
 ): EarningsCalendarAnswer => {
+  const doji = useDoji()
+  const askCalendar = fetchCalendar ?? doji.getEarningsCalendar
   const [answer, setAnswer] = useState<(EarningsCalendarAnswer & { key: string }) | null>(null)
-  const fetchRef = useRef(fetchCalendar)
+  const fetchRef = useRef(askCalendar)
   const key = [...new Set(symbols)].sort().join(',')
 
   useEffect(() => {
-    fetchRef.current = fetchCalendar
-  }, [fetchCalendar])
+    fetchRef.current = askCalendar
+  }, [askCalendar])
 
   useEffect(() => {
     if (!enabled || !key) return undefined

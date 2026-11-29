@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { displaySymbol } from '../../../shared/symbols'
 import type { SymbolInfo } from '../../../shared/types'
-import { searchSymbols } from '../../api/client'
+import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
 
 type SymbolSearchProps = {
@@ -26,13 +26,15 @@ const hintFor = ({ status, results }: SearchState, added: string | null): string
   return 'No results'
 }
 
-export const SymbolSearch = ({ onPick, onClose, search = searchSymbols, stayOpen = false, initialQuery = '' }: SymbolSearchProps) => {
+export const SymbolSearch = ({ onPick, onClose, search, stayOpen = false, initialQuery = '' }: SymbolSearchProps) => {
+  const doji = useDoji()
+  const find = search ?? doji.searchSymbols
   const [query, setQuery] = useState(initialQuery)
   const [state, setState] = useState<SearchState>(IDLE)
   const [highlight, setHighlight] = useState(0)
   const [added, setAdded] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const searchRef = useRef(search)
+  const searchRef = useRef(find)
   const awaitedRef = useRef(false)
   const hint = hintFor(state, added)
 
@@ -47,7 +49,7 @@ export const SymbolSearch = ({ onPick, onClose, search = searchSymbols, stayOpen
   const chooseRef = useRef(choose)
 
   useEffect(() => {
-    searchRef.current = search
+    searchRef.current = find
     chooseRef.current = choose
   })
 

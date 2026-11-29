@@ -37,7 +37,7 @@ npm run build   # tipos (tsc) y compilación (Vite)
 Son las dos comprobaciones de código que hace GitHub Actions en cada pull request.
 
 - Los tests van junto al código que prueban: `*.test.ts` corre en Node y `*.test.tsx` en jsdom. Sus nombres empiezan por «Should».
-- `server/boundaries.test.ts` falla si una parte importa de otra que no debe: `packages/core/` solo importa de sí misma y de `shared/` (ni Node ni paquetes; sus tests aparte), `shared/` solo de sí misma, `server/` no importa de `src/`, `mcp/` no importa de `server/` ni de `packages/core/`, y `src/` no importa de `mcp/`.
+- `server/boundaries.test.ts` falla si una parte importa de otra que no debe: `packages/core/` solo importa de sí misma y de `shared/` (ni Node ni paquetes; sus tests aparte), `shared/` solo de sí misma, `server/` no importa de `src/`, `mcp/` no importa de `server/` ni de `packages/core/`, y `src/` no importa de `mcp/`, de `packages/core/` solo importa tipos (con `import type`, en `src/api/inProcessClient.ts`) y no habla con doji más que por su cliente (`src/api/`).
 - `npm run build` falla además si `packages/core/` usa algo que solo existe en Node, como `Buffer` o `process` (`tsconfig.core.json`).
 - `npm run smoke` recorre la app en Google Chrome. No corre en GitHub Actions: pásala en tu ordenador si cambias la interfaz, las alertas, las fuentes de datos o el servidor MCP, siempre con una carpeta de datos de prueba. Los pasos están en la [guía](docs/guia.md#prueba-completa-en-chrome).
 
