@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bar, History } from '../../shared/types'
-import { getHistory } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 
 type Loaded = { pair: string; bars: Bar[] | null; failed: boolean }
 
@@ -11,15 +11,17 @@ const NONE: FxRates = { bars: null, failed: false }
 
 export const useFxBars = (
   pair: string | null,
-  fetchHistory: (symbol: string) => Promise<History> = getHistory,
+  fetchHistory?: (symbol: string) => Promise<History>,
   refreshMs = REFRESH_MS,
 ): FxRates => {
+  const doji = useDoji()
+  const ask = fetchHistory ?? doji.getHistory
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const fetchRef = useRef(fetchHistory)
+  const fetchRef = useRef(ask)
 
   useEffect(() => {
-    fetchRef.current = fetchHistory
-  }, [fetchHistory])
+    fetchRef.current = ask
+  }, [ask])
 
   useEffect(() => {
     if (!pair) return undefined

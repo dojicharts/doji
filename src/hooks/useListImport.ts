@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { symbolsOf } from '../../shared/listItems'
 import type { ListItem, SymbolInfo } from '../../shared/types'
-import { resolveSymbols } from '../api/client'
+import { useDoji } from '../api/DojiContext'
 import { findSymbols, importedItems, listNameFromFile, parseListFile } from '../domain/listFiles'
 import { newId } from '../domain/newId'
 
@@ -14,9 +14,11 @@ type Resolve = (groups: string[][]) => Promise<(SymbolInfo | null)[]>
 
 export const useListImport = (
   onCreate: (id: string, name: string, items: ListItem[]) => void,
-  resolve: Resolve = resolveSymbols,
+  resolve?: Resolve,
   makeId: () => string = newId,
 ) => {
+  const doji = useDoji()
+  const check = resolve ?? doji.resolveSymbols
   const [progress, setProgress] = useState<ImportProgress | null>(null)
 
   const start = async (file: File): Promise<void> => {
@@ -25,7 +27,7 @@ export const useListImport = (
     const total = entries.filter((entry) => entry.kind === 'symbol').length
     setProgress({ status: 'checking', name, done: 0, total })
     try {
-      const found = await findSymbols(entries, resolve, (done) => setProgress({ status: 'checking', name, done, total }))
+      const found = await findSymbols(entries, check, (done) => setProgress({ status: 'checking', name, done, total }))
       const { items, notFound } = importedItems(entries, found, makeId)
       const added = symbolsOf(items).length
       if (added > 0) onCreate(makeId(), name, items)

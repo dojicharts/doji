@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { type TelegramApi, type TelegramStatus, isApiError, telegramApi } from '../../api/client'
+import { type TelegramApi, type TelegramStatus, isApiError } from '../../api/client'
+import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
 
 type TelegramPanelProps = { api?: TelegramApi }
@@ -15,7 +16,9 @@ const PROBLEMS: Record<string, string> = {
 
 const problemOf = (error: unknown): string => (isApiError(error) && PROBLEMS[error.code]) || 'Could not reach Telegram. Try again later.'
 
-export const TelegramPanel = ({ api = telegramApi }: TelegramPanelProps) => {
+export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
+  const doji = useDoji()
+  const api = given ?? doji.telegram
   const [status, setStatus] = useState<TelegramStatus | null>(null)
   const [token, setToken] = useState('')
   const [note, setNote] = useState<Note>(null)

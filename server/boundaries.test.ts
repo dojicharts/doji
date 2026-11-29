@@ -106,6 +106,91 @@ test('Should keep the shared code to itself', async () => {
   expect(await straysOf('shared', ['shared'])).toEqual([])
 })
 
+// The sources of the app, tests and their helpers aside, each with its path and its text.
+const appSources = async (): Promise<[string, string][]> => {
+  const files = (await sourcesIn('src')).filter((file) => !TEST_SOURCE.test(file) && !isWithin(file, 'src/test'))
+  return Promise.all(files.map(async (file): Promise<[string, string]> => [relative(ROOT, file), await readFile(file, 'utf8')]))
+}
+
+// What it takes to ask doji by hand: a path of its API, or one of the two ways of a browser to ask a server.
+const ASKING = [/['"`]\/api\//, /\bfetch\(/, /\bEventSource\b/]
+const asksByHand = (text: string): boolean => ASKING.some((way) => way.test(text))
+const CLIENT = ['client.ts', 'httpClient.ts', 'inProcessClient.ts', 'tickStream.ts'].map((name) => join('src', 'api', name))
+
+// The imports of a source that leave nothing behind when it is built.
+const typeImportsIn = (source: string, file: string): string[] =>
+  nodesIn(parseSync(file, source).program)
+    .filter((node) => node.type === 'ImportDeclaration' && node.importKind === 'type')
+    .map((node) => textOf(node.source))
+
+// The names a source gives modules in any other way, once for each time it does.
+const otherThanTypeImportsIn = (source: string, file: string): string[] => {
+  const unmatched = typeImportsIn(source, file)
+  return specifiersIn(source, file).filter((name) => {
+    const at = unmatched.indexOf(name)
+    if (at >= 0) unmatched.splice(at, 1)
+    return at < 0
+  })
+}
+
+// The sources of the app that import a module, or anything within a folder, with the names they import it by.
+const appImportsOf = (sources: [string, string][], target: string): { file: string; name: string; text: string }[] =>
+  sources.flatMap(([file, text]) =>
+    specifiersIn(text, file)
+      .filter((name) => {
+        const path = resolve(ROOT, dirname(file), name).replace(SOURCE, '')
+        return name.startsWith('.') && (path === join(ROOT, target) || isWithin(path, target))
+      })
+      .map((name) => ({ file, name, text })),
+  )
+
+test('Should keep the app talking to doji only through its client', async () => {
+  const askers = (await appSources()).filter(([, text]) => asksByHand(text)).map(([file]) => file)
+  expect(askers).toContain(join('src', 'api', 'httpClient.ts'))
+  expect(askers.filter((file) => !CLIENT.includes(file))).toEqual([])
+})
+
+test('Should tell asking doji by hand from asking its client', () => {
+  const byHand = ["fetch('/health')", 'new EventSource(url)', "get('/api/state')", 'src={`/api/logo?symbol=${symbol}`}']
+  const throughIt = ['refetch()', 'fetchRef.current(symbol)', 'doji.getState()', 'https://example.com/api/', '// asks the API']
+  expect(byHand.map(asksByHand)).toEqual(byHand.map(() => true))
+  expect(throughIt.map(asksByHand)).toEqual(throughIt.map(() => false))
+})
+
+test('Should see a module named by more than an import of its types, though its types are imported too', () => {
+  const types = "import type { Doji } from '../core'"
+  const others = [
+    "/// <reference path='../core' />",
+    "import { createDoji } from '../core'",
+    "import { type Doji, createDoji } from '../core'",
+    "import '../core'",
+    "export { createDoji } from '../core'",
+    "export type { Doji } from '../core'",
+    "const core = await import('../core')",
+    "type Core = typeof import('../core')",
+  ]
+  expect(otherThanTypeImportsIn(`${types}\nimport type { Ports } from '../core'`, 'source.ts')).toEqual([])
+  // Before the import of types or after it.
+  expect(others.map((line) => otherThanTypeImportsIn(`${types}\n${line}`, 'source.ts'))).toEqual(others.map(() => ['../core']))
+  expect(others.map((line) => otherThanTypeImportsIn(`${line}\n${types}`, 'source.ts'))).toEqual(others.map(() => ['../core']))
+})
+
+test('Should keep the core out of the app, which knows no more than its types', async () => {
+  const imports = appImportsOf(await appSources(), join('packages', 'core'))
+  expect([...new Set(imports.map(({ file }) => file))]).toEqual([join('src', 'api', 'inProcessClient.ts')])
+  expect(imports.filter(({ file, name, text }) => otherThanTypeImportsIn(text, file).includes(name))).toEqual([])
+})
+
+test('Should leave to the context of the app which client it uses', async () => {
+  const sources = await appSources()
+  const importersOfClient = (name: string) => appImportsOf(sources, join('src', 'api', name)).map(({ file }) => file)
+  expect(importersOfClient('httpClient')).toEqual([join('src', 'api', 'DojiContext.ts')])
+  // The app that runs doji itself will: nothing in this one does yet.
+  expect(importersOfClient('inProcessClient')).toEqual([])
+  // The connection to a server's stream is part of the client over HTTP.
+  expect(importersOfClient('tickStream')).toEqual([join('src', 'api', 'httpClient.ts')])
+})
+
 test('Should find every module a source names, however it names it', () => {
   const source = [
     '/// <reference types="node" />',

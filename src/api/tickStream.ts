@@ -1,40 +1,13 @@
-import type { LiveTick, TickSession } from '../../shared/types'
+import type { OpenTicks } from './client'
+import { MAX_READER_SYMBOLS, readTicks } from './messages'
 
-export type OpenTickStream = (symbols: string[], onTicks: (ticks: LiveTick[]) => void) => () => void
+export type OpenTickStream = OpenTicks
 
-export type OpenAlertMessages = (onData: (data: unknown) => void) => () => void
+type OpenAlertMessages = (onData: (data: unknown) => void) => () => void
 
-type TickReader = { symbols: string[]; onTicks: (ticks: LiveTick[]) => void }
+type TickReader = { symbols: string[]; onTicks: Parameters<OpenTicks>[1] }
 
 const REOPEN_MS = 30_000
-const MAX_READER_SYMBOLS = 200
-const SESSIONS: TickSession[] = ['pre', 'regular', 'post']
-
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
-
-const isTick = (value: unknown): value is LiveTick => {
-  const tick = value as Partial<LiveTick> | null
-  return (
-    typeof tick === 'object' &&
-    tick !== null &&
-    typeof tick.symbol === 'string' &&
-    isNumber(tick.price) &&
-    isNumber(tick.change) &&
-    isNumber(tick.changePercent) &&
-    isNumber(tick.time) &&
-    SESSIONS.includes(tick.session as TickSession) &&
-    (tick.volume === null || isNumber(tick.volume))
-  )
-}
-
-const readTicks = (data: unknown): LiveTick[] => {
-  try {
-    const parsed: unknown = typeof data === 'string' ? JSON.parse(data) : null
-    return Array.isArray(parsed) ? parsed.filter(isTick) : []
-  } catch {
-    return []
-  }
-}
 
 const urlFor = (readers: TickReader[], withAlerts: boolean): string | null => {
   const symbols = [...new Set(readers.flatMap((reader) => reader.symbols.slice(0, MAX_READER_SYMBOLS)))].sort()
@@ -127,9 +100,3 @@ export const createLiveStream = (): { openTicks: OpenTickStream; openAlerts: Ope
     openAlerts: (onData) => join(alertReaders, (data: unknown) => onData(data)),
   }
 }
-
-const shared = createLiveStream()
-
-export const openTickStream: OpenTickStream = shared.openTicks
-
-export const openAlertMessages: OpenAlertMessages = shared.openAlerts

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { type GoogleApi, type GoogleStatus, type GoogleSummary, googleApi } from '../../api/client'
+import type { GoogleApi, GoogleStatus, GoogleSummary } from '../../api/client'
+import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
 
 type GooglePanelProps = {
@@ -42,7 +43,9 @@ const syncLine = ({ sync, lastSyncAt }: GoogleStatus): string => {
   return lastSyncAt ? `Last synced ${dateText(lastSyncAt)}` : 'Not synced yet'
 }
 
-export const GooglePanel = ({ api = googleApi, openPage = openInNewTab, asking, told }: GooglePanelProps) => {
+export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told }: GooglePanelProps) => {
+  const doji = useDoji()
+  const api = given ?? doji.google
   const [status, setStatus] = useState<GoogleStatus | null>(null)
   const [problem, setProblem] = useState(false)
   const [busy, setBusy] = useState(false)

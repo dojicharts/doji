@@ -1,6 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../../shared/types'
-import { getHistory, getKeptHistory, getWatchMetrics, googleApi, googleReloadNotice, putState, resolveSymbols } from './client'
+import { googleReloadNotice as reloadNotice } from './client'
+import { createHttpClient } from './httpClient'
+
+const { getHistory, getKeptHistory, getWatchMetrics, putState, resolveSymbols, google: googleApi } = createHttpClient()
+
+const googleReloadNotice = (rev: number, since: number, refused: boolean) => reloadNotice(googleApi, rev, since, refused)
 
 const reply = (status: number, body: unknown) =>
   vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }))

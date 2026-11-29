@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../../shared/backupSources'
-import { type BackupApi, backupApi, isApiError } from '../../api/client'
+import { type BackupApi, isApiError } from '../../api/client'
+import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
 
 type BackupPanelProps = { api?: BackupApi }
@@ -90,7 +91,9 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
   )
 }
 
-export const BackupPanel = ({ api = backupApi }: BackupPanelProps) => {
+export const BackupPanel = ({ api: given }: BackupPanelProps) => {
+  const doji = useDoji()
+  const api = given ?? doji.backup
   const [status, setStatus] = useState<BackupStatus | null>(null)
 
   useEffect(() => {
