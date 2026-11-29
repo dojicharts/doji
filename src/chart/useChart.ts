@@ -316,7 +316,7 @@ const addMacd = (chart: IChartApi, theme: Theme, paneIndex: number): MacdSeries 
 
 const paneTops = (chart: IChartApi, series: SeriesSet | null): PaneTops => {
   if (!series) return NO_PANES
-  const heights = chart.panes().map((_, index) => chart.paneSize(index).height + SEPARATOR_PX)
+  const heights = chart.panes().map((pane) => pane.getHeight() + SEPARATOR_PX)
   const below = (count: number): number => heights.slice(0, count).reduce((sum, height) => sum + height, 0)
   return { rsi: series.rsi ? below(1) : null, macd: series.macd ? below(series.rsi ? 2 : 1) : null }
 }
@@ -533,11 +533,10 @@ export const useChart = ({
     const container = containerRef.current
     if (!container) return undefined
     const chart = createChart(container, { autoSize: true, timeScale: { rightOffset: RIGHT_OFFSET_BARS } })
-    const measure = () =>
-      setTops((current) => {
-        const next = paneTops(chart, seriesRef.current)
-        return next.rsi === current.rsi && next.macd === current.macd ? current : next
-      })
+    const measure = () => {
+      const next = paneTops(chart, seriesRef.current)
+      setTops((current) => (next.rsi === current.rsi && next.macd === current.macd ? current : next))
+    }
     const handleMove = (param: MouseEventParams<Time>) => {
       measure()
       hover.set(param.point && param.logical !== undefined ? Math.round(param.logical) : null)

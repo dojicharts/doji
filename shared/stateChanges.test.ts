@@ -76,10 +76,41 @@ test('Should list a new list width as a change', () => {
   expect(applyChanges(saved, { listWidth: 410 }).listWidth).toBe(410)
 })
 
+const noted: AppState = { ...DEFAULT_STATE, notes: { AAPL: 'cheap', KO: 'thesis' } }
+
 test('Should list the notes as a change when one is written', () => {
   const saved: AppState = { ...DEFAULT_STATE, notes: {} }
   const current: AppState = { ...saved, notes: { KO: 'tesis' } }
-  expect(changesSince(saved, current)).toEqual({ notes: { KO: 'tesis' } })
+  expect(changesSince(saved, current)).toEqual({ notesBySymbol: { KO: 'tesis' } })
+})
+
+test('Should list only the note that changed', () => {
+  const current: AppState = { ...noted, notes: { ...noted.notes, KO: 'new thesis' } }
+  expect(changesSince(noted, current)).toEqual({ notesBySymbol: { KO: 'new thesis' } })
+})
+
+test('Should list a deleted note as empty', () => {
+  const current: AppState = { ...noted, notes: { AAPL: 'cheap' } }
+  expect(changesSince(noted, current)).toEqual({ notesBySymbol: { KO: '' } })
+})
+
+test('Should list the notes changed since any of those states', () => {
+  const sent: AppState = { ...noted, notes: { ...noted.notes, MSFT: 'cloud' } }
+  const current: AppState = { ...sent, notes: { KO: 'thesis', AAPL: 'dear' } }
+  const changes = changesSinceAny([noted, sent], current)
+  expect(changes).toEqual({ notesBySymbol: { AAPL: 'dear', MSFT: '' } })
+  expect(applyChanges(noted, changes).notes).toEqual(current.notes)
+  expect(applyChanges(sent, changes).notes).toEqual(current.notes)
+})
+
+test('Should apply the notes that changed, keeping the others and dropping the emptied ones', () => {
+  const applied = applyChanges(noted, { notesBySymbol: { KO: '', MSFT: 'cloud' } })
+  expect(applied.notes).toEqual({ AAPL: 'cheap', MSFT: 'cloud' })
+})
+
+test('Should replace all the notes with those sent whole by a page opened before the update', () => {
+  expect(applyChanges(noted, { notes: { MSFT: 'cloud' } }).notes).toEqual({ MSFT: 'cloud' })
+  expect(applyChanges(noted, { theme: 'light' }).notes).toBe(noted.notes)
 })
 
 test('Should list the second chart as a change when it is opened or closed', () => {

@@ -234,9 +234,9 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
 ## Fallos conocidos
 
-- [ ] La app se queda en blanco a veces al reconstruir el gráfico (`src/chart/useChart.ts`).
-- [ ] Con dos pestañas visibles en el mismo navegador, una se puede quedar bloqueada.
-- [ ] Con una configuración de más de unos 60 KB, el último cambio se puede perder al cerrar la pestaña.
+- [x] La app se queda en blanco a veces al reconstruir el gráfico (`src/chart/useChart.ts`).
+- [x] Con dos pestañas visibles en el mismo navegador, una se puede quedar bloqueada.
+- [x] Con una configuración de más de unos 60 KB, el último cambio se puede perder al cerrar la pestaña.
 - [ ] Con dos ordenadores en marcha, cada alerta llega dos veces a Telegram. Solo uno debería avisar; esto importa aún más con escritorio y móvil a la vez.
 
 ## Mejoras de la sincronización con Drive

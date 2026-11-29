@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { displaySymbol } from '../../shared/symbols'
 import type { AlertEvent } from '../../shared/types'
+import { openAlertMessages } from '../api/tickStream'
 import { formatPrice } from '../chart/format'
 
 export type FiredNotice = { id: string; text: string; time: string }
@@ -12,8 +13,6 @@ type AlertsArgs = {
   openAlerts?: OpenAlerts
   onFired?: () => void
 }
-
-const ALERTS_URL = '/api/alerts/stream'
 
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
@@ -33,19 +32,15 @@ const isAlert = (value: unknown): value is AlertEvent => {
   )
 }
 
-export const openAlertStream: OpenAlerts = (onAlerts) => {
-  if (typeof EventSource === 'undefined') return () => undefined
-  const source = new EventSource(ALERTS_URL)
-  source.onmessage = (event: MessageEvent<string>) => {
+export const openAlertStream: OpenAlerts = (onAlerts) =>
+  openAlertMessages((data) => {
     try {
-      const parsed: unknown = JSON.parse(event.data)
+      const parsed: unknown = typeof data === 'string' ? JSON.parse(data) : null
       if (Array.isArray(parsed)) onAlerts(parsed.filter(isAlert))
     } catch {
       return
     }
-  }
-  return () => source.close()
-}
+  })
 
 export const notifyDesktop = (title: string, body: string): void => {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return

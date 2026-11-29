@@ -148,13 +148,16 @@ export const getQuotes = (symbols: string[]): Promise<Quote[]> =>
 
 export const getState = (): Promise<AppState> => request('/api/state')
 
+const fitsKeepalive = (body: string): boolean => new TextEncoder().encode(body).length <= KEEPALIVE_SAFE_BYTES
+
 // The bases are the states the server may hold: whichever it is, the changes sent must give this one.
-const saveRequest = (state: AppState, keepalive: boolean, bases: AppState[], link?: SaveLink): { method: string; body: string } => {
+const saveRequest = (state: AppState, leaving: boolean, bases: AppState[], link?: SaveLink): { method: string; body: string; keepalive: boolean } => {
   const whole = JSON.stringify({ ...state, ...link })
-  if (!keepalive || bases.length === 0 || new TextEncoder().encode(whole).length <= KEEPALIVE_SAFE_BYTES) {
-    return { method: 'PUT', body: whole }
-  }
-  return { method: 'PATCH', body: JSON.stringify({ rev: state.rev, changes: changesSinceAny(bases, state), ...link }) }
+  if (!leaving) return { method: 'PUT', body: whole, keepalive: false }
+  const wholeFits = fitsKeepalive(whole)
+  if (wholeFits || bases.length === 0) return { method: 'PUT', body: whole, keepalive: wholeFits }
+  const changes = JSON.stringify({ rev: state.rev, changes: changesSinceAny(bases, state), ...link })
+  return { method: 'PATCH', body: changes, keepalive: fitsKeepalive(changes) }
 }
 
 export const putState = async (
@@ -167,7 +170,6 @@ export const putState = async (
     const response = await fetch('/api/state', {
       ...saveRequest(state, keepalive, bases, link),
       headers: { 'Content-Type': 'application/json' },
-      keepalive,
     })
     if (response.status === 409) return { kind: 'conflict' }
     const body = (await response.json().catch(() => null)) as { rev?: unknown } | null

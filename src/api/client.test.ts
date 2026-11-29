@@ -113,6 +113,15 @@ test.each([
 test('Should send the whole state when it does not know what the server has', async () => {
   const sent = await sentBy({ ...heavy, theme: 'light' }, true, [])
   expect(sent.method).toBe('PUT')
+  expect(sent.init.keepalive).toBe(false)
+})
+
+test('Should not ask a save to outlive the page when even its changes are too big, as the browser would refuse it', async () => {
+  const widened: AppState = { ...heavy, lines: { AAPL: heavy.lines.AAPL.map((drawn) => ({ ...drawn, width: 3 })) } }
+  const sent = await sentBy(widened, true, [heavy])
+  expect(sent.method).toBe('PATCH')
+  expect(sent.init.keepalive).toBe(false)
+  expect(sent.result).toEqual({ kind: 'saved', rev: 8 })
 })
 
 test('Should ask for the kept copy of a history without waiting for the source', async () => {

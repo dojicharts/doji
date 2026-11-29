@@ -260,7 +260,7 @@ Los precios salen de los endpoints públicos de Yahoo Finance. No es una API ofi
 - Los festivos solo se conocen para la bolsa de EE. UU., y solo se aplican cuando el histórico de la acción demuestra que los respeta (al menos tres festivos sin vela en el último año). En otros mercados, y con cierres imprevistos, una línea con un extremo en el futuro se desplaza una vela por cada festivo que pasa.
 - En instrumentos que cotizan en fin de semana, el tramo posterior a la última vela se cuenta en días laborables.
 - El arrastre de filas de la lista está probado en Chrome; en Firefox no se ha comprobado.
-- Cada pestaña con precios en vivo mantiene una conexión abierta con el servidor, y los navegadores admiten unas seis por sitio: con más de cinco pestañas de doji visibles a la vez (o con alertas armadas), las siguientes se quedan esperando.
+- Cada pestaña de doji abierta, visible o no, mantiene una conexión con el servidor (precios en vivo y alertas), y los navegadores admiten unas seis por sitio: con más de cinco pestañas abiertas a la vez, todas se quedan esperando hasta que se cierre alguna.
 - El servidor solo escucha en `127.0.0.1` y rechaza las peticiones a `/api` que haga otra web desde el navegador.
 - Con doji en marcha en dos ordenadores a la vez, los dos vigilan las mismas alertas y cada aviso llega dos veces a Telegram.
 - En Google Drive, doji solo ve lo que él crea: una carpeta `doji` hecha a mano no la usa y crea la suya.
