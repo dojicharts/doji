@@ -139,7 +139,7 @@ Objetivo: que doji use el Node LTS más reciente y la última versión de cada d
 
 Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue para su sistema.
 
-- [ ] **Publicar la web con GitHub Actions** en vez de directamente desde `main`, como está hoy. Hace falta, una sola vez, dar a `gh` el permiso de workflows: `gh auth refresh -h github.com -u giansegura -s workflow`.
+- [x] **Publicar la web con GitHub Actions** en vez de directamente desde `main`, como estaba. Hizo falta, una sola vez, dar a `gh` el permiso de workflows: `gh auth refresh -h github.com -u giansegura -s workflow`.
   - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll; hoy se evita con un archivo `.nojekyll`, y con Actions deja de hacer falta.
   - Las direcciones `https://dojicharts.github.io/` y `/privacidad` no pueden cambiar: Google las tiene apuntadas.
 - [x] **En inglés y español**, con selector y el idioma del navegador por defecto.
@@ -150,7 +150,7 @@ Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue pa
   - mientras no haya apps (fases 4–6), la descarga lleva a las instrucciones del repo;
   - enlaces a la guía, a la privacidad y al código.
 - [x] **Capturas reales** de doji con `npm run shot`, que ya existe, en claro y oscuro.
-- [ ] **La guía en la web:** pasar `docs/guia.md` a páginas de la web, en español y en inglés, para que no haya que ir a GitHub a leerla.
+- [x] **La guía en la web:** pasar `docs/guia.md` a páginas de la web, en español y en inglés, para que no haya que ir a GitHub a leerla.
 - [x] **Página «Primeros pasos»**: instalar, primer gráfico, crear una lista, una alerta a Telegram y conectar tu IA.
 - [x] **Avisos legales:** «No es una recomendación de inversión» y «Los datos vienen de Yahoo Finance y pueden fallar o llegar con retraso». Ya están en el README; llevarlos a la web.
 - [x] **Que se encuentre:** título y descripción para buscadores, imagen para cuando se comparte el enlace e icono.
@@ -244,7 +244,7 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 - [ ] Un ordenador nuevo que entra con Google cuando el Drive está vacío sube los valores por defecto. Si otro sube después los suyos y el nuevo cambia algo antes de verlos (sin conexión o con Google lento), los sustituye sin preguntar. El otro avisa y guarda una copia. Debe volver a preguntar. Va primero en esta lista: la PR #25 se mergeó sabiéndolo (decidido el 29/11/2026).
 - [ ] Mezclar campo a campo en vez de «gana el último cambio sobre todo». Hoy un cambio hecho sin conexión, o mientras Google va lento, puede pisar otro más nuevo de Drive.
 - [ ] Avisar de que los dispositivos tienen versiones de doji distintas: una versión antigua borra los campos que no conoce y puede subir sus valores por defecto. Con las actualizaciones automáticas de la fase 4 pasará menos, pero hay que avisar igual.
-- [ ] Cerrar sesión en un ordenador cierra la sesión en todos, porque Google retira el permiso entero. Valorar cerrar sesión solo en local y dejar «Retirar el permiso» como opción aparte.
+- [ ] Cerrar sesión en un ordenador cierra la sesión en todos, porque Google retira el permiso entero. Decidido el 29/11/2026: «Cerrar sesión» afecta solo a ese ordenador, y «Retirar el permiso» pasa a ser un botón aparte. Al hacerlo, cambiar también la política de privacidad de la web, que hoy dice que «Sign out» retira el permiso.
 - [ ] El aviso de «tu configuración se sustituyó» al abrir doji solo sale si el servidor no se ha reiniciado desde entonces. Guardarlo en disco.
 - [ ] Un `state.json` editado a mano con contenido raro se lee como valores por defecto y se puede subir. Validarlo antes.
 - [ ] Copias de más de 5 MB: no están soportadas.
