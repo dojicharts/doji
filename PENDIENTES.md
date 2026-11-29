@@ -1,12 +1,15 @@
 # Pendientes de doji
 
-El plan de trabajo de doji y todo lo que falta por mejorar, en un solo sitio.
+El plan de trabajo de doji: el objetivo, las decisiones tomadas y el orden de las tareas. Cada tarea es una incidencia de GitHub.
 
 **Cómo se usa este archivo**
 
-- Las fases van en orden: cada una se apoya en la anterior. Dentro de cada fase, las tareas también van en orden.
-- Cada tarea dice qué hay que hacer, por qué y cómo se sabe que está hecha.
-- Cuando una tarea se termina, se marca `[x]` en la misma PR que la hace. Cuando se cierra una fase entera, se borra su sección y se apunta en el historial de abajo.
+- Cada tarea pendiente es una incidencia de GitHub en `dojicharts/doji`, o en `dojicharts/dojicharts.github.io` si es de la web, con qué hay que hacer, por qué y «Hecha cuando». Aquí solo se enlaza.
+- Las fases van en orden, y dentro de cada fase las incidencias van en el orden de su lista. Los títulos no llevan número.
+- Etiquetas: una por fase (`fase-0`, `fase-3`, `fase-4`, `fase-5`) o por apartado (`fallos`, `sincronizacion`, `settings`, `entrar-con-google`); `decide-el-dueño` si necesita al dueño (aprobar, comprar, probar en sus dispositivos); `bloqueada` si espera a otra incidencia, con el motivo en la descripción; `en-curso` si alguien la está haciendo, con la rama en la descripción. Cada fase tiene su hito.
+- La PR que hace una tarea cierra su incidencia («Closes #N»). Al cerrarse una incidencia, se quita `bloqueada` a las que solo esperaban por ella.
+- Una tarea nueva: se abre su incidencia, con su etiqueta y su hito, y se añade aquí en su sitio.
+- Cuando se cierra una fase entera, se borra su sección y se apunta en el historial de abajo.
 - Las decisiones ya tomadas no se vuelven a discutir salvo que cambie algo; si cambia, se edita aquí con el motivo.
 
 ---
@@ -94,68 +97,13 @@ Ninguna por ahora.
 
 Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para cualquiera que descargue doji.
 
-- [x] Crear el proyecto de Google Cloud `doji-516116`: Drive API activada, permiso `drive.file` y cliente de escritorio.
-- [x] Portada y política de privacidad públicas, que Google exige para publicar la app.
-- [x] Organización `dojicharts` creada, repo movido a `dojicharts/doji` y portada y privacidad en `https://dojicharts.github.io` (repo `dojicharts/dojicharts.github.io`). La rama `gh-pages` vieja de `doji` está borrada.
-- [x] Primer inicio de sesión real: funciona, y Google acepta la vuelta a `/oauth/google`.
-- [x] En «Información de la marca»: página principal `https://dojicharts.github.io/`, privacidad `https://dojicharts.github.io/privacidad` y dominio autorizado `dojicharts.github.io`. Guardar.
-- [x] En «Público», «Publicar app» (estado «En producción»). Mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba.
-- [ ] Si al publicar Google pide verificar la marca: verificar `dojicharts.github.io` en Google Search Console (gratis, con un archivo HTML en el repo de la web) y enviar la marca a revisión desde «Centro de verificación». Con solo `drive.file` no hace falta la revisión de permisos sensibles, que es la larga.
-- [x] Prueba con tres «ordenadores» en local (28/11/2026, contra Google de verdad):
-  - uno sin configuración trae la de Drive sin preguntar;
-  - un cambio en uno llega al otro en segundos, en los dos sentidos;
-  - con dos copias distintas pregunta cuál quedarse, y la que no se elige queda en `state.json.bak-…`.
-- [x] Meter el ID y el secreto del cliente en `server/googleClient.ts`. GitHub bloquea la subida por «secreto detectado»: se permite como falso positivo, porque Google no trata como secreto el de una app de escritorio.
-- [x] Mergear la PR #25.
-- [ ] Probar lo que solo se probó con un Google falso:
-  - [ ] Sin conexión: cambiar algo, reconectar y que se suba.
-  - [ ] Cerrar sesión y volver a entrar: ¿se sigue viendo el mismo archivo con `drive.file` o se crea una segunda carpeta `doji`?
-  - [ ] Que el `md5Checksum` de Drive coincida con el del texto subido (si no, la primera vez pregunta aunque las copias sean iguales).
-  - [ ] Ordenador que se duerme, pérdida de Wi-Fi, `npm run dev` y copias de más de 5 MB.
+1. [#44](https://github.com/dojicharts/doji/issues/44) Verificar la marca en Google si lo pide
+2. Probar con Google de verdad lo que solo se probó con uno falso:
+   - [#45](https://github.com/dojicharts/doji/issues/45) Probar con Google de verdad: un cambio sin conexión se sube al reconectar
+   - [#47](https://github.com/dojicharts/doji/issues/47) Probar con Google de verdad: que el md5Checksum coincida
+   - [#48](https://github.com/dojicharts/doji/issues/48) Probar con Google de verdad: ordenador dormido, sin Wi-Fi, npm run dev y más de 5 MB
 
 **Hecha cuando:** cualquiera que descargue doji puede entrar con su cuenta de Google y ver sus datos en dos ordenadores.
-
-## Fase 1: todo al día (Node 26 y dependencias)
-
-Objetivo: que doji use el Node LTS más reciente y la última versión de cada dependencia, y que se mantenga así sin esfuerzo.
-
-**Por qué ahora:** Node 22 deja de recibir parches de seguridad en abril de 2027. Node 26 («Lithium») es la LTS activa desde octubre de 2026. Cuanto antes se cambie, menos cuesta. Ningún código de doji dependía de Node 22: el 22 solo estaba en el CI, en `@types/node` y en el README.
-
-- [x] **Fijar Node 26 en todas partes:**
-  - `"engines": { "node": ">=26" }` en `package.json`;
-  - un `.nvmrc` con `26`, para que `nvm use` y los editores elijan la versión sola;
-  - `node-version: '26'` en los dos trabajos de `.github/workflows/ci.yml`;
-  - «Necesitas Node 26» en el README y en la guía.
-- [x] **Actualizar las dependencias con salto de versión mayor**, que pueden romper cosas: `@types/node` 22 → 26 y `jsdom` 29 → 31. Leer sus notas de cambios, ajustar el código y pasar los tests.
-- [x] **Actualizar el resto a la última versión:** `@types/react`, `styled-components`, `vite` y `vitest`. Revisar que nada quede en `^` por debajo de lo instalado.
-- [x] **Usar lo que Node 26 ya trae** y nos ahorra dependencias o código propio. Por ejemplo, comprobar si `tsx` sigue haciendo falta, porque Node 26 ejecuta TypeScript directamente. Hacerlo solo si se simplifica algo y los tests lo confirman.
-  - Comprobado: `tsx` se queda. Node 26 exige la extensión en los imports relativos (salvo en los `import type`, que borra), y en lo que ejecutan el servidor, el MCP y los scripts hay 140 sin ella en 39 archivos. Además, el comando del MCP que la gente ya tiene registrado usa `node_modules/.bin/tsx`.
-- [x] **Comprobar:** `npm test` (unos 2000 tests), `npm run build` y `npm run smoke` en verde con Node 26, y arrancar doji a mano para mirarlo.
-- [x] **Que se mantenga al día solo:** activar Dependabot en el repo, gratis, con actualizaciones semanales agrupadas en una sola PR. El CI dice si rompen algo.
-
-**Hecha cuando:** doji arranca y pasa todos los tests con Node 26, sin dependencias desactualizadas, y Dependabot propone las nuevas cada semana.
-
-## Fase 2: la web de presentación
-
-Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue para su sistema.
-
-- [x] **Publicar la web con GitHub Actions** en vez de directamente desde `main`, como estaba. Hizo falta, una sola vez, dar a `gh` el permiso de workflows: `gh auth refresh -h github.com -u giansegura -s workflow`.
-  - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll; hoy se evita con un archivo `.nojekyll`, y con Actions deja de hacer falta.
-  - Las direcciones `https://dojicharts.github.io/` y `/privacidad` no pueden cambiar: Google las tiene apuntadas.
-- [x] **En inglés y español**, con selector y el idioma del navegador por defecto.
-- [x] **Diseño propio**, no una plantilla (usar la skill de frontend-design). Debe tener:
-  - qué es doji, en una frase y una captura o un vídeo corto;
-  - lo que hace gratis y en otras plataformas es de pago: indicadores, alertas a Telegram, dibujos, IA por MCP, varios gráficos…;
-  - **un botón de descarga que detecta el sistema** («Descargar para Mac») y debajo los demás sistemas;
-  - mientras no haya apps (fases 4–6), la descarga lleva a las instrucciones del repo;
-  - enlaces a la guía, a la privacidad y al código.
-- [x] **Capturas reales** de doji con `npm run shot`, que ya existe, en claro y oscuro.
-- [x] **La guía en la web:** pasar `docs/guia.md` a páginas de la web, en español y en inglés, para que no haya que ir a GitHub a leerla.
-- [x] **Página «Primeros pasos»**: instalar, primer gráfico, crear una lista, una alerta a Telegram y conectar tu IA.
-- [x] **Avisos legales:** «No es una recomendación de inversión» y «Los datos vienen de Yahoo Finance y pueden fallar o llegar con retraso». Ya están en el README; llevarlos a la web.
-- [x] **Que se encuentre:** título y descripción para buscadores, imagen para cuando se comparte el enlace e icono.
-
-**Hecha cuando:** la web está en `dojicharts.github.io`, se publica sola al mergear en su `main` y alguien que no programa entiende qué es doji y cómo conseguirlo.
 
 ## Fase 3: preparar el código para varias apps
 
@@ -185,15 +133,11 @@ doji/
 └── (la web vive en dojicharts/dojicharts.github.io)
 ```
 
-- [ ] **Prueba previa (spike):** antes de mover nada, una app de Tauri mínima que pida a Yahoo el histórico de AAPL y lo pinte en el Mac. Confirma lo que da por hecho todo el plan: que Yahoo responde a la app sin servidor intermedio. También el *streaming* de precios en vivo, que va por WebSocket. Si falla, se replantea aquí y no a mitad de la fase 4.
-- [ ] **Sacar la lógica a `packages/core`** detrás de «puertos» (interfaces) para todo lo que hoy es de Node:
-  - **pedir datos** (HTTP y WebSocket): con `fetch` en Node y con el cliente de Tauri en las apps;
-  - **guardar archivos** (`state.json`, caché): con disco en Node y con el almacenamiento de la app en Tauri;
-  - **claves secretas** (Telegram, Twelve Data, sesión de Google): hoy en archivos de `data/`; en las apps, en el llavero del sistema (Keychain, Credential Manager, Keystore);
-  - **reloj y temporizadores**, para que los tests no cambien.
-- [ ] **Que la interfaz no sepa con quién habla:** hoy llama a `/api/…` por HTTP. Crear un «cliente de doji» con dos implementaciones: por HTTP (servidor del repo) y en el mismo proceso (apps, donde core corre dentro de la app).
-- [ ] **Carpeta de datos por sistema:** hoy es `./data`. En las apps irá donde cada sistema guarda los datos de las aplicaciones (`~/Library/Application Support/doji` en Mac, `%APPDATA%\doji` en Windows, `~/.local/share/doji` en Linux). En el repo seguirá siendo `./data`.
-- [ ] **Mover el código a la nueva estructura sin cambiar nada de lo que hace:** el doji del repo debe funcionar igual que antes, con los mismos tests en verde.
+1. [#49](https://github.com/dojicharts/doji/issues/49) Prueba previa de Tauri: Yahoo responde a la app sin servidor
+2. [#50](https://github.com/dojicharts/doji/issues/50) Sacar la lógica a packages/core detrás de puertos
+3. [#51](https://github.com/dojicharts/doji/issues/51) Un cliente de doji para que la interfaz no sepa con quién habla
+4. [#52](https://github.com/dojicharts/doji/issues/52) Carpeta de datos de cada sistema en las apps
+5. [#53](https://github.com/dojicharts/doji/issues/53) Mover el código a packages/ y apps/ sin cambiar lo que hace
 
 **Hecha cuando:** `npm start` funciona como siempre, `packages/core` no importa nada de Node y la prueba de Tauri pinta datos de Yahoo.
 
@@ -201,67 +145,65 @@ doji/
 
 Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
-- [ ] **App de Tauri** en `apps/native` con la interfaz y core dentro.
-- [ ] **Alertas con la ventana cerrada:** al cerrar la ventana, doji se queda en la barra de menús (Mac) o en la bandeja del sistema (Windows y Linux) y sigue vigilando las alertas. Opción «Abrir doji al iniciar el ordenador».
-  - Comprobar que el sistema no frena las alertas con la ventana oculta. Si las frena, mover la vigilancia a la parte nativa (Rust).
-- [ ] **Entrar con Google** desde la app: abre el navegador del sistema y vuelve a la app. Sirve el mismo cliente de escritorio de la fase 0.
-- [ ] **MCP con la app:** que tu IA pueda conectarse a la app instalada, no solo al doji del repo. La guía de la web debe explicar cómo.
-- [ ] **Instaladores**, compilados por GitHub Actions al publicar una versión (etiqueta `v1.2.3`) y subidos a GitHub Releases:
-  - Mac: `.dmg` para Apple Silicon e Intel;
-  - Windows: `.msi` o `.exe`;
-  - Linux: `.AppImage`, `.deb` y `.rpm`.
-- [ ] **Actualizaciones automáticas** con el actualizador de Tauri, firmadas con una clave nuestra, que es gratis. La clave privada va en los secretos de GitHub Actions.
-- [ ] **Sin firmas de pago, el primer arranque da un aviso.** La web debe explicar con capturas cómo pasarlo:
-  - Mac: «doji no se puede abrir porque es de un desarrollador no identificado». Se abre desde Ajustes del Sistema, «Privacidad y seguridad», «Abrir igualmente».
-  - Windows: «Windows protegió tu PC». Se pulsa «Más información» y «Ejecutar de todas formas».
-  - Si un día se paga la cuenta de Apple (decisión pendiente 1), el aviso de Mac desaparece.
-- [ ] **Pasar los datos del doji del repo a la app:** quien ya use el repo importa su `data/state.json` con un botón, o con Google Drive si ha iniciado sesión.
-- [ ] **Probar en los tres sistemas de verdad:** el Mac del centro de mando, Windows en la torre y Linux en el Asus.
-- [ ] La web enlaza a la última versión de cada sistema.
-- [ ] **Interfaz en inglés y español:** sacar los textos a archivos de traducción, con selector en Settings y el idioma del sistema por defecto. Puede hacerse antes, en cuanto acabe la fase 3.
+1. [#54](https://github.com/dojicharts/doji/issues/54) App de Tauri en apps/native
+2. [#55](https://github.com/dojicharts/doji/issues/55) Alertas con la ventana cerrada
+3. [#56](https://github.com/dojicharts/doji/issues/56) Entrar con Google desde la app
+4. [#57](https://github.com/dojicharts/doji/issues/57) Conectar tu IA (MCP) a la app instalada
+5. [dojicharts.github.io#5](https://github.com/dojicharts/dojicharts.github.io/issues/5) Explicar en la guía cómo conectar tu IA a la app instalada
+6. [#58](https://github.com/dojicharts/doji/issues/58) Instaladores para Mac, Windows y Linux en GitHub Releases
+7. [#59](https://github.com/dojicharts/doji/issues/59) Actualizaciones automáticas firmadas
+8. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows
+9. [#60](https://github.com/dojicharts/doji/issues/60) Pasar los datos del doji del repo a la app
+10. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad
+11. [dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6) Enlazar la descarga a la última versión de cada sistema
+12. [#62](https://github.com/dojicharts/doji/issues/62) Interfaz en inglés y español
 
 **Hecha cuando:** alguien que no programa descarga doji desde la web en Mac, Windows o Linux, lo abre, ve gráficos, le llegan alertas con la ventana cerrada y se actualiza solo.
 
 ## Fase 5: mantenerlo vivo
 
-- [ ] **Versiones:** numeración `1.2.3`, un `CHANGELOG.md` con lo que cambia en cada versión, en lenguaje de usuario, y la misma versión para todas las plataformas.
-- [ ] **Publicar una versión** con una sola acción: etiqueta en git → GitHub Actions compila todo → Release con los instaladores → las apps se actualizan solas → la web enseña la nueva.
-- [ ] **Si Yahoo falla para todos:** detectarlo, avisar dentro de la app («Yahoo no responde; usando el respaldo») y poder sacar un arreglo en horas gracias a las actualizaciones automáticas.
-- [ ] **Más fuentes de respaldo con clave propia gratuita** además de Twelve Data (Finnhub, Alpha Vantage), con cambio automático entre ellas.
-- [ ] Plantillas de incidencias en GitHub (fallo, idea) y una guía corta para quien quiera colaborar.
+1. [#67](https://github.com/dojicharts/doji/issues/67) Versiones 1.2.3 y un CHANGELOG.md
+2. [#68](https://github.com/dojicharts/doji/issues/68) Publicar una versión con una sola acción
+3. [#69](https://github.com/dojicharts/doji/issues/69) Avisar dentro de la app cuando Yahoo falla para todos
+4. [#70](https://github.com/dojicharts/doji/issues/70) Más fuentes de respaldo con clave gratuita
+5. [#71](https://github.com/dojicharts/doji/issues/71) Plantillas de incidencias y guía para colaborar
 
 ---
 
 ## Fallos conocidos
 
-- [x] La app se queda en blanco a veces al reconstruir el gráfico (`src/chart/useChart.ts`).
-- [x] Con dos pestañas visibles en el mismo navegador, una se puede quedar bloqueada.
-- [x] Con una configuración de más de unos 60 KB, el último cambio se puede perder al cerrar la pestaña.
-- [ ] Con dos ordenadores en marcha, cada alerta llega dos veces a Telegram. Solo uno debería avisar; esto importa aún más con escritorio y móvil a la vez.
-
+1. [#33](https://github.com/dojicharts/doji/issues/33) Cada alerta llega dos veces a Telegram con dos ordenadores en marcha
+2. [#73](https://github.com/dojicharts/doji/issues/73) La prueba smoke falla a veces en el paso 39 por un píxel
+3. [#74](https://github.com/dojicharts/doji/issues/74) La leyenda de RSI o MACD se queda atrás al arrastrar el separador
+4. [#75](https://github.com/dojicharts/doji/issues/75) Una ráfaga de alertas puede hacer que una pestaña envíe guardados que nadie pidió
+5. [dojicharts.github.io#7](https://github.com/dojicharts/dojicharts.github.io/issues/7) Guía: corregir la frase sobre pestañas abiertas
 ## Mejoras de la sincronización con Drive
 
-- [ ] Un ordenador nuevo que entra con Google cuando el Drive está vacío sube los valores por defecto. Si otro sube después los suyos y el nuevo cambia algo antes de verlos (sin conexión o con Google lento), los sustituye sin preguntar. El otro avisa y guarda una copia. Debe volver a preguntar. Va primero en esta lista: la PR #25 se mergeó sabiéndolo (decidido el 29/11/2026).
-- [ ] Mezclar campo a campo en vez de «gana el último cambio sobre todo». Hoy un cambio hecho sin conexión, o mientras Google va lento, puede pisar otro más nuevo de Drive.
-- [ ] Avisar de que los dispositivos tienen versiones de doji distintas: una versión antigua borra los campos que no conoce y puede subir sus valores por defecto. Con las actualizaciones automáticas de la fase 4 pasará menos, pero hay que avisar igual.
-- [ ] Cerrar sesión en un ordenador cierra la sesión en todos, porque Google retira el permiso entero. Decidido el 29/11/2026: «Cerrar sesión» afecta solo a ese ordenador, y «Retirar el permiso» pasa a ser un botón aparte. Al hacerlo, cambiar también la política de privacidad de la web, que hoy dice que «Sign out» retira el permiso.
-- [ ] El aviso de «tu configuración se sustituyó» al abrir doji solo sale si el servidor no se ha reiniciado desde entonces. Guardarlo en disco.
-- [ ] Un `state.json` editado a mano con contenido raro se lee como valores por defecto y se puede subir. Validarlo antes.
-- [ ] Copias de más de 5 MB: no están soportadas.
+La primera va antes que las demás: la PR #25 se mergeó sabiéndolo (decidido el 29/11/2026).
+
+1. [#34](https://github.com/dojicharts/doji/issues/34) Un ordenador nuevo puede sustituir sin preguntar la configuración de otro
+2. [#35](https://github.com/dojicharts/doji/issues/35) Mezclar los cambios campo a campo al sincronizar
+3. [#36](https://github.com/dojicharts/doji/issues/36) Avisar cuando los dispositivos tienen versiones de doji distintas
+4. [#37](https://github.com/dojicharts/doji/issues/37) «Cerrar sesión» solo en este ordenador y «Retirar el permiso» aparte
+5. [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3) Política de privacidad: «Sign out» ya no retira el permiso
+6. [#38](https://github.com/dojicharts/doji/issues/38) Guardar en disco el aviso de «tu configuración se sustituyó»
+7. [#39](https://github.com/dojicharts/doji/issues/39) Validar un state.json editado a mano antes de subirlo
+8. [#40](https://github.com/dojicharts/doji/issues/40) Sincronizar copias de más de 5 MB
 
 ## Panel de Settings
 
-- [ ] Sale «Syncing…» un momento cada minuto: que no parpadee.
-- [ ] «Offline» no desaparece hasta reabrir el panel.
-- [ ] Las acciones que cambian la vista de Google pierden el foco del teclado.
+1. [#41](https://github.com/dojicharts/doji/issues/41) «Syncing…» parpadea cada minuto en Settings
+2. [#42](https://github.com/dojicharts/doji/issues/42) «Offline» no desaparece hasta reabrir Settings
+3. [#43](https://github.com/dojicharts/doji/issues/43) Las acciones de Google en Settings pierden el foco del teclado
 
 ## Entrar con Google
 
-- [ ] **Entrar, a la vista.** Hoy solo se puede desde Settings, donde nadie lo busca. Ponerlo en la pantalla principal (por ejemplo, en la barra de arriba): «Sign in» sin sesión y, con sesión, la cuenta y el estado de la sincronización. Sigue siendo opcional y no molesta a quien no quiera usarlo. Dibujarlo y aprobarlo antes de construirlo.
-- [ ] **La página de vuelta de Google** («doji is now signed in to Google Drive») es texto suelto sobre blanco. Diseñarla con el aspecto de doji: logo, claro y oscuro, móvil y un botón claro para volver. También cuando algo falla: permiso denegado, enlace caducado o sin conexión.
-  - Que vuelva sola a doji si puede, en vez de dejar una pestaña suelta.
-  - Que la dirección no se quede con el código de Google a la vista.
-  - En los dos idiomas, cuando la interfaz los tenga.
+Cada una se dibuja y la aprueba el dueño antes de construirla.
+
+1. [#63](https://github.com/dojicharts/doji/issues/63) Diseñar «Sign in» en la pantalla principal
+2. [#64](https://github.com/dojicharts/doji/issues/64) Construir «Sign in» en la pantalla principal
+3. [#65](https://github.com/dojicharts/doji/issues/65) Diseñar la página de vuelta de Google
+4. [#66](https://github.com/dojicharts/doji/issues/66) Construir la página de vuelta de Google
 
 ---
 
@@ -269,7 +211,7 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
 | Riesgo | Qué pasaría | Cómo se reduce |
 |---|---|---|
-| Yahoo cambia o corta su acceso | Falla para todos a la vez | Respaldo con claves gratuitas, aviso dentro de la app, arreglo rápido con actualizaciones automáticas (fases 4 y 7) |
+| Yahoo cambia o corta su acceso | Falla para todos a la vez | Respaldo con claves gratuitas, aviso dentro de la app, arreglo rápido con actualizaciones automáticas (fases 4 y 5) |
 | Avisos de «app no identificada» en Mac y Windows | Parte de la gente no se atreve a abrirla | Instrucciones con capturas en la web; pagar las firmas solo si se decide |
 | Tres sistemas para una persona | Mucho trabajo de mantenimiento | Un solo repo y un solo proyecto de Tauri; compilaciones y publicación automáticas |
 
@@ -290,3 +232,8 @@ Decidido el 28/11/2026: por ahora no. Lo que hay que saber para cuando se retome
 ## Historial
 
 - **28/11/2026:** decidido el objetivo: app instalable, sin coste, más una web de presentación. Descartada la web con cuentas por los datos de Yahoo (CORS, licencias y coste). Primero escritorio (Mac, Windows y Linux); Android e iOS, aparcados. Idioma: inglés y español.
+- **28–29/11/2026, fase 0 casi entera (PR #25):** proyecto de Google Cloud `doji-516116` (Drive API, permiso `drive.file` y cliente de escritorio); portada y privacidad públicas; organización `dojicharts`, repo movido a `dojicharts/doji`, web en `https://dojicharts.github.io` y rama `gh-pages` vieja borrada; primer inicio de sesión real, con la vuelta a `/oauth/google`; «Información de la marca» rellenada y app «En producción» (mientras siga en «Prueba», la sesión caduca a los 7 días y solo entran los usuarios de prueba); prueba con tres ordenadores contra Google de verdad (el nuevo trae la de Drive sin preguntar, los cambios llegan en segundos en los dos sentidos y con dos copias distintas pregunta y guarda la otra en `state.json.bak-…`); ID y secreto del cliente en `server/googleClient.ts`, con el aviso de «secreto detectado» de GitHub permitido como falso positivo porque Google no trata como secreto el de una app de escritorio.
+- **29/11/2026, fase 1 cerrada (PR #26):** Node 26 en `package.json` (`engines`), `.nvmrc`, el CI, el README y la guía; `@types/node` 22 → 26 y `jsdom` 29 → 31; `@types/react`, `styled-components`, `vite` y `vitest` a la última; `tsx` se queda, porque Node 26 exige la extensión en los imports relativos (faltaba en 140, en 39 archivos) y el MCP que la gente tiene registrado usa `node_modules/.bin/tsx`; tests, build y smoke en verde con Node 26; Dependabot semanal, agrupado en una PR.
+- **29/11/2026, fase 2 cerrada (PRs 1 y 2 de `dojicharts.github.io`):** la web se publica con GitHub Actions (hizo falta `gh auth refresh -h github.com -u giansegura -s workflow`; «Deploy from a branch» compila con Jekyll, lección de cornercase-gpui, y con Actions deja de hacer falta el `.nojekyll`; `/` y `/privacidad` no pueden cambiar porque Google las tiene apuntadas), en inglés y español, con diseño propio, botón de descarga que detecta el sistema y lleva a las instrucciones del repo hasta que haya apps, capturas reales con `npm run shot` en claro y oscuro, la guía (`docs/guia.md`) y «Primeros pasos» como páginas, los avisos legales, y título, descripción, imagen para compartir e icono.
+- **29/11/2026:** decidido el método: este archivo es el plan y cada tarea pendiente es una incidencia de GitHub, con una etiqueta y un hito por fase.
+- **29/11/2026, tres fallos conocidos y una prueba hechos:** PR #29 ([#30](https://github.com/dojicharts/doji/issues/30), [#31](https://github.com/dojicharts/doji/issues/31) y [#32](https://github.com/dojicharts/doji/issues/32)): la app ya no se queda en blanco al reconstruir el gráfico, con dos pestañas visibles ninguna se bloquea (cada pestaña usa una sola conexión) y el último cambio no se pierde al cerrar la pestaña con más de unos 60 KB de configuración (las notas viajan por símbolo); y el dueño probó con Google de verdad cerrar sesión y volver a entrar ([#46](https://github.com/dojicharts/doji/issues/46)).
