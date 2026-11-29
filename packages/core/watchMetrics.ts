@@ -9,7 +9,7 @@ export type WatchMetrics = {
   settled: () => Promise<void>
 }
 
-type Deps = { history: HistoryCache; now?: () => Date; workers?: number }
+type Deps = { history: HistoryCache; now: () => Date; workers?: number }
 
 type Known = { metrics: SymbolMetrics; fetchedAt: number; withLevel: boolean }
 
@@ -18,7 +18,7 @@ export const STALE_MANY_MS = 30 * 60_000
 const WORKERS = 2
 
 export const createWatchMetrics = (deps: Deps): WatchMetrics => {
-  const nowMs = () => (deps.now ?? (() => new Date()))().getTime()
+  const nowMs = () => deps.now().getTime()
   const workers = deps.workers ?? WORKERS
   const known = new Map<string, Known>()
   const triedAt = new Map<string, number>()

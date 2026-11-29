@@ -12,6 +12,8 @@ test('Should name each symbol the way Twelve Data does, and leave out the market
   expect(twelveSymbol('ES=F')).toBeNull()
 })
 
+const now = () => new Date('2026-11-25T01:00:00Z')
+
 const answer = {
   meta: { symbol: 'AAPL', currency: 'USD', exchange: 'NASDAQ', exchange_timezone: 'America/New_York' },
   values: [
@@ -39,11 +41,12 @@ test('Should ask with the key for the whole daily history and fail clearly witho
     },
     apiUrl: 'https://api.twelvedata.com',
     key: async () => 'k123',
+    now,
   })
   expect((await twelve.history('AAPL')).bars).toHaveLength(2)
   expect(asked).toEqual(['https://api.twelvedata.com/time_series?symbol=AAPL&interval=1day&outputsize=5000&order=asc&apikey=k123'])
   await expect(twelve.history('SAN.MC')).rejects.toMatchObject({ kind: 'not_found' })
-  const keyless = createTwelveData({ fetch: async () => ({ status: 200, text: async () => '{}' }), apiUrl: 'x', key: async () => null })
+  const keyless = createTwelveData({ fetch: async () => ({ status: 200, text: async () => '{}' }), apiUrl: 'x', key: async () => null, now })
   await expect(keyless.history('AAPL')).rejects.toMatchObject({ kind: 'unavailable' })
 })
 
@@ -52,11 +55,12 @@ test('Should fail clearly when Twelve Data answers with an error', async () => {
     fetch: async () => ({ status: 200, text: async () => JSON.stringify({ status: 'error', code: 429, message: 'limit' }) }),
     apiUrl: 'x',
     key: async () => 'k',
+    now,
   })
   await expect(twelve.history('AAPL')).rejects.toMatchObject({ kind: 'unavailable' })
 })
 
 test('Should fail as unavailable when Twelve Data answers with a broken body', async () => {
-  const twelve = createTwelveData({ fetch: async () => ({ status: 200, text: async () => '{"status": "ok", "val' }), apiUrl: 'x', key: async () => 'k' })
+  const twelve = createTwelveData({ fetch: async () => ({ status: 200, text: async () => '{"status": "ok", "val' }), apiUrl: 'x', key: async () => 'k', now })
   await expect(twelve.history('AAPL')).rejects.toMatchObject({ kind: 'unavailable' })
 })

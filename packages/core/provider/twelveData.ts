@@ -50,7 +50,9 @@ export const parseTwelveSeries = (json: unknown, symbol: string, fetchedAt: stri
   }
 }
 
-export const createTwelveData = (deps: { fetch: TwelveFetch; apiUrl: string; key: () => Promise<string | null>; now?: () => Date }): BackupSource => {
+type Deps = { fetch: TwelveFetch; apiUrl: string; key: () => Promise<string | null>; now: () => Date }
+
+export const createTwelveData = (deps: Deps): BackupSource => {
   const history = async (symbol: string): Promise<History> => {
     const key = await deps.key()
     if (!key) throw providerError('unavailable', 'No Twelve Data key')
@@ -66,7 +68,7 @@ export const createTwelveData = (deps: { fetch: TwelveFetch; apiUrl: string; key
         throw providerError('unavailable', 'Twelve Data sent a broken answer')
       })
     if (json.status !== 'ok') throw providerError('unavailable', 'Twelve Data refused the request')
-    return parseTwelveSeries(json, symbol, (deps.now ?? (() => new Date()))().toISOString())
+    return parseTwelveSeries(json, symbol, deps.now().toISOString())
   }
   return { name: TWELVE_DATA, history }
 }

@@ -84,7 +84,7 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
 
   const backupKey = createBackupKey({ store: secrets('backup') })
 
-  const twelveData = createTwelveData({ fetch: http, apiUrl: options.apis.twelveData, key: backupKey.get })
+  const twelveData = createTwelveData({ fetch: http, apiUrl: options.apis.twelveData, key: backupKey.get, now: today })
 
   const quotes = createQuoteCache({ fetch: provider.quotes, now: today })
 
@@ -157,7 +157,7 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
 
   const api = createApi({
     history: historyCache,
-    metrics: createWatchMetrics({ history: historyCache }),
+    metrics: createWatchMetrics({ history: historyCache, now: today }),
     provider: { ...provider, quotes: quotes.get },
     state: watchedState,
     google: googleSync,

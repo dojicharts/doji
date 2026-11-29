@@ -37,6 +37,9 @@ const makeDoji = (over: Partial<DojiOptions> = {}, memory: Parameters<typeof cre
   return { ...platform, doji, ask, errors }
 }
 
+// Lets what runs in the background finish: the memory ports answer without waiting for anything.
+const settled = () => new Promise<void>((done) => setTimeout(done, 0))
+
 const telegramBot = (url: string) =>
   url.startsWith('https://telegram.test/') ? answerOf({ ok: true, result: { username: 'doji_bot' } }) : answerOf({}, 404)
 
@@ -113,6 +116,35 @@ test('Should still ask Twelve Data for backup histories while offline', async ()
     expect(await ask('GET', '/api/history?symbol=AAPL')).toMatchObject({ status: 502 })
   }
   expect(asked.map(({ url }) => new URL(url).host)).toEqual(['twelve.test'])
+})
+
+test("Should tell how old a history of the watchlist is by the platform's clock", async () => {
+  const { ask, advance, asked } = makeDoji({}, { now: Date.parse('2030-01-01T12:00:00Z'), answer: () => answerOf(chart) })
+  const metrics = () => ask('GET', '/api/watchlist/metrics?symbols=AAPL')
+  expect(await metrics()).toMatchObject({ body: { pending: 1 } })
+  await settled()
+  advance(60_000)
+  expect(await metrics()).toMatchObject({ body: { pending: 0 } })
+  advance(40 * 60_000)
+  expect(await metrics()).toMatchObject({ body: { pending: 1 } })
+  await settled()
+  expect(asked).toHaveLength(2)
+})
+
+test("Should date a backup history by the platform's clock", async () => {
+  const series = { status: 'ok', values: [{ datetime: '2029-12-31', open: '1', high: '1', low: '1', close: '1' }] }
+  const { ask } = makeDoji(
+    {},
+    {
+      now: Date.parse('2030-01-01T12:00:00Z'),
+      answer: (url) => (url.startsWith('https://twelve.test/') ? answerOf(series) : answerOf({}, 500)),
+    },
+  )
+  await ask('PUT', '/api/backup', { key: 'k'.repeat(32) })
+  const history = () => ask('GET', '/api/history?symbol=AAPL')
+  await history()
+  await history()
+  expect(await history()).toMatchObject({ status: 200, body: { source: 'Twelve Data', fetchedAt: '2030-01-01T12:00:00.000Z' } })
 })
 
 test('Should send the Google sign-in back to the address it is given', async () => {
