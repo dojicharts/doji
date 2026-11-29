@@ -30,3 +30,41 @@ export type SecretRecord = {
 
 // Keys and sessions, each kept apart from the settings and from the other files.
 export type Secrets = (name: SecretName) => SecretRecord
+
+export type HttpRequest = { method?: string; headers?: Record<string, string>; body?: string }
+
+export type HttpAnswer = {
+  status: number
+  headers: { get: (name: string) => string | null }
+  json: () => Promise<unknown>
+  text: () => Promise<string>
+  arrayBuffer: () => Promise<ArrayBuffer>
+}
+
+// Rejects when no answer comes, and gives up on one that takes too long.
+export type Http = (url: string, request?: HttpRequest) => Promise<HttpAnswer>
+
+export type SocketEvent = { data?: unknown }
+
+export type SocketLike = {
+  send: (data: string) => void
+  close: () => void
+  addEventListener: (type: 'open' | 'message' | 'close' | 'error', listener: (event: SocketEvent) => void) => void
+}
+
+export type OpenSocket = (url: string) => SocketLike
+
+export type Clock = {
+  // Milliseconds since 1970.
+  now: () => number
+  setTimer: (run: () => void, ms: number) => unknown
+  clearTimer: (timer: unknown) => void
+  // Runs again and again until the returned function is called.
+  every: (run: () => void, ms: number) => () => void
+}
+
+// What Yahoo asks for before it answers about a company: a word, and the cookie it goes with. `headers` carry that
+// cookie, and are empty where the platform keeps and sends cookies by itself.
+export type YahooSession = { crumb: string; headers: Record<string, string> }
+
+export type OpenYahooSession = () => Promise<YahooSession>

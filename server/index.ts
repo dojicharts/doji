@@ -8,26 +8,30 @@ import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'
 import { createAlertBus, createAlertStreamRoute } from './alertStream'
 import { folder, jsonFile } from './files'
+import { createNodeClock } from './node/clock'
 import { createNodeFiles } from './node/files'
+import { createNodeHttp } from './node/http'
 import { createNodeSecrets } from './node/secrets'
+import { openNodeSocket } from './node/socket'
+import { createNodeYahooSession } from './node/yahooSession'
 import { createHistoryCache } from './historyCache'
 import { createLiveHub } from './liveHub'
 import { withTimeout } from './net'
 import { LOGO_SOURCES_VERSION, fallbackLogoUrl, finnhubLogoUrl, isUsableLogo } from './logoSources'
-import { type ImageFetchLike, createImageFetcher, createLogoStore } from './logoStore'
-import { type EarningsFetch, createEarningsSource } from './provider/earnings'
-import { type DataProvider, type FetchLike, createYahooProvider, providerError } from './provider/yahoo'
-import { type SocketLike, createYahooStream } from './provider/yahooStream'
+import { createImageFetcher, createLogoStore } from './logoStore'
+import { createEarningsSource } from './provider/earnings'
+import { type DataProvider, createYahooProvider, providerError } from './provider/yahoo'
+import { createYahooStream } from './provider/yahooStream'
 import { createQuoteCache } from './quoteCache'
 import { newId, randomBytes } from './random'
 import { createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
-import { type GoogleErrorKind, type GoogleFetch, createGoogleAuth, isGoogleError } from './googleAuth'
+import { type GoogleErrorKind, createGoogleAuth, isGoogleError } from './googleAuth'
 import { GOOGLE_CALLBACK_PATH, googleClientFrom, googleUrlsFrom } from './googleClient'
 import { createDrive } from './googleDrive'
 import { callbackPage, createGoogleSync, trackSaves } from './googleSync'
 import { type StateStore, createStateStore } from './stateStore'
 import { createStreamRoute } from './streamRoute'
-import { type TelegramFetch, createTelegram } from './telegram'
+import { createTelegram } from './telegram'
 import { HOST, serverPort, testHooksOn } from './serverEnv'
 import { createWatchMetrics } from './watchMetrics'
 import { createProfileSource } from './provider/profile'
@@ -44,25 +48,25 @@ const dataDir = resolve(process.env.DOJI_DATA_DIR ?? 'data')
 const distDir = resolve('dist')
 const files = createNodeFiles(dataDir)
 const secrets = createNodeSecrets(dataDir)
+const clock = createNodeClock()
+const timers = { setTimer: clock.setTimer, clearTimer: clock.clearTimer }
+const today = (): Date => new Date(clock.now())
+const http = createNodeHttp(REQUEST_TIMEOUT_MS)
 
-const offlineFetch: FetchLike = async () => {
+const unreachable = async (): Promise<never> => {
   throw new Error('offline')
 }
 
-const networkFetch: FetchLike = withTimeout((url, init) => fetch(url, init), REQUEST_TIMEOUT_MS)
+// What DOJI_OFFLINE cuts off: Yahoo and the logos. Telegram and Google follow it too, unless their address is changed
+// for a test.
+const publicHttp = process.env.DOJI_OFFLINE ? unreachable : http
 
-const offlineImageFetch: ImageFetchLike = async () => {
-  throw new Error('offline')
-}
-
-const networkImageFetch: ImageFetchLike = withTimeout((url, init) => fetch(url, init), REQUEST_TIMEOUT_MS)
-
-const fetchLogo = createImageFetcher(process.env.DOJI_OFFLINE ? offlineImageFetch : networkImageFetch)
+const fetchLogo = createImageFetcher(publicHttp)
 
 const yahoo = createYahooProvider({
-  fetch: process.env.DOJI_OFFLINE ? offlineFetch : networkFetch,
-  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
-  now: () => new Date(),
+  fetch: publicHttp,
+  sleep: (ms) => new Promise((done) => clock.setTimer(done, ms)),
+  now: today,
 })
 
 const testYahoo = { down: false }
@@ -80,45 +84,22 @@ const provider: DataProvider = testHooksOn(process.env)
 const backupKey = createBackupKey({ store: secrets('backup') })
 
 const twelveData = createTwelveData({
-  fetch: (url) => fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+  fetch: http,
   apiUrl: process.env.DOJI_TWELVE_API ?? 'https://api.twelvedata.com',
   key: backupKey.get,
 })
 
-const quotes = createQuoteCache({ fetch: provider.quotes, now: () => new Date() })
+const quotes = createQuoteCache({ fetch: provider.quotes, now: today })
 
-const offlineEarningsFetch: EarningsFetch = async () => {
-  throw new Error('offline')
-}
-
-const networkEarningsFetch: EarningsFetch = withTimeout((url, init) => fetch(url, init), REQUEST_TIMEOUT_MS)
-
-const stateStore = createStateStore(files, () => new Date())
-
-const telegramFetch: TelegramFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
-
-const offlineTelegramFetch: TelegramFetch = async () => {
-  throw new Error('offline')
-}
+const stateStore = createStateStore(files, today)
 
 const telegram = createTelegram({
-  fetch: process.env.DOJI_OFFLINE && !process.env.DOJI_TELEGRAM_API ? offlineTelegramFetch : telegramFetch,
+  fetch: process.env.DOJI_OFFLINE && !process.env.DOJI_TELEGRAM_API ? unreachable : http,
   apiUrl: process.env.DOJI_TELEGRAM_API ?? 'https://api.telegram.org',
   store: secrets('telegram'),
 })
 
-const timers = {
-  setTimer: (run: () => void, ms: number): unknown => setTimeout(run, ms),
-  clearTimer: (timer: unknown): void => clearTimeout(timer as ReturnType<typeof setTimeout>),
-}
-
-const networkGoogleFetch: GoogleFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
-
-const offlineGoogleFetch: GoogleFetch = async () => {
-  throw new Error('offline')
-}
-
-const googleFetch = process.env.DOJI_OFFLINE && !process.env.DOJI_GOOGLE_API ? offlineGoogleFetch : networkGoogleFetch
+const googleFetch = process.env.DOJI_OFFLINE && !process.env.DOJI_GOOGLE_API ? unreachable : http
 
 const googleClient = googleClientFrom(process.env)
 
@@ -131,7 +112,7 @@ const googleSync = createGoogleSync({
     urls: googleUrls,
     redirectUri: `http://${HOST}:${PORT}${GOOGLE_CALLBACK_PATH}`,
     fetch: googleFetch,
-    now: () => Date.now(),
+    now: clock.now,
     randomBytes,
   }),
   makeDrive: (token) => createDrive({ fetch: googleFetch, api: googleUrls.api, token }),
@@ -140,7 +121,7 @@ const googleSync = createGoogleSync({
   base: jsonFile(files, 'google-synced.json'),
   version: packageJson.version,
   onReplaced: (state) => alertMonitor.stateSaved(state),
-  now: () => Date.now(),
+  now: clock.now,
   ...timers,
 })
 
@@ -148,7 +129,7 @@ const trackedState = trackSaves(stateStore, { beforeSave: () => googleSync.befor
 
 const alertBus = createAlertBus()
 
-const historyCache = createHistoryCache({ provider, files: folder(files, 'cache'), now: () => new Date() })
+const historyCache = createHistoryCache({ provider, files: folder(files, 'cache'), now: today })
 
 const alertMonitor = createAlertMonitor({
   read: trackedState.read,
@@ -168,11 +149,8 @@ const alertMonitor = createAlertMonitor({
       telegram.send(alertMessage(alert)).catch(() => undefined)
     })
   },
-  now: () => new Date(),
-  every: (run, ms) => {
-    const timer = setInterval(run, ms)
-    return () => clearInterval(timer)
-  },
+  now: today,
+  every: clock.every,
   newId,
 })
 
@@ -184,7 +162,12 @@ const watchedState: StateStore = {
   save: followSaves(trackedState.save, (state) => alertMonitor.stateSaved(state)),
 }
 
-const summary = createYahooSummary({ fetch: process.env.DOJI_OFFLINE ? offlineEarningsFetch : networkEarningsFetch })
+const summary = createYahooSummary({
+  fetch: publicHttp,
+  openSession: createNodeYahooSession(
+    process.env.DOJI_OFFLINE ? unreachable : withTimeout((url, init) => fetch(url, init), REQUEST_TIMEOUT_MS),
+  ),
+})
 
 const api = createApi({
   history: historyCache,
@@ -194,9 +177,9 @@ const api = createApi({
   google: googleSync,
   telegram,
   ...(testHooksOn(process.env) ? { testPrices: (prices: Record<string, number>) => alertMonitor.check(prices) } : {}),
-  news: createNewsCache({ fetchNews: provider.news, now: () => new Date() }),
+  news: createNewsCache({ fetchNews: provider.news, now: today }),
   backupKey,
-  backup: createBackupHistory({ backup: twelveData, now: () => new Date() }),
+  backup: createBackupHistory({ backup: twelveData, now: today }),
   ...(testHooksOn(process.env)
     ? {
         testYahoo: (down: boolean) => {
@@ -206,13 +189,12 @@ const api = createApi({
     : {}),
   profiles: createProfileSource({
     summary,
-    now: () => new Date(),
+    now: today,
     store: jsonFile(files, 'cache/profiles.json'),
   }),
   earnings: createEarningsSource({
-    fetch: process.env.DOJI_OFFLINE ? offlineEarningsFetch : networkEarningsFetch,
     summary,
-    now: () => new Date(),
+    now: today,
     store: jsonFile(files, 'cache/earnings.json'),
   }),
   logos: createLogoStore({
@@ -222,27 +204,17 @@ const api = createApi({
       return logo && isUsableLogo(url, logo) ? logo : null
     },
     files: folder(files, 'cache/logos'),
-    now: () => new Date(),
+    now: today,
     version: LOGO_SOURCES_VERSION,
   }),
 })
 
-const openSocket = (url: string): SocketLike => {
-  const socket = new WebSocket(url)
-  return {
-    send: (data) => socket.send(data),
-    close: () => socket.close(),
-    addEventListener: (type, listener) =>
-      socket.addEventListener(type, (event) => listener({ data: 'data' in event ? event.data : undefined })),
-  }
-}
-
-const liveHub = createLiveHub({ now: () => Date.now(), watch: (symbols) => liveStream?.setSymbols(symbols), ...timers })
+const liveHub = createLiveHub({ now: clock.now, watch: (symbols) => liveStream?.setSymbols(symbols), ...timers })
 
 const liveStream = process.env.DOJI_OFFLINE
   ? null
   : createYahooStream({
-      connect: openSocket,
+      connect: openNodeSocket,
       onTick: liveHub.push,
       onError: (error) => console.error('Could not read a live price from Yahoo:', error),
       ...timers,

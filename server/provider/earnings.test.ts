@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { type EarningsFetch, NO_EARNINGS, createEarningsSource, parseEarnings } from './earnings'
+import { type CookieFetch, createNodeYahooSession } from '../node/yahooSession'
+import { NO_EARNINGS, createEarningsSource, parseEarnings } from './earnings'
+import { createYahooSummary } from './yahooSummary'
 
 const aapl: unknown = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'earnings-aapl.json'), 'utf8'))
 const NOW = new Date('2026-11-24T12:00:00Z')
@@ -68,9 +70,12 @@ test('Should drop a next date that has already gone by and read an answer withou
 
 type Answer = { status: number; body?: string; cookies?: string[] }
 
+// Yahoo as the server asks it: with the session opened on Node.
+const summaryOver = (fetch: CookieFetch) => createYahooSummary({ fetch, openSession: createNodeYahooSession(fetch) })
+
 const fakeYahoo = (answers: (url: string, init: { headers: Record<string, string> }) => Answer) => {
   const calls: { url: string; cookie?: string }[] = []
-  const fetch: EarningsFetch = async (url, init) => {
+  const fetch: CookieFetch = async (url, init) => {
     calls.push({ url, cookie: init.headers.Cookie })
     const answer = answers(url, init)
     return {
@@ -99,7 +104,7 @@ const yahoo = (crumbs: string[], summary: (call: number) => Answer = () => ({ st
 test('Should get a cookie and a crumb once and ask Yahoo for the earnings with both', async () => {
   const { fetch, calls } = yahoo(['c1'])
   let clock = NOW.getTime()
-  const source = createEarningsSource({ fetch, now: () => new Date(clock) })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => new Date(clock) })
   expect((await source.get('AAPL')).next).toBe('2027-01-28')
   clock += 60_000
   await source.get('MSFT')
@@ -114,7 +119,7 @@ test('Should get a cookie and a crumb once and ask Yahoo for the earnings with b
 
 test('Should get a new crumb once when Yahoo refuses the old one', async () => {
   const { fetch, calls } = yahoo(['old', 'new'], (call) => (call === 1 ? { status: 401 } : { status: 200, body: JSON.stringify(aapl) }))
-  const source = createEarningsSource({ fetch, now: () => NOW })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => NOW })
   expect((await source.get('AAPL')).past).toHaveLength(4)
   expect(calls.filter((call) => call.url.includes('quoteSummary')).at(-1)?.url).toContain('crumb=new')
 })
@@ -122,7 +127,7 @@ test('Should get a new crumb once when Yahoo refuses the old one', async () => {
 test('Should keep the earnings of a symbol for twelve hours', async () => {
   const { fetch, calls } = yahoo(['c1'])
   let clock = NOW.getTime()
-  const source = createEarningsSource({ fetch, now: () => new Date(clock) })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => new Date(clock) })
   await source.get('AAPL')
   clock += 11 * 3_600_000
   await source.get('aapl')
@@ -136,8 +141,8 @@ test('Should answer with no earnings, and with what it had before, when Yahoo fa
   let failing = false
   let clock = NOW.getTime()
   const { fetch } = yahoo(['c1'], () => (failing ? { status: 500 } : { status: 200, body: JSON.stringify(aapl) }))
-  const source = createEarningsSource({ fetch, now: () => new Date(clock) })
-  expect(await createEarningsSource({ fetch: async () => Promise.reject(new Error('offline')), now: () => NOW }).get('AAPL')).toEqual(
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => new Date(clock) })
+  expect(await createEarningsSource({ summary: summaryOver(async () => Promise.reject(new Error('offline'))), now: () => NOW }).get('AAPL')).toEqual(
     NO_EARNINGS,
   )
   await source.get('AAPL')
@@ -149,7 +154,7 @@ test('Should answer with no earnings, and with what it had before, when Yahoo fa
 test('Should not hand out as next a date that went by while it was kept, and count it as reported with its timing', async () => {
   let clock = Date.parse('2027-01-28T20:00:00Z')
   const { fetch } = yahoo(['c1'])
-  const source = createEarningsSource({ fetch, now: () => new Date(clock) })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => new Date(clock) })
   expect((await source.get('AAPL')).next).toBe('2027-01-28')
   clock += 9 * 3_600_000
   const moved = {
@@ -168,7 +173,7 @@ test('Should ask Yahoo once when the same symbol is asked for twice at the same 
     summaries += 1
     return summaries === 1 ? { status: 200, body: JSON.stringify(aapl) } : { status: 500 }
   })
-  const source = createEarningsSource({ fetch, now: () => NOW })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => NOW })
   const [first, second] = await Promise.all([source.get('AAPL'), source.get('aapl')])
   expect(summaries).toBe(1)
   expect(second).toEqual(first)
@@ -187,7 +192,7 @@ test('Should start from the earnings kept on disk and keep there what it asks fo
   const kept = { AAPL: { at: NOW.getTime() - 3_600_000, earnings: { past: ['2026-11-02'], next: '2027-01-28', nextIsEstimate: false } } }
   const { box, store } = memoryStore(kept)
   const { fetch, calls } = yahoo(['c1'])
-  const source = createEarningsSource({ fetch, now: () => NOW, store })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => NOW, store })
   expect((await source.get('AAPL')).past).toEqual(['2026-11-02'])
   expect(calls).toHaveLength(0)
   await source.get('MSFT')
@@ -196,7 +201,7 @@ test('Should start from the earnings kept on disk and keep there what it asks fo
 
 test('Should give what it already has and fetch the rest in the background, a few at a time', async () => {
   const { fetch, calls } = yahoo(['c1'])
-  const source = createEarningsSource({ fetch, now: () => NOW })
+  const source = createEarningsSource({ summary: summaryOver(fetch), now: () => NOW })
   await source.get('AAPL')
   expect(source.peek('AAPL')?.next).toBe('2027-01-28')
   expect(source.peek('MSFT')).toBeNull()

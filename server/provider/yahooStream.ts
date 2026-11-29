@@ -1,18 +1,13 @@
 import type { LiveTick } from '../../shared/types'
+import type { OpenSocket, SocketEvent, SocketLike } from '../ports'
 import { decodeTick } from './pricing'
 
-export type SocketEvent = { data?: unknown }
-
-export type SocketLike = {
-  send: (data: string) => void
-  close: () => void
-  addEventListener: (type: 'open' | 'message' | 'close' | 'error', listener: (event: SocketEvent) => void) => void
-}
+export type { SocketEvent, SocketLike }
 
 export type TickStream = { setSymbols: (symbols: string[]) => void }
 
 type StreamDeps = {
-  connect: (url: string) => SocketLike
+  connect: OpenSocket
   onTick: (tick: LiveTick) => void
   // Told why a message could not be read, once per connection: a change of format at Yahoo spoils every one of them.
   onError: (error: unknown) => void

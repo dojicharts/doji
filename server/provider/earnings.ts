@@ -1,7 +1,5 @@
 import type { Earnings, EarningsTiming } from '../../shared/types'
-import { type SummaryFetch, type YahooSummary, createYahooSummary } from './yahooSummary'
-
-export type EarningsFetch = SummaryFetch
+import type { YahooSummary } from './yahooSummary'
 
 export type EarningsSource = {
   get: (symbol: string) => Promise<Earnings>
@@ -112,16 +110,10 @@ const asOf = (earnings: Earnings, now: Date): Earnings => {
   return { ...kept, past, next: null, nextIsEstimate: false }
 }
 
-export const createEarningsSource = (deps: {
-  fetch: EarningsFetch
-  now: () => Date
-  store?: EarningsStore
-  summary?: YahooSummary
-}): EarningsSource => {
+export const createEarningsSource = (deps: { summary: YahooSummary; now: () => Date; store?: EarningsStore }): EarningsSource => {
   const kept = new Map<string, Kept>()
   const waiting = new Set<string>()
   const running = new Map<string, Promise<Earnings>>()
-  const summary = deps.summary ?? createYahooSummary({ fetch: deps.fetch })
   let saving: Promise<void> = Promise.resolve()
   const loaded = (deps.store?.load() ?? Promise.resolve(null))
     .then((raw) => keptFrom(raw).forEach(([symbol, entry]) => kept.set(symbol, entry)))
@@ -140,7 +132,7 @@ export const createEarningsSource = (deps: {
   }
 
   const ask = async (symbol: string): Promise<Earnings> => {
-    const raw = await summary.ask(symbol, 'calendarEvents,earnings')
+    const raw = await deps.summary.ask(symbol, 'calendarEvents,earnings')
     return raw === null ? NO_EARNINGS : parseEarnings(raw, deps.now())
   }
 
