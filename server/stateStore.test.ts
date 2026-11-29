@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import { normalizeState } from '../shared/normalizeState'
 import { docOf } from '../shared/stateDoc'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../shared/types'
+import { createNodeFiles } from './node/files'
 import { type LocalStateFile, createStateStore } from './stateStore'
 
 const validLine: TrendLine = {
@@ -23,7 +24,7 @@ const makeStore = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'doji-state-'))
   const file = join(dir, 'nested', 'state.json')
   let clock = new Date(2026, 10, 23, 12, 0, 0).getTime()
-  const store = createStateStore(file, () => new Date(clock))
+  const store = createStateStore(createNodeFiles(join(dir, 'nested')), () => new Date(clock))
   const advanceSeconds = (seconds: number) => {
     clock += seconds * 1000
   }
@@ -207,7 +208,7 @@ test('Should keep the newest replaced copies even when many are made in one seco
 test('Should tell replaced copies from daily ones whatever the file is called', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'doji-state-'))
   let clock = new Date(2026, 10, 23, 9, 0, 0).getTime()
-  const store = createStateStore(join(dir, 'my (state).json'), () => new Date(clock))
+  const store = createStateStore(createNodeFiles(dir), () => new Date(clock), 'my (state).json')
   await store.save(DEFAULT_STATE, 1)
   for (let turn = 0; turn < 12; turn += 1) {
     clock += 1000
@@ -454,9 +455,10 @@ test("Should refuse a page's older save once the file was changed from outside d
 })
 
 test('Should expect the revision on disk again after a restart', async () => {
-  const { store, file } = await makeStore()
+  const { store, dir } = await makeStore()
   await store.save(showing('KO'), 1, by(1))
-  expect(await createStateStore(file).save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
+  const restarted = createStateStore(createNodeFiles(dir), () => new Date())
+  expect(await restarted.save(showing('MSFT'), 1, by(2))).toEqual({ ok: false, reason: 'conflict' })
 })
 
 const lineageIn = async (file: string): Promise<unknown> => (JSON.parse(await readFile(file, 'utf8')) as { lineage?: unknown }).lineage

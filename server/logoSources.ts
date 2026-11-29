@@ -4,7 +4,7 @@ const FINNHUB_HOST = 'static2.finnhub.io'
 const FINNHUB_LOGOS = `https://${FINNHUB_HOST}/file/publicdatany/finnhubimage/stock_logo`
 const FINNHUB_MIN_SIZE = 500
 const NOT_A_STOCK = /[\^=]/
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 const PNG_HEADER_BYTES = 24
 const PNG_WIDTH_AT = 16
 const PNG_HEIGHT_AT = 20
@@ -18,8 +18,11 @@ export const fallbackLogoUrl: LogoSource = async (symbol) =>
   `https://financialmodelingprep.com/image-stock/${encodeURIComponent(symbol)}.png`
 
 const pngSize = ({ bytes, contentType }: Logo): { width: number; height: number } | null => {
-  const isPng = contentType === 'image/png' && bytes.length >= PNG_HEADER_BYTES && bytes.subarray(0, 8).equals(PNG_SIGNATURE)
-  return isPng ? { width: bytes.readUInt32BE(PNG_WIDTH_AT), height: bytes.readUInt32BE(PNG_HEIGHT_AT) } : null
+  const isPng = contentType === 'image/png' && bytes.length >= PNG_HEADER_BYTES && PNG_SIGNATURE.every((byte, at) => bytes[at] === byte)
+  if (!isPng) return null
+  // The bytes may be a part of a larger buffer, as Node's file reads are.
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return { width: view.getUint32(PNG_WIDTH_AT), height: view.getUint32(PNG_HEIGHT_AT) }
 }
 
 const isFromFinnhub = (url: string): boolean => {

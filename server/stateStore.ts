@@ -1,11 +1,9 @@
-import { access, copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
 import { mergeOver } from '../shared/mergeState'
 import { holdsLists, normalizeState } from '../shared/normalizeState'
 import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, isWhole, knownOf, unknownOf } from '../shared/stateDoc'
 import { isRecord } from '../shared/stateShape'
 import type { AppState } from '../shared/types'
-import { writeAtomic } from './atomicWrite'
+import type { Files } from './ports'
 import { newId } from './random'
 
 // A superseded save wrote nothing: the same page had already written a newer one. The lineage is that of the file
@@ -40,20 +38,12 @@ type Run = SaveBy & { from: number; last: number }
 const BACKUPS_KEPT = 7
 const REPLACED_KEPT = 10
 
-const isMissing = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'ENOENT'
-
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
 const localDay = (date: Date): string =>
   `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`
 
 const localTime = (date: Date): string => [date.getHours(), date.getMinutes(), date.getSeconds()].map(twoDigits).join('')
-
-const exists = (file: string): Promise<boolean> =>
-  access(file).then(
-    () => true,
-    () => false,
-  )
 
 const asRegExpText = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -106,28 +96,27 @@ const keptIn = (text: string, field: 'savedOn' | 'lineage'): string => {
   }
 }
 
-export const createStateStore = (file: string, now: () => Date = () => new Date()): LocalStateFile => {
-  const dir = dirname(file)
-  const backupPrefix = `${basename(file)}.bak-`
+// The file and the copies of it sit at the top of the files given.
+export const createStateStore = (files: Files, now: () => Date, file = 'state.json'): LocalStateFile => {
+  const backupPrefix = `${file}.bak-`
   const replacedPattern = new RegExp(`^${asRegExpText(backupPrefix)}\\d{4}-\\d{2}-\\d{2}-\\d{6}(-\\d+)?$`)
   let queue: Promise<unknown> = Promise.resolve()
   let run: Run | null = null
 
-  const readText = async (): Promise<string | null> => {
-    try {
-      return await readFile(file, 'utf8')
-    } catch (error) {
-      if (isMissing(error)) return null
-      throw error
-    }
-  }
+  const readText = (): Promise<string | null> => files.readText(file)
+
+  const exists = (name: string): Promise<boolean> =>
+    files.changedAt(name).then(
+      (at) => at !== null,
+      () => false,
+    )
 
   const parse = async (text: string | null): Promise<AppState> => {
     if (text === null) return normalizeState(null)
     try {
       return normalizeState(JSON.parse(text))
     } catch {
-      await copyFile(file, `${file}.corrupt-${Date.now()}`).catch(() => undefined)
+      await files.copy(file, `${file}.corrupt-${now().getTime()}`).catch(() => undefined)
       return normalizeState(null)
     }
   }
@@ -136,17 +125,17 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
 
   // The next copy made at the same second takes a higher number, so it never looks older than the ones before it.
   const replacedName = async (stem: string): Promise<string> => {
-    const taken = (await readdir(dir))
+    const taken = (await files.list(''))
       .filter((entry) => entry === stem || entry.startsWith(`${stem}-`))
       .map((entry) => Number(entry.slice(stem.length + 1)) || 1)
     return taken.length === 0 ? stem : `${stem}-${Math.max(...taken) + 1}`
   }
 
   const keepNewest = async (copies: string[], kept: number): Promise<void> => {
-    await Promise.all(copies.sort(byAge).slice(0, -kept).map((entry) => rm(join(dir, entry), { force: true })))
+    await Promise.all(copies.sort(byAge).slice(0, -kept).map((entry) => files.remove(entry)))
   }
 
-  const copiesKept = async (): Promise<string[]> => (await readdir(dir)).filter((entry) => entry.startsWith(backupPrefix))
+  const copiesKept = async (): Promise<string[]> => (await files.list('')).filter((entry) => entry.startsWith(backupPrefix))
 
   const rotate = async (): Promise<void> => {
     const copies = await copiesKept()
@@ -158,25 +147,25 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
   // takes the latest name among them and the next number.
   const timedName = async (moment: Date): Promise<string> => {
     const stem = `${backupPrefix}${localDay(moment)}-${localTime(moment)}`
-    const latest = (await readdir(dir)).filter((entry) => replacedPattern.test(entry)).sort(byAge).at(-1)
+    const latest = (await files.list('')).filter((entry) => replacedPattern.test(entry)).sort(byAge).at(-1)
     const kept = latest?.slice(0, stem.length)
     return replacedName(kept && byAge(kept, stem) > 0 ? kept : stem)
   }
 
   // Copied with the replaced ones: the daily copies would not keep it apart from the one made before a first save.
   const backUpAside = async (moment: Date): Promise<void> => {
-    await copyFile(file, join(dir, await timedName(moment)))
+    await files.copy(file, await timedName(moment))
     await rotate()
   }
 
   const backUp = async (moment: Date, always: boolean): Promise<void> => {
     const daily = `${backupPrefix}${localDay(moment)}`
-    const taken = await exists(join(dir, daily))
+    const taken = await exists(daily)
     if (taken && !always) return
     // What is replaced takes a timed name too when a later day has a copy, as after the clock went back: rotation
     // would count a daily copy for this day among the oldest and could drop it at once.
     const late = always && (await copiesKept()).some((entry) => !replacedPattern.test(entry) && byAge(entry, daily) > 0)
-    await copyFile(file, join(dir, taken || late ? await timedName(moment) : daily))
+    await files.copy(file, taken || late ? await timedName(moment) : daily)
     await rotate()
   }
 
@@ -209,10 +198,10 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
     // part that could not be read, start another, which tells them apart from the ones lost.
     const lineage = text !== null && holdsSettings(text) && !damaged ? keptIn(text, 'lineage') : newId()
     const { holds, fields } = write(raw)
-    await mkdir(dir, { recursive: true })
     if (damaged) await backUpAside(moment)
     else if (text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
-    await writeAtomic(file, JSON.stringify({ ...fields, rev, savedOn: today, lineage, doji: { holds } }, null, 2))
+    const written = JSON.stringify({ ...fields, rev, savedOn: today, lineage, doji: { holds } }, null, 2)
+    await files.write(file, written, { flushed: true })
     run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
     return { ok: true, rev, lineage }
   }
@@ -225,22 +214,16 @@ export const createStateStore = (file: string, now: () => Date = () => new Date(
 
   const keepCopy = (text: string): Promise<void> =>
     queued(async () => {
-      await mkdir(dir, { recursive: true })
-      await writeAtomic(join(dir, await timedName(now())), text)
+      await files.write(await timedName(now()), text, { flushed: true })
       await rotate()
     })
 
   // The file as it stands, and when its settings changed, if it holds any.
   const onFile = async (): Promise<{ text: string | null; changedAt: number | null }> => {
-    try {
-      const { mtimeMs } = await stat(file)
-      const text = await readFile(file, 'utf8')
-      // The defaults read in place of unreadable settings must never pass for this computer's.
-      return { text, changedAt: holdsSettings(text) ? mtimeMs : null }
-    } catch (error) {
-      if (isMissing(error)) return { text: null, changedAt: null }
-      throw error
-    }
+    const written = await files.changedAt(file)
+    const text = written === null ? null : await readText()
+    // The defaults read in place of unreadable settings must never pass for this computer's.
+    return { text, changedAt: text !== null && holdsSettings(text) ? written : null }
   }
 
   const changedAt = async (): Promise<number | null> => (await onFile()).changedAt

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { DEFAULT_STATE } from '../shared/types'
+import { createNodeFiles } from './node/files'
 import { createStateStore } from './stateStore'
 
 const calls = vi.hoisted(() => [] as string[])
@@ -28,7 +29,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 test('Should flush the state to disk before putting it in place', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'doji-state-'))
-  const store = createStateStore(join(dir, 'state.json'))
+  const store = createStateStore(createNodeFiles(dir), () => new Date())
   await store.save({ ...DEFAULT_STATE, symbol: 'KO' }, 1)
   expect(calls).toEqual(['sync state.json.tmp', 'rename state.json'])
   expect((await store.read()).symbol).toBe('KO')

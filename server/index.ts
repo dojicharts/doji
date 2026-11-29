@@ -1,14 +1,16 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import sirv from 'sirv'
 import packageJson from '../package.json' with { type: 'json' }
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'
 import { createAlertBus, createAlertStreamRoute } from './alertStream'
-import { writeAtomic } from './atomicWrite'
+import { folder, jsonFile } from './files'
+import { writeAtomic } from './node/atomicWrite'
+import { createNodeFiles } from './node/files'
 import { createHistoryCache } from './historyCache'
 import { createLiveHub } from './liveHub'
 import { withTimeout } from './net'
@@ -41,6 +43,7 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = 8000
 const dataDir = resolve(process.env.DOJI_DATA_DIR ?? 'data')
 const distDir = resolve('dist')
+const files = createNodeFiles(dataDir)
 
 const offlineFetch: FetchLike = async () => {
   throw new Error('offline')
@@ -99,11 +102,9 @@ const offlineEarningsFetch: EarningsFetch = async () => {
   throw new Error('offline')
 }
 
-const earningsFile = join(dataDir, 'cache', 'earnings.json')
-
 const networkEarningsFetch: EarningsFetch = withTimeout((url, init) => fetch(url, init), REQUEST_TIMEOUT_MS)
 
-const stateStore = createStateStore(join(dataDir, 'state.json'))
+const stateStore = createStateStore(files, () => new Date())
 
 const telegramFile = join(dataDir, 'telegram.json')
 
@@ -132,8 +133,6 @@ const timers = {
 }
 
 const googleFile = join(dataDir, 'google.json')
-
-const syncedFile = join(dataDir, 'google-synced.json')
 
 const networkGoogleFetch: GoogleFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
 
@@ -167,14 +166,7 @@ const googleSync = createGoogleSync({
     },
     clear: () => removeFile(googleFile),
   },
-  base: {
-    load: async () => JSON.parse(await readFile(syncedFile, 'utf8')),
-    save: async (copies) => {
-      await mkdir(dataDir, { recursive: true })
-      await writeAtomic(syncedFile, JSON.stringify(copies))
-    },
-    clear: () => removeFile(syncedFile),
-  },
+  base: jsonFile(files, 'google-synced.json'),
   version: packageJson.version,
   onReplaced: (state) => alertMonitor.stateSaved(state),
   now: () => Date.now(),
@@ -185,7 +177,7 @@ const trackedState = trackSaves(stateStore, { beforeSave: () => googleSync.befor
 
 const alertBus = createAlertBus()
 
-const historyCache = createHistoryCache({ provider, dir: join(dataDir, 'cache'), now: () => new Date() })
+const historyCache = createHistoryCache({ provider, files: folder(files, 'cache'), now: () => new Date() })
 
 const alertMonitor = createAlertMonitor({
   read: trackedState.read,
@@ -223,8 +215,6 @@ const watchedState: StateStore = {
 
 const summary = createYahooSummary({ fetch: process.env.DOJI_OFFLINE ? offlineEarningsFetch : networkEarningsFetch })
 
-const profilesFile = join(dataDir, 'cache', 'profiles.json')
-
 const api = createApi({
   history: historyCache,
   metrics: createWatchMetrics({ history: historyCache }),
@@ -246,25 +236,13 @@ const api = createApi({
   profiles: createProfileSource({
     summary,
     now: () => new Date(),
-    store: {
-      load: async () => JSON.parse(await readFile(profilesFile, 'utf8')),
-      save: async (data) => {
-        await mkdir(dirname(profilesFile), { recursive: true })
-        await writeAtomic(profilesFile, JSON.stringify(data))
-      },
-    },
+    store: jsonFile(files, 'cache/profiles.json'),
   }),
   earnings: createEarningsSource({
     fetch: process.env.DOJI_OFFLINE ? offlineEarningsFetch : networkEarningsFetch,
     summary,
     now: () => new Date(),
-    store: {
-      load: async () => JSON.parse(await readFile(earningsFile, 'utf8')),
-      save: async (data) => {
-        await mkdir(dirname(earningsFile), { recursive: true })
-        await writeAtomic(earningsFile, JSON.stringify(data))
-      },
-    },
+    store: jsonFile(files, 'cache/earnings.json'),
   }),
   logos: createLogoStore({
     sources: [finnhubLogoUrl, provider.logoUrl, fallbackLogoUrl],
@@ -272,7 +250,7 @@ const api = createApi({
       const logo = await fetchLogo(url)
       return logo && isUsableLogo(url, logo) ? logo : null
     },
-    dir: join(dataDir, 'cache', 'logos'),
+    files: folder(files, 'cache/logos'),
     now: () => new Date(),
     version: LOGO_SOURCES_VERSION,
   }),

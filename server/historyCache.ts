@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { History } from '../shared/types'
 import { addDays } from '../shared/dates'
+import { jsonFile } from './files'
+import type { Files } from './ports'
 import type { DataProvider } from './provider/yahoo'
 
 export type HistoryCache = {
@@ -79,19 +79,19 @@ export const mergeHistory = (cached: History, tail: History): History => {
   }
 }
 
-export const createHistoryCache = (deps: { provider: DataProvider; dir: string; now: () => Date }): HistoryCache => {
+export const createHistoryCache = (deps: { provider: DataProvider; files: Files; now: () => Date }): HistoryCache => {
   const inFlight = new Map<string, Promise<History>>()
   const memory = new Map<string, Entry>()
   const writtenAt = new Map<string, number>()
   const distrustedAt = new Map<string, number>()
 
-  const fileFor = (symbol: string): string => join(deps.dir, `${encodeURIComponent(symbol)}.json`)
+  const fileFor = (symbol: string): string => `${encodeURIComponent(symbol)}.json`
 
   const nowMs = (): number => deps.now().getTime()
 
   const readDisk = async (symbol: string): Promise<Entry | null> => {
     try {
-      const parsed: unknown = JSON.parse(await readFile(fileFor(symbol), 'utf8'))
+      const parsed = await jsonFile(deps.files, fileFor(symbol)).load()
       return isHistory(parsed) ? toEntry(parsed) : null
     } catch {
       return null
@@ -109,10 +109,9 @@ export const createHistoryCache = (deps: { provider: DataProvider; dir: string; 
   const write = async (symbol: string, entry: Entry, whole: boolean): Promise<void> => {
     const now = nowMs()
     if (!whole && now - (writtenAt.get(symbol) ?? 0) < DISK_WRITE_MS) return
-    const file = fileFor(symbol)
-    await mkdir(deps.dir, { recursive: true })
-    await writeFile(`${file}.tmp`, JSON.stringify({ ...entry.history, fullAt: new Date(entry.fullAt).toISOString() }))
-    await rename(`${file}.tmp`, file)
+    const saved = JSON.stringify({ ...entry.history, fullAt: new Date(entry.fullAt).toISOString() })
+    // Not flushed: a download made again costs less than waiting for the disk after each one.
+    await deps.files.write(fileFor(symbol), saved, { flushed: false })
     writtenAt.set(symbol, now)
   }
 

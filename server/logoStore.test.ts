@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { type ImageFetchLike, type Logo, createImageFetcher, createLogoStore, isAllowedLogoUrl } from './logoStore'
+import { createNodeFiles } from './node/files'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -33,7 +34,7 @@ const makeStore = async (sources: Source[], images: Record<string, Logo | null |
       if (image instanceof Error) throw image
       return image
     },
-    dir,
+    files: createNodeFiles(dir),
     now: () => new Date(clock),
   })
   const advance = (ms: number) => {
@@ -169,7 +170,7 @@ const LOGO_URL = 'https://s.yimg.com/lb/brands/150x150_apple.png'
 
 test('Should download an image with its content type', async () => {
   const { fetchImage, urls } = fetcherFor(response({ body: 'PNG' }))
-  expect(await fetchImage(LOGO_URL)).toEqual({ bytes: Buffer.from('PNG'), contentType: 'image/png' })
+  expect(await fetchImage(LOGO_URL)).toEqual({ bytes: new TextEncoder().encode('PNG'), contentType: 'image/png' })
   expect(urls).toEqual([LOGO_URL])
 })
 
@@ -203,7 +204,7 @@ const versioned = (dir: string, version: string | undefined, url: string, fetche
       fetched.push(asked)
       return asked.includes('missing') ? null : png(asked)
     },
-    dir,
+    files: createNodeFiles(dir),
     now: () => new Date('2026-11-24T10:00:00Z'),
     version,
   })

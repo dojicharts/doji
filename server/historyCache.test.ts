@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Bar, Dividend, History, Split } from '../shared/types'
 import { createHistoryCache, mergeHistory } from './historyCache'
+import { createNodeFiles } from './node/files'
 import { type DataProvider, isProviderError, providerError } from './provider/yahoo'
 
 const MINUTE = 60_000
@@ -39,7 +40,7 @@ const makeCache = async (responses: (History | Error)[], over: { dir?: string } 
     logoUrl: async () => null,
     news: async () => [],
   }
-  const cache = createHistoryCache({ provider, dir, now: () => new Date(clock) })
+  const cache = createHistoryCache({ provider, files: createNodeFiles(dir), now: () => new Date(clock) })
   const advance = (ms: number) => {
     clock += ms
   }
@@ -116,7 +117,7 @@ test('Should read the cache from disk again after a restart', async () => {
       logoUrl: async () => null,
       news: async () => [],
     },
-    dir: first.dir,
+    files: createNodeFiles(first.dir),
     now: () => new Date('2026-11-23T20:00:05Z'),
   })
   expect((await restarted.get('AAPL')).bars).toEqual(full.bars)
@@ -307,7 +308,7 @@ test('Should remember after a restart when the last full download was', async ()
   first.advance(11 * HOUR)
   await first.cache.get('AAPL')
   first.advance(2 * HOUR)
-  const restarted = createHistoryCache({ provider: first.provider, dir: first.dir, now: first.now })
+  const restarted = createHistoryCache({ provider: first.provider, files: createNodeFiles(first.dir), now: first.now })
   await restarted.get('AAPL')
   expect(first.calls.map((call) => call.fromDate)).toEqual([undefined, '2026-11-10', undefined])
 })
@@ -318,7 +319,7 @@ test('Should not hand out when the last full download was', async () => {
   expect(Object.keys(answered).sort()).toEqual(['bars', 'dividends', 'fetchedAt', 'info', 'splits', 'stale'])
   const restarted = createHistoryCache({
     provider: { history: async () => full, search: async () => [], quotes: async () => [], logoUrl: async () => null, news: async () => [] },
-    dir,
+    files: createNodeFiles(dir),
     now: () => new Date('2026-11-23T20:00:05Z'),
   })
   expect(Object.keys(await restarted.get('AAPL')).sort()).toEqual(['bars', 'dividends', 'fetchedAt', 'info', 'splits', 'stale'])

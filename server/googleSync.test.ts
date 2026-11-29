@@ -9,6 +9,7 @@ import { type AppState, DEFAULT_STATE, type HorizontalLine } from '../shared/typ
 import { createAlertMonitor } from './alertMonitor'
 import { type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { Drive, DriveFile } from './googleDrive'
+import { createNodeFiles } from './node/files'
 import { type SaveOutcome, createStateStore } from './stateStore'
 import { callbackPage, createGoogleSync, decideSync, driveTextOf, hashOf, summaryOf, trackSaves } from './googleSync'
 
@@ -2229,13 +2230,14 @@ test('Should not hold against a new sign-in a wait begun before it', async () =>
 
 // A computer over a real settings file, so that its revisions are the ones its pages are given.
 const onDisk = async (google: Google) => {
-  const file = join(await mkdtemp(join(tmpdir(), 'doji-sync-')), 'state.json')
+  const dir = await mkdtemp(join(tmpdir(), 'doji-sync-'))
+  const file = join(dir, 'state.json')
   const clock = { at: NOW }
   const record = { saved: null as unknown, refuses: false }
   const synced = { saved: null as unknown }
   // Starting doji again keeps nothing but the three files.
   const start = () => {
-    const store = createStateStore(file, () => new Date(clock.at))
+    const store = createStateStore(createNodeFiles(dir), () => new Date(clock.at))
     const { auth } = fakeAuth(google, clock)
     const sync = createGoogleSync({
       client: CLIENT,

@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { jsonFile } from './files'
+import type { Files } from './ports'
 
-export type Logo = { bytes: Buffer; contentType: string }
+export type Logo = { bytes: Uint8Array; contentType: string }
 
 export type LogoStore = { get: (symbol: string) => Promise<Logo | null> }
 
@@ -44,7 +44,7 @@ export const createImageFetcher =
     const response = await fetchLike(url, { headers: IMAGE_HEADERS })
     const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     if (response.status !== 200 || !IMAGE_TYPES.includes(contentType)) return null
-    const bytes = Buffer.from(await response.arrayBuffer())
+    const bytes = new Uint8Array(await response.arrayBuffer())
     if (bytes.length === 0 || bytes.length > MAX_BYTES) return null
     return { bytes, contentType }
   }
@@ -52,21 +52,21 @@ export const createImageFetcher =
 export const createLogoStore = (deps: {
   sources: LogoSource[]
   fetchImage: (url: string) => Promise<Logo | null>
-  dir: string
+  files: Files
   now: () => Date
   version?: string
 }): LogoStore => {
   const inFlight = new Map<string, Promise<Logo | null>>()
   let queue: Promise<unknown> = Promise.resolve()
 
-  const pathsFor = (symbol: string) => {
-    const base = join(deps.dir, encodeURIComponent(symbol))
+  const namesFor = (symbol: string) => {
+    const base = encodeURIComponent(symbol)
     return { image: `${base}.img`, meta: `${base}.json` }
   }
 
   const readMeta = async (symbol: string): Promise<Meta | null> => {
     try {
-      const parsed = JSON.parse(await readFile(pathsFor(symbol).meta, 'utf8')) as Partial<Meta> | null
+      const parsed = (await jsonFile(deps.files, namesFor(symbol).meta).load()) as Partial<Meta> | null
       if (!parsed || typeof parsed.fetchedAt !== 'string') return null
       return {
         fetchedAt: parsed.fetchedAt,
@@ -81,23 +81,18 @@ export const createLogoStore = (deps: {
   const readSaved = async (symbol: string, meta: Meta | null): Promise<Logo | null> => {
     if (!meta?.contentType) return null
     try {
-      return { bytes: await readFile(pathsFor(symbol).image), contentType: meta.contentType }
+      const bytes = await deps.files.readBytes(namesFor(symbol).image)
+      return bytes ? { bytes, contentType: meta.contentType } : null
     } catch {
       return null
     }
   }
 
-  const writeAtomic = async (file: string, content: string | Buffer): Promise<void> => {
-    await writeFile(`${file}.tmp`, content)
-    await rename(`${file}.tmp`, file)
-  }
-
   const save = async (symbol: string, logo: Logo | null): Promise<void> => {
-    const paths = pathsFor(symbol)
-    await mkdir(deps.dir, { recursive: true })
-    if (logo) await writeAtomic(paths.image, logo.bytes)
+    const names = namesFor(symbol)
+    if (logo) await deps.files.write(names.image, logo.bytes, { flushed: false })
     const meta: Meta = { fetchedAt: deps.now().toISOString(), contentType: logo?.contentType ?? null, version: deps.version }
-    await writeAtomic(paths.meta, JSON.stringify(meta))
+    await deps.files.write(names.meta, JSON.stringify(meta), { flushed: false })
   }
 
   const lookup = async (symbol: string): Promise<Lookup> => {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { trackSaves } from '../../server/googleSync'
+import { createNodeFiles } from '../../server/node/files'
 import { type ApiResult, createApi } from '../../server/routes'
 import { createStateStore } from '../../server/stateStore'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../../shared/types'
@@ -47,7 +48,7 @@ const settled = () => new Promise<void>((done) => setTimeout(done, 0))
 const open = async (initial: AppState) => {
   const dir = await mkdtemp(join(tmpdir(), 'doji-page-'))
   dirs.push(dir)
-  const store = createStateStore(join(dir, 'state.json'))
+  const store = createStateStore(createNodeFiles(dir), () => new Date())
   await store.save(initial, 1)
   let held: Promise<void> | undefined
   const state = trackSaves(store, {
