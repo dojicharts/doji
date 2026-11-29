@@ -9,6 +9,7 @@ export default defineConfig({
     proxy: { '/api': `http://${HOST}:${serverPort(process.env)}` },
   },
   test: {
+    globalSetup: 'src/test/globalSetup.ts',
     exclude: [...configDefaults.exclude, 'experimentos/**'],
     projects: [
       { extends: true, test: { name: 'node', environment: 'node', include: ['**/*.test.ts'] } },
