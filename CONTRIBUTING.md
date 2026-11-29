@@ -40,7 +40,7 @@ Son las dos comprobaciones de código que hace GitHub Actions en cada pull reque
 - `server/boundaries.test.ts` falla si una parte importa de otra que no debe: `server/` y `shared/` no importan de `src/`, `shared/` y `mcp/` no importan de `server/`, y `src/` no importa de `mcp/`.
 - `npm run smoke` recorre la app en Google Chrome. No corre en GitHub Actions: pásala en tu ordenador si cambias la interfaz, las alertas, las fuentes de datos o el servidor MCP, siempre con una carpeta de datos de prueba. Los pasos están en la [guía](docs/guia.md#prueba-completa-en-chrome).
 
-Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md) en el mismo pull request y, si se puede comprobar en Chrome, añade un paso a `scripts/smoke.ts`.
+Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md) en el mismo pull request y, si se puede comprobar en Chrome, añade un paso a `scripts/smoke.ts`. Apúntalo también en [CHANGELOG.md](CHANGELOG.md), bajo `## Sin publicar` (si no está, créalo encima de la versión más nueva), en una línea en español llano, sin nombres de archivos ni de funciones.
 
 ## El pull request
 
@@ -52,3 +52,20 @@ Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md
 - Si hace una tarea, la descripción lleva `Closes #N` para cerrar su incidencia.
 - Tienen que pasar `tests`, `build` y `conventional-title`. Si es tu primera aportación, GitHub espera a que el mantenedor las apruebe para ejecutarlas.
 - Se fusiona con squash, y solo así: el título y la descripción del pull request pasan a ser el commit de `main`. La rama se borra sola si está en este repositorio.
+
+## Versiones
+
+doji se numera `1.2.3`, con una sola versión para todas sus partes y plataformas. La que manda está en el `package.json` de la raíz, y las partes de doji la leen de ahí.
+
+- El primer número sube si al actualizar hay que hacer algo a mano o se pierde algo. Mientras sea 0, en ese caso sube el segundo.
+- El segundo sube si hay algo nuevo.
+- El tercero sube si solo hay arreglos.
+
+Al subir un número, los de su derecha vuelven a 0: con algo nuevo, de `0.1.3` se pasa a `0.2.0`.
+
+Para subirla, en un pull request (`chore: raise the version to 0.2.0`):
+
+1. `npm version 0.2.0 --no-git-tag-version` cambia `package.json` y `package-lock.json` sin crear etiqueta.
+2. En [CHANGELOG.md](CHANGELOG.md), `## Sin publicar` pasa a ser `## 0.2.0 (DD/MM/AAAA)`, con la fecha del día.
+
+`npm test` falla si los números no coinciden. Las etiquetas y las descargas aún no existen: son la incidencia [#68](https://github.com/dojicharts/doji/issues/68).

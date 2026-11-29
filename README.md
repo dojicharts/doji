@@ -30,7 +30,7 @@ Abre <http://127.0.0.1:4780>. Para usar otro puerto: `PORT=4790 npm start`.
 
 Pulsa `?` para ver todos los atajos. Con el gráfico delante, escribir una letra abre el buscador.
 
-El detalle de cada función está en la [guía](docs/guia.md).
+El detalle de cada función está en la [guía](docs/guia.md). Qué cambia en cada versión, en [CHANGELOG.md](CHANGELOG.md).
 
 ## Conectar tu IA
 

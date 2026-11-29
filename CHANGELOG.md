@@ -1,0 +1,76 @@
+# Cambios de doji
+
+Qué cambia en cada versión, contado para quien usa doji. El detalle de cada función está en la [guía](docs/guia.md).
+
+Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
+
+## 0.1.0 (29/11/2026)
+
+La primera versión de esta lista: todo lo que trae doji hasta ese día. Necesita Node 26 o posterior.
+
+### Gráfico
+
+- Acciones, ETF, divisas, criptomonedas, índices y futuros, en velas diarias, semanales o mensuales.
+- Precios en vivo en la lista, en el título de la pestaña y en la última vela. Las bolsas europeas llegan con 15 minutos de retraso.
+- Velas, barras, línea, área o línea base, con escala normal, logarítmica, en porcentaje o indexada a 100, que también puedes invertir.
+- Una imagen del gráfico con el botón de la cámara.
+- Dos gráficos de la misma acción lado a lado, cada uno con su periodo.
+- Vista en euros: cada vela se convierte con el tipo de cambio de su día.
+- Rangos rápidos (de 1M a All) y un campo para ir a una fecha.
+- Modo repetición ("Replay"): oculta el futuro y avanza vela a vela.
+- Cada acción recuerda la parte del gráfico que estabas viendo.
+- Cinta de mercados que puedes editar, gráfico a todo el ancho (`Alt+W`) y buscador que se abre al escribir una letra.
+- Atajos de teclado: `?` los enseña todos.
+- Tres temas: Doji, Midnight y Light.
+
+### Indicadores
+
+- Volumen, RSI, MACD, Bandas de Bollinger y hasta seis medias móviles, simples o exponenciales.
+- Soportes y resistencias automáticos, perfil de volumen, patrones de velas, huecos sin cerrar y divergencias del RSI.
+- Marcas de resultados (en verde si llegaron a lo esperado o lo superaron, en rojo si no y en gris si no hay estimación) y de dividendos.
+
+### Dibujos
+
+- Líneas de tendencia, horizontales y verticales, rayos horizontales, canales, rectángulos, zonas, texto, flechas y una regla para medir.
+- Posiciones largas y cortas con objetivo, stop, relación beneficio/riesgo y, si indicas tu cuenta y el riesgo, cuántas acciones comprar.
+- Color, grosor, trazo y opacidad a tu gusto, y texto sobre las líneas. doji recuerda el último aspecto de cada tipo.
+- Una lista con los dibujos de cada acción para ocultarlos o borrarlos, botones para ocultarlos o fijarlos todos a la vez, y deshacer con `Cmd+Z` o `Ctrl+Z`.
+
+### Alertas
+
+- Sobre líneas de tendencia y horizontales, rayos horizontales, posiciones, el RSI, tus medias móviles o el movimiento del día.
+- Saltan aunque no tengas ninguna pestaña abierta, mientras doji esté en marcha y el ordenador encendido y despierto. Con una pestaña abierta avisan en pantalla y con una notificación; si enlazas un bot, también te llegan por Telegram.
+- Las de líneas y posiciones pueden saltar una sola vez o en cada cruce (como mucho una vez al día), y hasta la fecha que elijas.
+- Un historial con las últimas 100 alertas.
+
+### Listas
+
+- Varias listas con secciones, iconos, banderas de colores, orden por columna y ancho ajustable.
+- Precios de antes y después de la sesión, y columnas a elegir: RSI, distancia al máximo de las últimas 52 semanas, volumen frente a su media, próximos resultados y distancia al soporte o la resistencia más cercanos.
+- Filtros guardados, sobre una lista o sobre todas.
+- Tus posiciones (cuántas acciones tienes y a qué precio), con su ganancia en la lista y en el gráfico.
+- Importar listas de TradingView o de un CSV, y exportarlas.
+
+### Paneles y calendario
+
+- Ficha de la empresa, noticias, una nota por acción y calendario de resultados de tus listas.
+- Si lo activas, tu lista marca las empresas que presentan resultados en 7 días o menos.
+
+### Conectar tu IA
+
+- Tu aplicación de IA puede leer tus listas, gráficos, noticias y resultados, dibujar líneas, cambiar dibujos (también los tuyos), poner alertas, escribir o sustituir notas y crear o cambiar listas. No puede borrar listas enteras ni tus dibujos, y no ve cuántas acciones tienes ni a qué precio las compraste salvo que lo actives.
+
+### Tus datos
+
+- Todo se guarda en tu ordenador, con copias automáticas, y puedes exportar tu configuración e importarla.
+- Si quieres, entra con Google para guardar tu configuración en tu propio Drive y usarla en varios ordenadores.
+- Si Yahoo deja de responder, doji enseña el último histórico guardado. Con una clave gratuita de Twelve Data, pide ahí el histórico diario de acciones y ETF de EE. UU., criptomonedas y divisas.
+
+### Arreglado
+
+- doji ya no se queda en blanco si mueves el ratón sobre el gráfico mientras se rehace, por ejemplo al activar o quitar el RSI.
+- Con dos o más pestañas a la vista ya no se queda ninguna bloqueada (hasta cinco pestañas abiertas).
+- El último cambio ya no se pierde al cerrar la pestaña cuando tienes muchas notas largas.
+- Al cerrar la bolsa, la vela del día ya no falta si Yahoo aún no ha dado su cierre: se usa el último precio de ese día.
+
+Lo que doji no hace o hace a medias está en los [límites conocidos](docs/guia.md#límites-conocidos).
