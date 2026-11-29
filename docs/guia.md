@@ -1,6 +1,6 @@
 # Guía de doji
 
-Todo lo que hace doji, función por función. Para arrancarlo, mira el [README](../README.md).
+Todo lo que hace doji, función por función. Necesitas Node 26 o posterior; para arrancarlo, mira el [README](../README.md).
 
 La interfaz está en inglés: los nombres entre comillas son los que ves en pantalla.
 
