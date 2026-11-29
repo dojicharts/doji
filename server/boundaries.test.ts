@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { parseSync } from 'vite'
 import { expect, test } from 'vitest'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -21,29 +22,48 @@ const importersOf = async (folder: string, target: RegExp): Promise<string[]> =>
   return files.filter((_, index) => target.test(texts[index])).map((file) => relative(ROOT, file))
 }
 
-// Space and comments, which may stand between a keyword and the module it names.
-const GAP = String.raw`(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n)*`
-// A keyword right after a quote or a dot is a text or a property.
-const KEYWORD = String.raw`(?<!['"\x60.])\b`
-const CALL = String.raw`(?:import|require)${GAP}\(`
+type SyntaxNode = { type: string; [key: string]: unknown }
 
-// Every way a source names another module: "from", a bare import, import() as a value or a type, require() and a
-// reference directive.
-const SPECIFIER = new RegExp(
-  String.raw`(?:${KEYWORD}(?:${CALL}|from|import)${GAP}|<reference\s[^>]*?\b(?:types|path)\s*=\s*)(['"\x60])([^'"\x60\n]+)\1`,
-  'g',
-)
+type Name = { type?: string; value?: unknown; expressions?: unknown[]; quasis?: { value: { cooked: string } }[] }
 
-// An import() or a require() of anything but one plain text, so that what it names cannot be told.
-const COMPUTED = new RegExp(
-  String.raw`${KEYWORD}${CALL}(?!${GAP}(['"\x60])(?:(?!\1|\$\{)[^\n])*\1${GAP}[),])`,
-  'g',
-)
+// A reference directive, which the parser leaves among the comments.
+const REFERENCE = /^\/\s*<reference\s[^>]*?\b(?:types|path)\s*=\s*(['"])([^'"]+)\1/
+const NAMING = ['ImportDeclaration', 'ImportExpression', 'TSImportType', 'ExportAllDeclaration']
 
-const specifiersIn = (source: string): string[] => [
-  ...[...source.matchAll(SPECIFIER)].map((match) => match[2]),
-  ...[...source.matchAll(COMPUTED)].map(() => '(computed)'),
-]
+const nodesIn = (value: unknown): SyntaxNode[] => {
+  if (typeof value !== 'object' || value === null) return []
+  const inside = Object.values(value).flatMap(nodesIn)
+  return 'type' in value && typeof value.type === 'string' ? [value as SyntaxNode, ...inside] : inside
+}
+
+// What a node names another module with, when it names one.
+const namedBy = (node: SyntaxNode): unknown[] => {
+  if (NAMING.includes(node.type)) return [node.source]
+  if (node.type === 'ExportNamedDeclaration') return node.source ? [node.source] : []
+  if (node.type === 'TSExternalModuleReference') return [node.expression]
+  const callee = node.type === 'CallExpression' ? (node.callee as SyntaxNode) : null
+  return callee?.type === 'Identifier' && callee.name === 'require' ? [(node.arguments as unknown[])[0]] : []
+}
+
+// The name, when it is written as one plain text. Anything else is worked out while running.
+const textOf = (name: unknown): string => {
+  const { type, value, expressions, quasis } = (name ?? {}) as Name
+  if (type === 'Literal' && typeof value === 'string') return value
+  return type === 'TemplateLiteral' && expressions?.length === 0 && quasis ? quasis[0].value.cooked : '(computed)'
+}
+
+// Every module a source names: by import or export, import() as a value or a type, require() or a reference directive.
+// It is parsed, so that a comment, a text or a method that only reads like one of these does not count.
+const specifiersIn = (source: string, file = 'source.ts'): string[] => {
+  const { program, comments, errors } = parseSync(file, source)
+  // What cannot be parsed could name anything.
+  if (errors.length > 0) return ['(unreadable)']
+  const referenced = comments.flatMap((comment) => {
+    const found = comment.type === 'Line' ? REFERENCE.exec(comment.value) : null
+    return found ? [found[2]] : []
+  })
+  return [...referenced, ...nodesIn(program).flatMap(namedBy).map(textOf)]
+}
 
 const isWithin = (path: string, folder: string): boolean => path.startsWith(join(ROOT, folder) + sep)
 
@@ -53,7 +73,7 @@ const straysOf = async (folder: string, allowed: string[]): Promise<string[]> =>
   const files = (await sourcesIn(folder)).filter((file) => !TEST_SOURCE.test(file))
   const strays = await Promise.all(
     files.map(async (file) =>
-      specifiersIn(await readFile(file, 'utf8'))
+      specifiersIn(await readFile(file, 'utf8'), file)
         .filter((name) => !name.startsWith('.') || !allowed.some((inside) => isWithin(resolve(dirname(file), name), inside)))
         .map((name) => `${relative(ROOT, file)} imports ${name}`),
     ),
@@ -88,6 +108,9 @@ test('Should keep the shared code to itself', async () => {
 
 test('Should find every module a source names, however it names it', () => {
   const source = [
+    '/// <reference types="node" />',
+    '/// <reference preserve="true" types="w" />',
+    "/// <reference lib='es2023' path = './x.d.ts' />",
     "import a from 'node:fs'",
     'import {\n  b,\n  c,\n} from "fs"',
     "import type { D } from './d'",
@@ -96,15 +119,12 @@ test('Should find every module a source names, however it names it', () => {
     "import 'g'",
     "const h = await import('node:path')",
     "type I = typeof import('i')",
-    "let j: import( 'j' ).J",
+    "let j: import( 'j' ).J<import('j2').K>",
     "const k = require('k')",
     'const l = await import(`l`)',
-    '/// <reference types="node" />',
-    "const none = Array.from('abc')",
-    "const words = ['from', 'import', 'require']",
     "import'm'",
     "export * from'n'",
-    "import fs from /* why */ 'o'",
+    "import o from /* why */ 'o'",
     "import /* why */ 'p'",
     "import/* a * b */'q'",
     "export * from // why\n 'r'",
@@ -112,23 +132,47 @@ test('Should find every module a source names, however it names it', () => {
     "const t = await import(\n  // why\n  't',\n)",
     "const u = require /* why */ ( 'u' )",
     "const v = await import('v', { with: { type: 'json' } })",
-    '/// <reference preserve="true" types="w" />',
-    "/// <reference path = './x.d.ts' />",
-    'const meta = import.meta.url',
+    "import x = require('x')",
+    "const y = { ...require('y') }",
+    "const z = require?.('z')",
+    "declare module 'ambient' { import q from 'inside' }",
   ].join('\n')
   expect(specifiersIn(source)).toEqual([
-    ...['node:fs', 'fs', './d', '../e', 'f', 'g', 'node:path', 'i', 'j', 'k', 'l', 'node'],
-    ...['m', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', './x.d.ts'],
+    ...['node', 'w', './x.d.ts'],
+    ...['node:fs', 'fs', './d', '../e', 'f', 'g', 'node:path', 'i', 'j', 'j2', 'k', 'l'],
+    ...['m', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'x', 'y', 'z', 'inside'],
   ])
 })
 
 test('Should report an import of a module whose name is worked out while running', () => {
-  expect(specifiersIn('await import(name)')).toEqual(['(computed)'])
-  expect(specifiersIn('require(name)')).toEqual(['(computed)'])
-  expect(specifiersIn('await import(/* why */ name)')).toEqual(['(computed)'])
-  expect(specifiersIn("await import(down ? 'a' : 'b')")).toEqual(['(computed)'])
-  expect(specifiersIn("await import('./a' + name)")).toEqual(['./a', '(computed)'])
-  expect(specifiersIn('await import(`./${name}`)')).toEqual(['./${name}', '(computed)'])
+  const sources = [
+    'await import(name)',
+    'require(name)',
+    'await import(/* why */ name)',
+    "await import(down ? 'a' : 'b')",
+    "await import('./a' + name)",
+    'await import(`./${name}`)',
+  ]
+  expect(sources.map((source) => specifiersIn(source))).toEqual(sources.map(() => ['(computed)']))
+})
+
+test('Should take for an import only what imports', () => {
+  const source = [
+    '// The lists that require (at least) one symbol.',
+    "// Read from 'settings' once, as import('node:fs') would.",
+    "/* require(name); export * from 'node:fs' */",
+    "const words = ['from', 'import', 'require', 'import a from \"node:fs\"', Array.from('abc')]",
+    'type Keys = { require(key: string): string; import: (name: string) => void }',
+    'class Box { import(name: string) { return this.require(name) } require(name: string) { return name } }',
+    "const asked = new Box().import('node:fs')",
+    'export const meta = import.meta.url',
+    'export { words, asked }',
+  ].join('\n')
+  expect(specifiersIn(source)).toEqual([])
+})
+
+test('Should report a source it cannot parse', () => {
+  expect(specifiersIn("import fs from 'node:fs' import")).toEqual(['(unreadable)'])
 })
 
 test('Should look into every kind of source file', () => {
