@@ -1,5 +1,5 @@
 import TauriSocket from '@tauri-apps/plugin-websocket'
-import { createYahooStream, type SocketEvent, type SocketLike } from '../../../server/provider/yahooStream'
+import { createYahooStream, type SocketEvent, type SocketLike } from '../../../packages/core/provider/yahooStream'
 import { log } from './log'
 
 type Mode = 'plugin' | 'webview'
@@ -100,6 +100,7 @@ export const startStream = (initial: Mode = 'plugin'): void => {
           row.children[3].textContent = String(stats.ticks.get(tick.symbol))
         }
       },
+      onError: (error) => log(`ws(${mode}): unreadable message ${String(error)}`),
       setTimer: (run, ms) => window.setTimeout(run, ms),
       clearTimer: (timer) => window.clearTimeout(timer as number),
     })

@@ -80,7 +80,8 @@ Si otro doji ya usa el puerto 4780, `npm run dev` no arranca, para no enseñar n
 | Carpeta | Qué hay |
 |---|---|
 | `src/` | La app (React). |
-| `server/` | El servidor local: API, caché, alertas y fuentes de datos (`server/provider/`). |
+| `packages/core/` | La lógica de doji, sin nada de Node: API, caché, alertas, copia en Google Drive y fuentes de datos (`packages/core/provider/`). Lo que depende de la plataforma le llega por sus puertos (`packages/core/ports.ts`). |
+| `server/` | El servidor local en Node: arranca esa lógica, sirve la app y da a cada puerto su versión para Node (`server/node/`). |
 | `shared/` | Lógica que usan los dos lados: indicadores, alertas, fechas, tipos. |
 | `mcp/` | El servidor MCP. |
 | `scripts/` | La prueba completa en Chrome, las capturas y la comprobación previa de `npm run dev`. |

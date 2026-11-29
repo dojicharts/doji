@@ -171,7 +171,7 @@ doji ya trae el suyo (proyecto `doji-516116`), así que esto solo hace falta si 
    - En "Acceso a los datos", añade solo `https://www.googleapis.com/auth/drive.file`.
    - En "Público", "Publicar aplicación", para dejarla "En producción". Es importante: en modo de prueba las sesiones caducan a los 7 días y solo pueden entrar los usuarios de prueba que añadas (hasta 100). `drive.file` no es un permiso sensible, así que no hay que pasar su verificación; Google solo pide verificar la marca si pones un logo.
 4. "Clientes" → "Crear cliente" → tipo "App de escritorio". Copia el ID y el secreto del cliente.
-5. Pégalos en `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, en `server/googleClient.ts`, o arranca doji con las variables `DOJI_GOOGLE_CLIENT_ID` y `DOJI_GOOGLE_CLIENT_SECRET`. Google no trata como secreto el de una app de escritorio, así que puede ir en el código.
+5. Pégalos en `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, en `packages/core/googleClient.ts`, o arranca doji con las variables `DOJI_GOOGLE_CLIENT_ID` y `DOJI_GOOGLE_CLIENT_SECRET`. Google no trata como secreto el de una app de escritorio, así que puede ir en el código.
 
 Para probar sin Google, `DOJI_GOOGLE_API=http://127.0.0.1:<puerto>` hace que doji hable con un Google falso en ese puerto (con cualquier ID y secreto).
 
@@ -264,7 +264,7 @@ Los precios salen de los endpoints públicos de Yahoo Finance. No es una API ofi
 - Los logos se piden primero a Finnhub (fichas cuadradas con el color de la marca; solo se aceptan las grandes), después a Yahoo y, si ninguno lo tiene, a `financialmodelingprep.com`; a los servicios que no son Yahoo solo se les envía el ticker. Se guardan en disco y no se vuelven a pedir en un mes, salvo que cambie la lista de fuentes. La app mira los píxeles de cada logo para pintarlo bien: una ficha de color llena el círculo, un logo suelto va sobre blanco con margen y un logo blanco va sobre un círculo oscuro. Sin logo se muestra la inicial.
 - El histórico completo de cada acción se vuelve a descargar cada 12 horas; entre medias solo se piden los últimos días.
 - Cambiar de acción dentro de la lista es inmediato: al abrir la app se precargan en segundo plano los históricos de la lista activa (hasta 24 acciones), con la copia que el servidor ya tenga y sin consultar a Yahoo. Al cambiar se pinta esa copia y los datos frescos la sustituyen un instante después. Una acción que nunca se ha abierto y no está en la lista sí tiene que descargarse.
-- Todo lo que habla con Yahoo está en `server/provider/`: `yahoo.ts` (históricos, precios, búsqueda), `yahooStream.ts` (canal en vivo) y `pricing.ts` (formato de sus mensajes). Cambiar de fuente es reescribir esos archivos. Las fuentes de logos están en `server/logoSources.ts`.
+- Todo lo que habla con Yahoo está en `packages/core/provider/`: `yahoo.ts` (históricos, precios, búsqueda), `yahooStream.ts` (canal en vivo) y `pricing.ts` (formato de sus mensajes). Cambiar de fuente es reescribir esos archivos. Las fuentes de logos están en `packages/core/logoSources.ts`.
 
 ## Límites conocidos
 

@@ -1,0 +1,178 @@
+import { expect, test } from 'vitest'
+import { DEFAULT_STATE, type LiveTick } from '../../shared/types'
+import { type DojiOptions, createDoji } from './createDoji'
+import { googleUrlsFrom } from './googleClient'
+import { FLUSH_MS } from './liveHub'
+import { answerOf, createMemoryPorts } from './memoryPorts'
+import chart from './provider/__fixtures__/chart-aapl-split.json'
+import earnings from './provider/__fixtures__/earnings-aapl.json'
+import { YAHOO_STREAM_URL } from './provider/yahooStream'
+
+const AAPL = 'CgRBQVBMFYWbsEMYsKqF4cFoKgNOTVMwCDgBRYGdlz9IiIfKBWUAUoRAsAFQ2AEE9QIAUoRA/QKBnZc/'
+const AAPL_TIME = 1795532303000
+const TOKEN = `123456:${'a'.repeat(35)}`
+const ONLINE = { yahoo: false, telegram: false, google: false }
+const OFFLINE = { yahoo: true, telegram: true, google: true }
+
+const makeDoji = (over: Partial<DojiOptions> = {}, memory: Parameters<typeof createMemoryPorts>[0] = {}) => {
+  const platform = createMemoryPorts(memory)
+  const errors: [string, unknown][] = []
+  const doji = createDoji(platform.ports, {
+    version: '1.2.3',
+    google: {
+      client: { id: 'client', secret: 'secret' },
+      urls: googleUrlsFrom({}),
+      redirectUri: 'http://127.0.0.1:4790/oauth/google',
+    },
+    apis: { telegram: 'https://telegram.test', twelveData: 'https://twelve.test' },
+    offline: ONLINE,
+    testHooks: false,
+    logError: (message, error) => errors.push([message, error]),
+    ...over,
+  })
+  const ask = (method: string, target: string, body: unknown = null) => {
+    const url = new URL(target, 'http://127.0.0.1')
+    return doji.api({ method, path: url.pathname, query: url.searchParams, body })
+  }
+  return { ...platform, doji, ask, errors }
+}
+
+// Lets what runs in the background finish: the memory ports answer without waiting for anything.
+const settled = () => new Promise<void>((done) => setTimeout(done, 0))
+
+const telegramBot = (url: string) =>
+  url.startsWith('https://telegram.test/') ? answerOf({ ok: true, result: { username: 'doji_bot' } }) : answerOf({}, 404)
+
+test('Should answer with the default settings while there are no files', async () => {
+  const { ask, names } = makeDoji()
+  expect(await ask('GET', '/api/state')).toEqual({ status: 200, body: DEFAULT_STATE })
+  expect(names()).toEqual([])
+})
+
+test('Should keep the settings a page saves in state.json', async () => {
+  const { ask, ports } = makeDoji()
+  expect(await ask('PUT', '/api/state', { ...DEFAULT_STATE, symbol: 'KO' })).toEqual({ status: 200, body: { ok: true, rev: 2 } })
+  expect(JSON.parse((await ports.files.readText('state.json')) ?? '')).toMatchObject({ symbol: 'KO', rev: 2 })
+})
+
+test('Should keep a Telegram bot in its own secret and never in the settings', async () => {
+  const { ask, ports, names, secrets } = makeDoji({}, { answer: telegramBot })
+  await ask('PUT', '/api/state', DEFAULT_STATE)
+  expect(await ask('PUT', '/api/telegram', { token: TOKEN })).toMatchObject({ status: 200, body: { connected: true } })
+  await ask('PUT', '/api/state', { ...DEFAULT_STATE, rev: 2 })
+  expect([...secrets]).toEqual([['telegram', JSON.stringify({ token: TOKEN, bot: 'doji_bot' })]])
+  const contents = await Promise.all(names().map((name) => ports.files.readText(name)))
+  expect(contents.join('')).not.toContain(TOKEN)
+})
+
+test('Should keep what it downloads under cache/', async () => {
+  const image = new Uint8Array([1, 2, 3])
+  const { ask, names, sessions } = makeDoji(
+    {},
+    {
+      answer: (url) => {
+        if (url.includes('/v8/finance/chart/')) return answerOf(chart)
+        if (url.includes('/quoteSummary/')) return answerOf(earnings)
+        if (url.startsWith('https://financialmodelingprep.com/')) return answerOf(image, 200, 'image/png')
+        return answerOf({}, 404)
+      },
+    },
+  )
+  expect(await ask('GET', '/api/history?symbol=AAPL')).toMatchObject({ status: 200 })
+  expect(await ask('GET', '/api/logo?symbol=AAPL')).toEqual({ status: 200, image: { bytes: image, contentType: 'image/png' } })
+  expect(await ask('GET', '/api/earnings?symbol=AAPL')).toMatchObject({ status: 200, body: { next: '2027-01-28' } })
+  await ask('GET', '/api/profile?symbol=AAPL')
+  expect(names()).toEqual([
+    'cache/AAPL.json',
+    'cache/earnings.json',
+    'cache/logos/AAPL.img',
+    'cache/logos/AAPL.json',
+    'cache/profiles.json',
+  ])
+  expect(sessions.opened).toBe(1)
+})
+
+test('Should ask nothing of Yahoo, the logos, Telegram or Google while offline, and open no socket', async () => {
+  const { ask, doji, advance, asked, sockets, sessions } = makeDoji({ offline: OFFLINE }, { answer: telegramBot })
+  doji.hub.join(['AAPL'], () => undefined)
+  advance(60_000)
+  expect(await ask('GET', '/api/search?q=apple')).toMatchObject({ status: 502 })
+  expect(await ask('GET', '/api/logo?symbol=AAPL')).toMatchObject({ status: 404 })
+  expect(await ask('GET', '/api/earnings?symbol=AAPL')).toMatchObject({ status: 200, body: { next: null } })
+  expect(await ask('PUT', '/api/telegram', { token: TOKEN })).toMatchObject({ status: 502 })
+  const signIn = (await ask('POST', '/api/google/sign-in')) as { body: { url: string } }
+  const state = new URL(signIn.body.url).searchParams.get('state') ?? ''
+  await expect(doji.finishSignIn(new URLSearchParams({ state, code: 'code' }))).rejects.toThrow('offline')
+  expect(asked).toEqual([])
+  expect(sockets).toEqual([])
+  expect(sessions.opened).toBe(0)
+})
+
+test('Should still ask Twelve Data for backup histories while offline', async () => {
+  const { ask, asked } = makeDoji({ offline: OFFLINE })
+  await ask('PUT', '/api/backup', { key: 'k'.repeat(32) })
+  // The backup is asked from the third failure in a row on.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    expect(await ask('GET', '/api/history?symbol=AAPL')).toMatchObject({ status: 502 })
+  }
+  expect(asked.map(({ url }) => new URL(url).host)).toEqual(['twelve.test'])
+})
+
+test("Should tell how old a history of the watchlist is by the platform's clock", async () => {
+  const { ask, advance, asked } = makeDoji({}, { now: Date.parse('2030-01-01T12:00:00Z'), answer: () => answerOf(chart) })
+  const metrics = () => ask('GET', '/api/watchlist/metrics?symbols=AAPL')
+  expect(await metrics()).toMatchObject({ body: { pending: 1 } })
+  await settled()
+  advance(60_000)
+  expect(await metrics()).toMatchObject({ body: { pending: 0 } })
+  advance(40 * 60_000)
+  expect(await metrics()).toMatchObject({ body: { pending: 1 } })
+  await settled()
+  expect(asked).toHaveLength(2)
+})
+
+test("Should date a backup history by the platform's clock", async () => {
+  const series = { status: 'ok', values: [{ datetime: '2029-12-31', open: '1', high: '1', low: '1', close: '1' }] }
+  const { ask } = makeDoji(
+    {},
+    {
+      now: Date.parse('2030-01-01T12:00:00Z'),
+      answer: (url) => (url.startsWith('https://twelve.test/') ? answerOf(series) : answerOf({}, 500)),
+    },
+  )
+  await ask('PUT', '/api/backup', { key: 'k'.repeat(32) })
+  const history = () => ask('GET', '/api/history?symbol=AAPL')
+  await history()
+  await history()
+  expect(await history()).toMatchObject({ status: 200, body: { source: 'Twelve Data', fetchedAt: '2030-01-01T12:00:00.000Z' } })
+})
+
+test('Should send the Google sign-in back to the address it is given', async () => {
+  const { ask } = makeDoji()
+  const signIn = (await ask('POST', '/api/google/sign-in')) as { body: { url: string } }
+  expect(new URL(signIn.body.url).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4790/oauth/google')
+})
+
+test('Should offer no test routes unless the test hooks are on', async () => {
+  const off = makeDoji()
+  expect(await off.ask('PUT', '/api/test/prices', { KO: 1 })).toMatchObject({ status: 404 })
+  expect(await off.ask('PUT', '/api/test/yahoo', { down: true })).toMatchObject({ status: 404 })
+  const on = makeDoji({ testHooks: true }, { answer: () => answerOf(chart) })
+  expect(await on.ask('PUT', '/api/test/prices', { KO: 1 })).toEqual({ status: 200, body: { fired: [] } })
+  expect(await on.ask('PUT', '/api/test/yahoo', { down: true })).toEqual({ status: 200, body: { down: true } })
+  expect(await on.ask('GET', '/api/history?symbol=AAPL')).toMatchObject({ status: 502 })
+  expect(on.asked).toEqual([])
+})
+
+test('Should pass the prices of the live socket on to whoever joins the hub, and log what it cannot read', () => {
+  const { doji, advance, sockets, errors } = makeDoji({}, { now: AAPL_TIME })
+  const heard: LiveTick[][] = []
+  doji.hub.join(['AAPL'], (ticks) => heard.push(ticks))
+  expect(sockets.map((socket) => socket.url)).toEqual([YAHOO_STREAM_URL])
+  sockets[0].emit('open')
+  sockets[0].emit('message', { data: 'not json' })
+  sockets[0].emit('message', { data: JSON.stringify({ message: AAPL }) })
+  advance(FLUSH_MS)
+  expect(heard).toMatchObject([[{ symbol: 'AAPL', price: 353.215 }]])
+  expect(errors).toEqual([['Could not read a live price from Yahoo:', expect.any(SyntaxError)]])
+})

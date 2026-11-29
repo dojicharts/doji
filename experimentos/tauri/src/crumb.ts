@@ -1,5 +1,5 @@
 import { fetch } from '@tauri-apps/plugin-http'
-import { createYahooSummary } from '../../../server/provider/yahooSummary'
+import { createYahooSummary, readCrumb } from '../../../packages/core/provider/yahooSummary'
 import { log, setStatus } from './log'
 
 const UA = { 'User-Agent': 'Mozilla/5.0' }
@@ -27,22 +27,23 @@ export const probeCrumb = async (): Promise<void> => {
   }
 }
 
-// ¿Sirve createYahooSummary de server/ sin cambios, con el fetch del plugin?
+// ¿Sirve createYahooSummary de packages/core con el fetch del plugin y la sesión del tarro de cookies nativo?
 export const probeSummaryReuse = async (): Promise<void> => {
   const summary = createYahooSummary({
     fetch: async (url, init) => {
-      const response = await fetch(url, {
-        headers: init.headers,
-        maxRedirections: init.redirect === 'manual' ? 0 : undefined,
-      })
-      log(`crumb-reuse: ${new URL(url).host}${new URL(url).pathname} status=${response.status} getSetCookie=${typeof response.headers.getSetCookie}`)
+      const response = await fetch(url, { headers: init.headers })
+      log(`crumb-reuse: ${new URL(url).host}${new URL(url).pathname} status=${response.status}`)
       return response
+    },
+    openSession: async () => {
+      await fetch('https://fc.yahoo.com', { maxRedirections: 0, headers: UA })
+      return { crumb: await readCrumb(fetch, {}), headers: {} }
     },
   })
   try {
     const answer = (await summary.ask('AAPL', 'price')) as { quoteSummary?: { result?: unknown[] } } | null
-    log(`crumb-reuse: createYahooSummary sin cambios -> ok, resultados=${answer?.quoteSummary?.result?.length ?? 0}`)
+    log(`crumb-reuse: createYahooSummary -> ok, resultados=${answer?.quoteSummary?.result?.length ?? 0}`)
   } catch (error) {
-    log(`crumb-reuse: createYahooSummary sin cambios -> FALLA ${(error as Error).message}`)
+    log(`crumb-reuse: createYahooSummary -> FALLA ${(error as Error).message}`)
   }
 }

@@ -2,6 +2,8 @@
 
 Resultados de la [incidencia #49](https://github.com/dojicharts/doji/issues/49), la prueba previa de la fase 3 de [`PENDIENTES.md`](../../PENDIENTES.md). Es un experimento aislado en [`experimentos/tauri/`](../../experimentos/tauri): una app mínima de Tauri 2 que comprueba, antes de mover ningún código, lo que da por hecho el plan de escritorio (fases 3 y 4). No es la app.
 
+Desde la [incidencia #50](https://github.com/dojicharts/doji/issues/50), los módulos de `server/` que aquí se citan están en `packages/core/` (`atomicWrite` en `server/node/`; `alertStream`, `index`, `serverEnv` y `streamRoute` siguen en `server/`). Los resultados quedan como se midieron.
+
 ## Resumen
 
 **Lo que el plan daba por hecho y falla o queda a medias** (primero, con su alternativa):
