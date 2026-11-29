@@ -10,7 +10,7 @@ La interfaz está en inglés.
 
 ## Empezar
 
-Necesitas Node 22.
+Necesitas Node 26 o posterior.
 
 ```bash
 npm install

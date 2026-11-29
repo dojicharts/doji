@@ -119,18 +119,19 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 
 Objetivo: que doji use el Node LTS más reciente y la última versión de cada dependencia, y que se mantenga así sin esfuerzo.
 
-**Por qué ahora:** Node 22 deja de recibir parches de seguridad en abril de 2027. Node 26 («Lithium») es la LTS activa desde octubre de 2026. Cuanto antes se cambie, menos cuesta. Ningún código de doji depende de Node 22: el 22 solo está en el CI, en `@types/node` y en el README.
+**Por qué ahora:** Node 22 deja de recibir parches de seguridad en abril de 2027. Node 26 («Lithium») es la LTS activa desde octubre de 2026. Cuanto antes se cambie, menos cuesta. Ningún código de doji dependía de Node 22: el 22 solo estaba en el CI, en `@types/node` y en el README.
 
-- [ ] **Fijar Node 26 en todas partes:**
+- [x] **Fijar Node 26 en todas partes:**
   - `"engines": { "node": ">=26" }` en `package.json`;
   - un `.nvmrc` con `26`, para que `nvm use` y los editores elijan la versión sola;
   - `node-version: '26'` en los dos trabajos de `.github/workflows/ci.yml`;
   - «Necesitas Node 26» en el README y en la guía.
-- [ ] **Actualizar las dependencias con salto de versión mayor**, que pueden romper cosas: `@types/node` 22 → 26 y `jsdom` 29 → 31. Leer sus notas de cambios, ajustar el código y pasar los tests.
-- [ ] **Actualizar el resto a la última versión:** `@types/react`, `styled-components`, `vite` y `vitest`. Revisar que nada quede en `^` por debajo de lo instalado.
-- [ ] **Usar lo que Node 26 ya trae** y nos ahorra dependencias o código propio. Por ejemplo, comprobar si `tsx` sigue haciendo falta, porque Node 26 ejecuta TypeScript directamente. Hacerlo solo si se simplifica algo y los tests lo confirman.
-- [ ] **Comprobar:** `npm test` (unos 2000 tests), `npm run build` y `npm run smoke` en verde con Node 26, y arrancar doji a mano para mirarlo.
-- [ ] **Que se mantenga al día solo:** activar Dependabot en el repo, gratis, con actualizaciones semanales agrupadas en una sola PR. El CI dice si rompen algo.
+- [x] **Actualizar las dependencias con salto de versión mayor**, que pueden romper cosas: `@types/node` 22 → 26 y `jsdom` 29 → 31. Leer sus notas de cambios, ajustar el código y pasar los tests.
+- [x] **Actualizar el resto a la última versión:** `@types/react`, `styled-components`, `vite` y `vitest`. Revisar que nada quede en `^` por debajo de lo instalado.
+- [x] **Usar lo que Node 26 ya trae** y nos ahorra dependencias o código propio. Por ejemplo, comprobar si `tsx` sigue haciendo falta, porque Node 26 ejecuta TypeScript directamente. Hacerlo solo si se simplifica algo y los tests lo confirman.
+  - Comprobado: `tsx` se queda. Node 26 exige la extensión en los imports relativos (salvo en los `import type`, que borra), y en lo que ejecutan el servidor, el MCP y los scripts hay 140 sin ella en 39 archivos. Además, el comando del MCP que la gente ya tiene registrado usa `node_modules/.bin/tsx`.
+- [x] **Comprobar:** `npm test` (unos 2000 tests), `npm run build` y `npm run smoke` en verde con Node 26, y arrancar doji a mano para mirarlo.
+- [x] **Que se mantenga al día solo:** activar Dependabot en el repo, gratis, con actualizaciones semanales agrupadas en una sola PR. El CI dice si rompen algo.
 
 **Hecha cuando:** doji arranca y pasa todos los tests con Node 26, sin dependencias desactualizadas, y Dependabot propone las nuevas cada semana.
 
@@ -141,18 +142,18 @@ Objetivo: una web clara donde cualquiera entienda qué es doji y lo descargue pa
 - [ ] **Publicar la web con GitHub Actions** en vez de directamente desde `main`, como está hoy. Hace falta, una sola vez, dar a `gh` el permiso de workflows: `gh auth refresh -h github.com -u giansegura -s workflow`.
   - Lección de cornercase-gpui: con la fuente «Deploy from a branch», GitHub intenta compilar con Jekyll; hoy se evita con un archivo `.nojekyll`, y con Actions deja de hacer falta.
   - Las direcciones `https://dojicharts.github.io/` y `/privacidad` no pueden cambiar: Google las tiene apuntadas.
-- [ ] **En inglés y español**, con selector y el idioma del navegador por defecto. La guía, también en los dos.
-- [ ] **Diseño propio**, no una plantilla (usar la skill de frontend-design). Debe tener:
+- [x] **En inglés y español**, con selector y el idioma del navegador por defecto.
+- [x] **Diseño propio**, no una plantilla (usar la skill de frontend-design). Debe tener:
   - qué es doji, en una frase y una captura o un vídeo corto;
   - lo que hace gratis y en otras plataformas es de pago: indicadores, alertas a Telegram, dibujos, IA por MCP, varios gráficos…;
   - **un botón de descarga que detecta el sistema** («Descargar para Mac») y debajo los demás sistemas;
   - mientras no haya apps (fases 4–6), la descarga lleva a las instrucciones del repo;
   - enlaces a la guía, a la privacidad y al código.
-- [ ] **Capturas reales** de doji con `npm run shot`, que ya existe, en claro y oscuro.
-- [ ] **La guía en la web:** pasar `docs/guia.md` a páginas de la web, para que no haya que ir a GitHub a leerla.
-- [ ] **Página «Primeros pasos»**: instalar, primer gráfico, crear una lista, una alerta a Telegram y conectar tu IA.
-- [ ] **Avisos legales:** «No es una recomendación de inversión» y «Los datos vienen de Yahoo Finance y pueden fallar o llegar con retraso». Ya están en el README; llevarlos a la web.
-- [ ] **Que se encuentre:** título y descripción para buscadores, imagen para cuando se comparte el enlace e icono.
+- [x] **Capturas reales** de doji con `npm run shot`, que ya existe, en claro y oscuro.
+- [ ] **La guía en la web:** pasar `docs/guia.md` a páginas de la web, en español y en inglés, para que no haya que ir a GitHub a leerla.
+- [x] **Página «Primeros pasos»**: instalar, primer gráfico, crear una lista, una alerta a Telegram y conectar tu IA.
+- [x] **Avisos legales:** «No es una recomendación de inversión» y «Los datos vienen de Yahoo Finance y pueden fallar o llegar con retraso». Ya están en el README; llevarlos a la web.
+- [x] **Que se encuentre:** título y descripción para buscadores, imagen para cuando se comparte el enlace e icono.
 
 **Hecha cuando:** la web está en `dojicharts.github.io`, se publica sola al mergear en su `main` y alguien que no programa entiende qué es doji y cómo conseguirlo.
 
