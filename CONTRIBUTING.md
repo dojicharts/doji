@@ -1,0 +1,54 @@
+# Colaborar en doji
+
+> **In English:** issues are welcome in English or Spanish; pick the matching [template](https://github.com/dojicharts/doji/issues/new/choose). Every change goes through a pull request with an English [Conventional Commits](https://www.conventionalcommits.org/) title, must pass `npm test` and `npm run build` on Node 26, and is squash merged. The rest of this guide is in Spanish.
+
+## Un fallo o una idea
+
+Abre una incidencia con su [plantilla](https://github.com/dojicharts/doji/issues/new/choose), en español o en inglés.
+
+El plan está en [PENDIENTES.md](PENDIENTES.md): qué queda por hacer, en qué orden y las decisiones ya tomadas. Cada tarea pendiente es una incidencia. Antes de ponerte con una, mira sus etiquetas:
+
+| Etiqueta | Qué quiere decir |
+|---|---|
+| `en-curso` | Alguien la está haciendo. |
+| `bloqueada` | Espera a otra; el motivo está en la descripción. |
+| `decide-el-dueño` | Necesita al dueño: aprobar, comprar o probar en sus dispositivos. |
+
+## Preparar el entorno
+
+Necesitas Node 26 o posterior (`.nvmrc`). Si no puedes escribir en el repositorio, haz un fork. Clónalo, crea una rama para tu cambio y, en la carpeta de doji:
+
+```bash
+npm install
+npm run dev   # servidor y Vite con recarga en caliente: http://127.0.0.1:5173
+```
+
+doji guarda en `data/`. Para no tocar tus datos mientras pruebas: `DOJI_DATA_DIR=/tmp/doji-prueba npm run dev`. Cierra antes cualquier otro doji que tengas en marcha: `npm run dev` usa también el puerto 4780 y, si está ocupado, la app de desarrollo habla con ese otro doji y con sus datos.
+
+Qué hay en cada carpeta, en el [README](README.md#desarrollo).
+
+## Comprobar el cambio
+
+```bash
+npm test        # Vitest
+npm run build   # tipos (tsc) y compilación (Vite)
+```
+
+Son las dos comprobaciones de código que hace GitHub Actions en cada pull request.
+
+- Los tests van junto al código que prueban: `*.test.ts` corre en Node y `*.test.tsx` en jsdom. Sus nombres empiezan por «Should».
+- `server/boundaries.test.ts` falla si una parte importa de otra que no debe: `server/` y `shared/` no importan de `src/`, `shared/` y `mcp/` no importan de `server/`, y `src/` no importa de `mcp/`.
+- `npm run smoke` recorre la app en Google Chrome. No corre en GitHub Actions: pásala en tu ordenador si cambias la interfaz, las alertas, las fuentes de datos o el servidor MCP, siempre con una carpeta de datos de prueba. Los pasos están en la [guía](docs/guia.md#prueba-completa-en-chrome).
+
+Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md) en el mismo pull request y, si se puede comprobar en Chrome, añade un paso a `scripts/smoke.ts`.
+
+## El pull request
+
+- Nada va directo a `main`: cada cambio entra por un pull request.
+- El título va en inglés y sigue Conventional Commits: `feat: add market ticker`, `fix(watchlist): keep the order`.
+  - Tipos: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` y `revert`.
+  - El ámbito, entre paréntesis, es opcional y va en minúsculas, números y guiones.
+  - El texto empieza por minúscula o número y no acaba en punto.
+- Si hace una tarea, la descripción lleva `Closes #N` para cerrar su incidencia.
+- Tienen que pasar `tests`, `build` y `conventional-title`. Si es tu primera aportación, GitHub espera a que el mantenedor las apruebe para ejecutarlas.
+- Se fusiona con squash, y solo así: el título y la descripción del pull request pasan a ser el commit de `main`. La rama se borra sola si está en este repositorio.
