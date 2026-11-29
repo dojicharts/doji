@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile } from 'node:fs/promises'
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import sirv from 'sirv'
 import packageJson from '../package.json' with { type: 'json' }
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
@@ -9,8 +8,8 @@ import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'
 import { createAlertBus, createAlertStreamRoute } from './alertStream'
 import { folder, jsonFile } from './files'
-import { writeAtomic } from './node/atomicWrite'
 import { createNodeFiles } from './node/files'
+import { createNodeSecrets } from './node/secrets'
 import { createHistoryCache } from './historyCache'
 import { createLiveHub } from './liveHub'
 import { withTimeout } from './net'
@@ -29,7 +28,7 @@ import { callbackPage, createGoogleSync, trackSaves } from './googleSync'
 import { type StateStore, createStateStore } from './stateStore'
 import { createStreamRoute } from './streamRoute'
 import { type TelegramFetch, createTelegram } from './telegram'
-import { HOST, removeFile, serverPort, testHooksOn } from './serverEnv'
+import { HOST, serverPort, testHooksOn } from './serverEnv'
 import { createWatchMetrics } from './watchMetrics'
 import { createProfileSource } from './provider/profile'
 import { createTwelveData } from './provider/twelveData'
@@ -44,6 +43,7 @@ const REQUEST_TIMEOUT_MS = 8000
 const dataDir = resolve(process.env.DOJI_DATA_DIR ?? 'data')
 const distDir = resolve('dist')
 const files = createNodeFiles(dataDir)
+const secrets = createNodeSecrets(dataDir)
 
 const offlineFetch: FetchLike = async () => {
   throw new Error('offline')
@@ -77,18 +77,7 @@ const provider: DataProvider = testHooksOn(process.env)
     }
   : yahoo
 
-const backupFile = join(dataDir, 'backup.json')
-
-const backupKey = createBackupKey({
-  store: {
-    load: async () => JSON.parse(await readFile(backupFile, 'utf8')),
-    save: async (data) => {
-      await mkdir(dataDir, { recursive: true })
-      await writeAtomic(backupFile, JSON.stringify(data))
-    },
-    clear: () => removeFile(backupFile),
-  },
-})
+const backupKey = createBackupKey({ store: secrets('backup') })
 
 const twelveData = createTwelveData({
   fetch: (url) => fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
@@ -106,8 +95,6 @@ const networkEarningsFetch: EarningsFetch = withTimeout((url, init) => fetch(url
 
 const stateStore = createStateStore(files, () => new Date())
 
-const telegramFile = join(dataDir, 'telegram.json')
-
 const telegramFetch: TelegramFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
 
 const offlineTelegramFetch: TelegramFetch = async () => {
@@ -117,22 +104,13 @@ const offlineTelegramFetch: TelegramFetch = async () => {
 const telegram = createTelegram({
   fetch: process.env.DOJI_OFFLINE && !process.env.DOJI_TELEGRAM_API ? offlineTelegramFetch : telegramFetch,
   apiUrl: process.env.DOJI_TELEGRAM_API ?? 'https://api.telegram.org',
-  store: {
-    load: async () => JSON.parse(await readFile(telegramFile, 'utf8')),
-    save: async (config) => {
-      await mkdir(dataDir, { recursive: true })
-      await writeAtomic(telegramFile, JSON.stringify(config))
-    },
-    clear: () => removeFile(telegramFile),
-  },
+  store: secrets('telegram'),
 })
 
 const timers = {
   setTimer: (run: () => void, ms: number): unknown => setTimeout(run, ms),
   clearTimer: (timer: unknown): void => clearTimeout(timer as ReturnType<typeof setTimeout>),
 }
-
-const googleFile = join(dataDir, 'google.json')
 
 const networkGoogleFetch: GoogleFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
 
@@ -158,14 +136,7 @@ const googleSync = createGoogleSync({
   }),
   makeDrive: (token) => createDrive({ fetch: googleFetch, api: googleUrls.api, token }),
   local: stateStore,
-  store: {
-    load: async () => JSON.parse(await readFile(googleFile, 'utf8')),
-    save: async (account) => {
-      await mkdir(dataDir, { recursive: true })
-      await writeAtomic(googleFile, JSON.stringify(account), 0o600)
-    },
-    clear: () => removeFile(googleFile),
-  },
+  store: secrets('google'),
   base: jsonFile(files, 'google-synced.json'),
   version: packageJson.version,
   onReplaced: (state) => alertMonitor.stateSaved(state),
