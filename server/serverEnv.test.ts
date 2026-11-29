@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { removeFile, testHooksOn } from './serverEnv'
+import { removeFile, serverPort, testHooksOn } from './serverEnv'
 
 test('Should turn the test hooks on only with DOJI_TEST_HOOKS set to 1', () => {
   expect(testHooksOn({ DOJI_TEST_HOOKS: '1' })).toBe(true)
@@ -29,4 +29,10 @@ test('Should report any other failure to remove a file', async () => {
       throw denied
     }),
   ).rejects.toBe(denied)
+})
+
+test('Should use the port in PORT and 4780 when it is missing or empty', () => {
+  expect(serverPort({})).toBe(4780)
+  expect(serverPort({ PORT: '4790' })).toBe(4790)
+  expect(serverPort({ PORT: '' })).toBe(4780)
 })

@@ -74,13 +74,15 @@ npm test        # tests
 npm run smoke   # prueba completa en Chrome (ver la guía antes de usarla)
 ```
 
+Si otro doji ya usa el puerto 4780, `npm run dev` no arranca, para no enseñar ni cambiar sus datos: cómo usar otro puerto y otra carpeta, en [CONTRIBUTING.md](CONTRIBUTING.md#preparar-el-entorno).
+
 | Carpeta | Qué hay |
 |---|---|
 | `src/` | La app (React). |
 | `server/` | El servidor local: API, caché, alertas y fuentes de datos (`server/provider/`). |
 | `shared/` | Lógica que usan los dos lados: indicadores, alertas, fechas, tipos. |
 | `mcp/` | El servidor MCP. |
-| `scripts/` | La prueba completa en Chrome. |
+| `scripts/` | La prueba completa en Chrome, las capturas y la comprobación previa de `npm run dev`. |
 | `experimentos/` | Pruebas aisladas que no forman parte de doji, cada una con su `package.json`. Hoy, la de Tauri ([resultados](docs/desktop/prueba-tauri.md)). |
 
 Cada cambio entra por un pull request, nunca directo a `main`:
