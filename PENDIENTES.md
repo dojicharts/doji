@@ -36,7 +36,7 @@ A donde queremos llegar:
 
 ### Un solo repositorio para todo (monorepo)
 
-- **Qué:** la base común, el servidor del repo, las apps y la web viven en `giansegura/doji`, en carpetas separadas (ver fase 3).
+- **Qué:** la base común, el servidor del repo, las apps y la web viven en `dojicharts/doji`, en carpetas separadas (ver fase 3).
 - **Por qué no un repo por app:**
   - El 90 % del código es el mismo en todas: gráficos, indicadores, listas, alertas, sincronización.
   - Con varios repos, cada arreglo habría que llevarlo a cinco sitios, y las versiones se desincronizarían.
@@ -106,7 +106,7 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
   - un cambio en uno llega al otro en segundos, en los dos sentidos;
   - con dos copias distintas pregunta cuál quedarse, y la que no se elige queda en `state.json.bak-…`.
 - [x] Meter el ID y el secreto del cliente en `server/googleClient.ts`. GitHub bloquea la subida por «secreto detectado»: se permite como falso positivo, porque Google no trata como secreto el de una app de escritorio.
-- [ ] Mergear la PR #25.
+- [x] Mergear la PR #25.
 - [ ] Probar lo que solo se probó con un Google falso:
   - [ ] Sin conexión: cambiar algo, reconectar y que se suba.
   - [ ] Cerrar sesión y volver a entrar: ¿se sigue viendo el mismo archivo con `drive.file` o se crea una segunda carpeta `doji`?
@@ -240,6 +240,7 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
 ## Mejoras de la sincronización con Drive
 
+- [ ] Un ordenador nuevo que entra con Google cuando el Drive está vacío sube los valores por defecto. Si otro sube después los suyos y el nuevo cambia algo antes de verlos (sin conexión o con Google lento), los sustituye sin preguntar. El otro avisa y guarda una copia. Debe volver a preguntar. Va primero en esta lista: la PR #25 se mergeó sabiéndolo (decidido el 29/11/2026).
 - [ ] Mezclar campo a campo en vez de «gana el último cambio sobre todo». Hoy un cambio hecho sin conexión, o mientras Google va lento, puede pisar otro más nuevo de Drive.
 - [ ] Avisar de que los dispositivos tienen versiones de doji distintas: una versión antigua borra los campos que no conoce y puede subir sus valores por defecto. Con las actualizaciones automáticas de la fase 4 pasará menos, pero hay que avisar igual.
 - [ ] Cerrar sesión en un ordenador cierra la sesión en todos, porque Google retira el permiso entero. Valorar cerrar sesión solo en local y dejar «Retirar el permiso» como opción aparte.
