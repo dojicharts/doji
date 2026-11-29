@@ -89,6 +89,8 @@ Cada cambio entra por un pull request, nunca directo a `main`:
 - Se fusiona siempre con squash.
 - Antes tienen que pasar `tests`, `build` y `conventional-title`. CodeRabbit revisa cada pull request.
 
+Cómo colaborar, paso a paso: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Avisos
 
 - Proyecto personal, sin relación con TradingView ni con Yahoo. Nada de lo que muestra es una recomendación de inversión.

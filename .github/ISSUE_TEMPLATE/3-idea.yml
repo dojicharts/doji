@@ -1,0 +1,26 @@
+name: Idea (español)
+description: Algo que te gustaría que hiciera doji.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mira antes si ya está entre las [incidencias](https://github.com/dojicharts/doji/issues) o en el [plan](https://github.com/dojicharts/doji/blob/main/PENDIENTES.md), que también recoge las [decisiones ya tomadas](https://github.com/dojicharts/doji/blob/main/PENDIENTES.md#decisiones-tomadas).
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué te gustaría
+    validations:
+      required: true
+  - type: textarea
+    id: por-que
+    attributes:
+      label: Por qué
+      description: Para qué lo usarías y qué no puedes hacer hoy sin ello.
+    validations:
+      required: true
+  - type: textarea
+    id: hoy
+    attributes:
+      label: Cómo lo haces hoy
+      description: En doji o con otra herramienta.

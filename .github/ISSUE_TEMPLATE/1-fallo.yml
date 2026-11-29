@@ -1,0 +1,50 @@
+name: Fallo (español)
+description: Algo de doji no funciona como debería.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mira antes si ya está entre las [incidencias](https://github.com/dojicharts/doji/issues) o en los [límites conocidos](https://github.com/dojicharts/doji/blob/main/docs/guia.md#límites-conocidos).
+
+        **Esta incidencia es pública.** No pegues ni adjuntes archivos de la carpeta de datos (`data/`, o la de `DOJI_DATA_DIR`) ni la copia de "Export settings" (`doji-config-….json`): llevan tus listas, tus notas y tus posiciones, y la carpeta, además, tus claves y tu sesión de Google. En las capturas, tapa lo que no quieras enseñar.
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Copia los mensajes tal como salen en pantalla (la interfaz está en inglés).
+    validations:
+      required: true
+  - type: textarea
+    id: como-repetirlo
+    attributes:
+      label: Cómo repetirlo
+      description: Los pasos, uno por línea. Si es del gráfico, di qué símbolo y qué periodo (D, W o M) tenías abiertos. Si no pasa siempre, cuenta qué hacías cuando pasó.
+      placeholder: |
+        1. Abro AAPL en velas diarias.
+        2. Activo el RSI.
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: que-esperabas
+    attributes:
+      label: Qué esperabas que pasara
+  - type: input
+    id: equipo
+    attributes:
+      label: Sistema, navegador y Node
+      description: La versión de Node sale con `node -v`.
+      placeholder: macOS 26.5, Chrome 158, Node 26.13
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de doji
+      description: Lo que dice `git rev-parse --short HEAD` en la carpeta de doji. Si no usas git, el día que lo descargaste.
+  - type: textarea
+    id: capturas
+    attributes:
+      label: Capturas o mensajes de error
+      description: De la pantalla, de la terminal o de la consola del navegador.

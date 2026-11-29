@@ -1,0 +1,50 @@
+name: Bug (English)
+description: Something in doji does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        First check whether it is already in the [issues](https://github.com/dojicharts/doji/issues) or the [known limits](https://dojicharts.github.io/en/guide/data#limits).
+
+        **This issue is public.** Do not paste or attach files from the data folder (`data/`, or the one in `DOJI_DATA_DIR`) or the "Export settings" copy (`doji-config-….json`): they hold your lists, your notes and your positions, and the folder also holds your keys and your Google session. In screenshots, cover anything you do not want to show.
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: What happens
+      description: Copy messages exactly as they appear on screen.
+    validations:
+      required: true
+  - type: textarea
+    id: how-to-repeat
+    attributes:
+      label: How to repeat it
+      description: The steps, one per line. If it is about the chart, say which symbol and timeframe (D, W or M) you had open. If it does not always happen, say what you were doing when it did.
+      placeholder: |
+        1. I open AAPL with daily candles.
+        2. I turn on the RSI.
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected to happen
+  - type: input
+    id: environment
+    attributes:
+      label: System, browser and Node
+      description: Run `node -v` to see the Node version.
+      placeholder: macOS 26.5, Chrome 158, Node 26.13
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: doji version
+      description: What `git rev-parse --short HEAD` says in the doji folder. If you do not use git, the day you downloaded it.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or error messages
+      description: From the screen, the terminal or the browser console.
