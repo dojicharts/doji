@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import sirv from 'sirv'
+import packageJson from '../package.json' with { type: 'json' }
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'
@@ -132,6 +133,8 @@ const timers = {
 
 const googleFile = join(dataDir, 'google.json')
 
+const syncedFile = join(dataDir, 'google-synced.json')
+
 const networkGoogleFetch: GoogleFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
 
 const offlineGoogleFetch: GoogleFetch = async () => {
@@ -164,6 +167,15 @@ const googleSync = createGoogleSync({
     },
     clear: () => removeFile(googleFile),
   },
+  base: {
+    load: async () => JSON.parse(await readFile(syncedFile, 'utf8')),
+    save: async (copies) => {
+      await mkdir(dataDir, { recursive: true })
+      await writeAtomic(syncedFile, JSON.stringify(copies))
+    },
+    clear: () => removeFile(syncedFile),
+  },
+  version: packageJson.version,
   onReplaced: (state) => alertMonitor.stateSaved(state),
   now: () => Date.now(),
   ...timers,

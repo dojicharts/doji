@@ -54,6 +54,7 @@ Todo se guarda en la carpeta `data/`, que no se versiona:
 | `data/state.json.bak-*` | Copias automáticas: una por día, de los últimos siete días, y aparte las diez últimas copias que doji descarta al sincronizar con Google Drive. |
 | `data/telegram.json`, `data/backup.json` | Las claves de Telegram y de Twelve Data. Nunca salen de tu ordenador. |
 | `data/google.json` | Tu sesión de Google, si guardas la configuración en Drive. Solo se envía a Google y nunca se sube. |
+| `data/google-synced.json` | Las dos últimas copias de Drive, para mezclar los cambios de varios ordenadores. Nunca se sube. |
 | `data/cache/` | Históricos y logos descargados. Se puede borrar sin perder nada. |
 
 "Export settings", en "Settings", hace la misma copia desde la app. Para usar otra carpeta: `DOJI_DATA_DIR=/otra/carpeta npm start`.

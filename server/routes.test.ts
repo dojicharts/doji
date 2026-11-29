@@ -613,6 +613,8 @@ const GOOGLE_STATUS: GoogleStatus = {
   lastSyncAt: '2026-11-27T12:00:00.000Z',
   choice: null,
   replacedRev: null,
+  replaced: null,
+  otherDoji: null,
 }
 
 const fakeGoogle = (over: Partial<GoogleSync> = {}) => {

@@ -188,6 +188,14 @@ test.each([
   expect(await googleReloadNotice(rev, since, false)).toBe('Your settings were replaced by the copy in Google Drive.')
 })
 
+test.each([
+  [false, 'Your settings were merged with the changes in Google Drive.'],
+  [true, 'Merged with Google Drive. Last change not saved.'],
+])('Should say that the settings were merged with Drive, with a change refused: %s', async (refused, text) => {
+  vi.stubGlobal('fetch', reply(200, { replacedRev: 8, replaced: 'merge' }))
+  expect(await googleReloadNotice(8, 7, refused)).toBe(text)
+})
+
 test('Should say in a shorter way that Drive replaced the settings and a change was lost', async () => {
   vi.stubGlobal('fetch', reply(200, { replacedRev: 8 }))
   expect(await googleReloadNotice(8, 7, true)).toBe('Replaced by Google Drive. Last change not saved.')

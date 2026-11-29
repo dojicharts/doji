@@ -1,9 +1,12 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
 import { SMA_COLORS } from '../../../shared/limits'
+import { type GoogleStatus, googleApi } from '../../api/client'
 import { renderWithTheme } from '../../test/render'
+import { themes } from '../../theme/tokens'
 import { TopBar } from '.'
 
 const setup = (indicators: Indicators = DEFAULT_STATE.indicators) => {
@@ -328,7 +331,44 @@ test('Should show a notice about saving when there is one', () => {
     />,
   )
   expect(screen.getByRole('status').textContent).toBe('Could not save your changes')
+  expect(screen.getByRole('status').getAttribute('title')).toBe('Could not save your changes')
   expect(screen.getByRole('button', { name: 'Theme' })).toBeTruthy()
+})
+
+test('Should tell what Settings learns of Google Drive, and look again when a question comes up', async () => {
+  const status = vi.spyOn(googleApi, 'status').mockResolvedValue({ configured: false } as GoogleStatus)
+  const told = vi.fn()
+  const noop = () => undefined
+  const bar = (asking: boolean) => (
+    <ThemeProvider theme={themes.midnight}>
+      <TopBar
+        symbol="AAPL"
+        timeframe="D"
+        theme="light"
+        indicators={DEFAULT_STATE.indicators}
+        notice={null}
+        driveAsking={asking}
+        onDriveStatus={told}
+        onOpenSearch={noop}
+        onTimeframe={noop}
+        onTheme={noop}
+        onIndicators={noop}
+        chart={DEFAULT_STATE.chart}
+        onChart={noop}
+        onScreenshot={noop}
+        onExportConfig={noop}
+        onImportConfig={noop}
+        split
+        onSplit={noop}
+      />
+    </ThemeProvider>
+  )
+  const view = render(bar(false))
+  await openConfigMenu(userEvent.setup())
+  await waitFor(() => expect(told).toHaveBeenCalledWith({ configured: false }))
+  view.rerender(bar(true))
+  await waitFor(() => expect(status).toHaveBeenCalledTimes(2))
+  status.mockRestore()
 })
 
 const configFile = (content: unknown, name = 'mi-config.json'): File =>

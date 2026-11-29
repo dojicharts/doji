@@ -1,7 +1,8 @@
-import { act, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { GoogleApi, GoogleStatus } from '../../api/client'
+import { useDriveQuestion } from '../../hooks/useDriveQuestion'
 import { renderWithTheme } from '../../test/render'
 import { GooglePanel } from './GooglePanel'
 
@@ -13,6 +14,8 @@ const SIGNED_OUT: GoogleStatus = {
   lastSyncAt: null,
   choice: null,
   replacedRev: null,
+  replaced: null,
+  otherDoji: null,
 }
 const SIGNED_IN: GoogleStatus = { ...SIGNED_OUT, email: 'ana@example.com', sync: 'idle', lastSyncAt: '2026-11-27T14:05:00' }
 const WAITING: GoogleStatus = { ...SIGNED_OUT, sync: 'waiting', signInUrl: 'https://accounts.example/sign-in' }
@@ -295,4 +298,115 @@ test('Should show the new question when Drive changed since the one that was ans
     ['drive', 'copy-1'],
     ['drive', 'copy-2'],
   ])
+})
+
+const NEWER = 'Another of your computers has a newer doji. Update this one so it shows everything.'
+const OLDER = 'Another of your computers has an older doji. Update it: until then it can drop what it does not know.'
+
+test.each([
+  ['newer', SIGNED_IN, NEWER],
+  ['older', SIGNED_IN, OLDER],
+  ['newer', CHOOSE, NEWER],
+  ['older', { ...SIGNED_IN, sync: 'offline' as const }, OLDER],
+] as const)('Should say that another computer has a %s doji (%#)', async (otherDoji, status, text) => {
+  mount({ ...status, otherDoji })
+  expect(await screen.findByText(text)).toBeTruthy()
+})
+
+test.each([
+  ['all have the same version', SIGNED_IN],
+  ['the sign-in expired', { ...SIGNED_IN, sync: 'expired' as const, otherDoji: 'older' as const }],
+])('Should say nothing about versions when %s', async (_name, status) => {
+  mount(status)
+  await screen.findByText('Google Drive')
+  expect(screen.queryByText(/^Another of your computers/)).toBeNull()
+})
+
+// The panel as it stands in the app, beside the notice of the top bar.
+const WithNotice = ({ api }: { api: GoogleApi }) => {
+  const drive = useDriveQuestion(1, undefined, api)
+  return (
+    <>
+      <p data-testid="notice">{drive.notice}</p>
+      <GooglePanel api={api} asking={drive.asking} told={drive.told} />
+    </>
+  )
+}
+
+const notice = () => screen.getByTestId('notice').textContent
+
+test('Should show a question that comes up while it is open', async () => {
+  vi.useFakeTimers()
+  const { api, box } = fakeApi(SIGNED_IN)
+  renderWithTheme(<WithNotice api={api} />)
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  await wait(0)
+  box.status = CHOOSE
+  await wait(60_000)
+  expect(notice()).toBe('Google Drive differs. Choose in Settings.')
+  expect(button("Keep this computer's")).toBeTruthy()
+})
+
+test.each(["Keep this computer's", "Use Google Drive's", 'Sign out'])(
+  'Should take the notice off the top bar at once after %s',
+  async (name) => {
+    const { api } = fakeApi(CHOOSE)
+    renderWithTheme(<WithNotice api={api} />)
+    const pressed = await screen.findByRole('button', { name })
+    await waitFor(() => expect(notice()).toBe('Google Drive differs. Choose in Settings.'))
+    await userEvent.setup().click(pressed)
+    // Well before the ten seconds after which the top bar would ask again on its own.
+    await waitFor(() => expect(notice()).toBe(''))
+  },
+)
+
+test.each([
+  ['turns the wheel', (menu: Element) => fireEvent.wheel(menu)],
+  ['touches it', (menu: Element) => fireEvent.touchStart(menu)],
+  ['presses on it', (menu: Element) => fireEvent.pointerDown(menu)],
+  ['clicks its scroll bar', (menu: Element) => fireEvent.mouseDown(menu)],
+  ['uses the keyboard in it', (menu: Element) => fireEvent.keyDown(menu, { key: 'PageUp' })],
+])('Should bring a question back into view as what is above it fills in, until the person %s', async (_name, use) => {
+  const scroll = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  try {
+    mount(CHOOSE)
+    const menu = (await screen.findByRole('button', { name: "Keep this computer's" })).parentElement?.parentElement
+      ?.parentElement as HTMLElement
+    // A section above that comes late, as that of Telegram.
+    const fillIn = () => act(async () => void menu.prepend(document.createElement('div')))
+    expect(scroll).toHaveBeenCalledTimes(1)
+    await fillIn()
+    expect(scroll).toHaveBeenCalledTimes(2)
+    use(menu)
+    await fillIn()
+    expect(scroll).toHaveBeenCalledTimes(2)
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+  }
+})
+
+test('Should bring a question into view once, when it shows up', async () => {
+  const scroll = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  try {
+    vi.useFakeTimers()
+    // The answer comes too late, and the question is asked again.
+    const again = { ...CHOOSE, choice: { ...CHOOSE.choice!, id: 'copy-2' } }
+    const { api, box } = fakeApi(SIGNED_IN, { choose: vi.fn(async () => again) })
+    renderWithTheme(<WithNotice api={api} />)
+    const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+    await wait(0)
+    expect(scroll).not.toHaveBeenCalled()
+    box.status = CHOOSE
+    await wait(60_000)
+    expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
+    expect(scroll.mock.contexts[0]).toBe(button("Keep this computer's").parentElement?.parentElement)
+    // The menu stays where the person put it.
+    await act(async () => button("Keep this computer's").click())
+    expect(api.choose).toHaveBeenCalled()
+    expect(scroll).toHaveBeenCalledTimes(1)
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+  }
 })

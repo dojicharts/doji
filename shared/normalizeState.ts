@@ -423,7 +423,7 @@ const toSort = (raw: unknown): WatchlistSort | null => {
 
 const THEMES: ThemeName[] = ['doji', 'midnight', 'light']
 
-const FORMER_THEMES = new Map<string, ThemeName>([['dark', 'midnight']])
+export const FORMER_THEMES = new Map<string, ThemeName>([['dark', 'midnight']])
 
 const toTheme = (raw: unknown): ThemeName => {
   const name = typeof raw === 'string' ? raw : ''

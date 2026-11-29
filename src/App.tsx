@@ -44,6 +44,7 @@ import { nextSort, sortItems } from './domain/watchlistSort'
 import { adjustLinesForSplits } from './domain/splits'
 import { askToNotify, useAlerts } from './hooks/useAlerts'
 import { useCompanyProfile } from './hooks/useCompanyProfile'
+import { shownNotice, useDriveQuestion } from './hooks/useDriveQuestion'
 import { useEarnings } from './hooks/useEarnings'
 import { useFxBars } from './hooks/useFxBars'
 import { useNews } from './hooks/useNews'
@@ -66,8 +67,10 @@ type WorkspaceProps = {
   state: AppState
   dispatch: (action: Action) => void
   notice: string | null
+  unsaved: boolean
   replaced: number
   refresh: () => void
+  dismissNews: () => void
 }
 
 const NO_BARS: Bar[] = []
@@ -86,7 +89,7 @@ const NEW_FILTER: Omit<SavedFilter, 'id'> = { name: '', scope: 'list', condition
 
 type FilterDraft = { filter: SavedFilter; editing: boolean }
 
-const Workspace = ({ state, dispatch, notice, replaced, refresh }: WorkspaceProps) => {
+const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismissNews }: WorkspaceProps) => {
   const [tool, setTool] = useState<Tool>('cursor')
   const [searchMode, setSearchMode] = useState<SearchMode>(null)
   const [searchText, setSearchText] = useState('')
@@ -160,6 +163,8 @@ const Workspace = ({ state, dispatch, notice, replaced, refresh }: WorkspaceProp
     forgetDrawings()
   }, [replaced, forgetDrawings])
 
+  const drive = useDriveQuestion(replaced, dismissNews)
+
   useEffect(() => {
     const bars = history?.info.symbol === state.symbol ? history.bars : []
     document.title = tabTitle(state.symbol, quotes[state.symbol] ?? null, bars)
@@ -232,7 +237,9 @@ const Workspace = ({ state, dispatch, notice, replaced, refresh }: WorkspaceProp
           timeframe={state.timeframe}
           theme={state.theme}
           indicators={state.indicators}
-          notice={notice ?? fxNotice}
+          notice={shownNotice(notice, unsaved, drive.notice, fxNotice)}
+          driveAsking={drive.asking}
+          onDriveStatus={drive.told}
           onOpenSearch={() => openSearch('')}
           onTimeframe={(timeframe) => dispatch({ type: 'setTimeframe', timeframe })}
           onTheme={(theme) => dispatch({ type: 'setTheme', theme })}
@@ -465,7 +472,7 @@ const Workspace = ({ state, dispatch, notice, replaced, refresh }: WorkspaceProp
 }
 
 export const App = () => {
-  const { state, dispatch, loadFailed, notice, retry, replaced, refresh } = useAppState()
+  const { state, dispatch, loadFailed, notice, unsaved, retry, replaced, refresh, dismissNews } = useAppState()
 
   if (loadFailed) {
     return (
@@ -488,7 +495,15 @@ export const App = () => {
   return (
     <ThemeProvider theme={themes[state.theme]}>
       <GlobalStyle />
-      <Workspace state={state} dispatch={dispatch} notice={notice} replaced={replaced} refresh={refresh} />
+      <Workspace
+        state={state}
+        dispatch={dispatch}
+        notice={notice}
+        unsaved={unsaved}
+        replaced={replaced}
+        refresh={refresh}
+        dismissNews={dismissNews}
+      />
     </ThemeProvider>
   )
 }

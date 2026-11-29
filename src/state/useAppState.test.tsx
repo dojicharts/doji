@@ -86,6 +86,7 @@ test('Should reload the state and say so when another tab saved first', async ()
   expect(result.current.state?.symbol).toBe('KO')
   expect(result.current.state?.theme).toBe('doji')
   expect(result.current.notice).toBe('The settings changed in another tab and were reloaded')
+  expect(result.current.unsaved).toBe(true)
 })
 
 test('Should save with the reloaded revision after a conflict', async () => {
@@ -107,10 +108,12 @@ test('Should warn when a save fails, retry, and clear the warning once saved', a
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
   expect(result.current.notice).toBe('Could not save your changes')
+  expect(result.current.unsaved).toBe(true)
   box.reply = 'ok'
   await wait(5000)
   expect(puts).toHaveLength(2)
   expect(result.current.notice).toBe(null)
+  expect(result.current.unsaved).toBe(false)
 })
 
 test('Should pick up what another tab saved when this one becomes visible again', async () => {
@@ -267,6 +270,7 @@ test('Should say on opening that the settings were replaced by the copy in Googl
   const { result } = await openedOn(5, setup)
   expect(setup.api.whyReloaded).toHaveBeenCalledWith(5, 4, false)
   expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(result.current.unsaved).toBe(false)
 })
 
 test('Should say nothing on opening when Google Drive did not just replace the settings', async () => {
@@ -331,6 +335,7 @@ test('Should say when the settings it picks up were replaced by the copy in Goog
   await wait(5_000)
   expect(result.current.state?.symbol).toBe('MSFT')
   expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(result.current.unsaved).toBe(false)
 })
 
 test('Should say that Google Drive replaced the settings when a save landed on them before they were picked up', async () => {
@@ -357,6 +362,7 @@ test('Should say that Google Drive replaced the settings and the last change was
   await wait(300)
   expect(result.current.state?.symbol).toBe('KO')
   expect(result.current.notice).toBe(UNSAVED_NOTICE)
+  expect(result.current.unsaved).toBe(true)
 })
 
 const slowReason = () => {
@@ -426,4 +432,46 @@ test('Should not bring up an old reason after the settings were reloaded again',
     await vi.advanceTimersByTimeAsync(0)
   })
   expect(result.current.notice).toBe(null)
+})
+
+test('Should put aside a notice that only informs, and tell of a later replacement', async () => {
+  const setup = withReason(driveReplaced(5))
+  const { result, box } = await mount(setup)
+  box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 5 }
+  await wait(5_000)
+  act(() => result.current.dismissNews())
+  expect(result.current.notice).toBeNull()
+  setup.api.whyReloaded.mockImplementation(driveReplaced(8))
+  box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 8 }
+  await wait(5_000)
+  expect(result.current.notice).toBe(DRIVE_NOTICE)
+})
+
+test('Should put aside the reason of a reload still on its way when it only informs', async () => {
+  const { setup, arrive } = slowReason()
+  const { result } = await mount(setup)
+  act(() => result.current.dismissNews())
+  await arrive()
+  expect(result.current.notice).toBeNull()
+})
+
+test('Should still tell why a change was not saved when the reason arrives after news were put aside', async () => {
+  const { setup, arrive } = slowReason()
+  const { result, box } = await mount(setup)
+  box.reply = 'conflict'
+  box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  act(() => result.current.dismissNews())
+  await arrive()
+  expect(result.current.notice).toBe(UNSAVED_NOTICE)
+})
+
+test('Should keep the notice of a change not saved when asked to put news aside', async () => {
+  const { result, box } = await mount()
+  box.reply = 'failed'
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  act(() => result.current.dismissNews())
+  expect(result.current.notice).toBe('Could not save your changes')
 })
