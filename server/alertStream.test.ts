@@ -2,7 +2,7 @@ import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
 import type { AlertEvent } from '../shared/types'
-import { createAlertBus } from './alertBus'
+import { createAlertBus } from '../packages/core/alertBus'
 import { createAlertStreamRoute } from './alertStream'
 
 const alert: AlertEvent = { id: 'a1', symbol: 'KO', level: 60, price: 60.2, direction: 'up', at: '2026-11-24T15:00:00.000Z', text: 'R1' }

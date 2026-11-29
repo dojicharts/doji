@@ -1,4 +1,4 @@
-import type { OpenSocket } from '../ports'
+import type { OpenSocket } from '../../packages/core/ports'
 
 export const openNodeSocket: OpenSocket = (url) => {
   const socket = new WebSocket(url)

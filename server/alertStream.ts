@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AlertBus } from './alertBus'
+import type { AlertBus } from '../packages/core/alertBus'
 
 const RECONNECT_MS = 3_000
 const KEEP_ALIVE_MS = 20_000

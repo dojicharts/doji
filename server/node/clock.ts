@@ -1,4 +1,4 @@
-import type { Clock } from '../ports'
+import type { Clock } from '../../packages/core/ports'
 
 export const createNodeClock = (): Clock => ({
   now: () => Date.now(),

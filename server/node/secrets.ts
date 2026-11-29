@@ -1,6 +1,6 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SecretName, Secrets } from '../ports'
+import type { SecretName, Secrets } from '../../packages/core/ports'
 import { removeFile } from '../serverEnv'
 import { writeAtomic } from './atomicWrite'
 

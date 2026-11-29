@@ -1,6 +1,6 @@
-import type { OpenYahooSession } from '../ports'
-import { YAHOO_HEADERS } from '../provider/yahoo'
-import { readCrumb } from '../provider/yahooSummary'
+import type { OpenYahooSession } from '../../packages/core/ports'
+import { YAHOO_HEADERS } from '../../packages/core/provider/yahoo'
+import { readCrumb } from '../../packages/core/provider/yahooSummary'
 
 export type CookieFetch = (
   url: string,

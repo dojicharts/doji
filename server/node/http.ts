@@ -1,5 +1,5 @@
-import { withTimeout } from '../net'
-import type { Http, HttpRequest } from '../ports'
+import { withTimeout } from '../../packages/core/net'
+import type { Http, HttpRequest } from '../../packages/core/ports'
 
 type Init = HttpRequest & { signal: AbortSignal }
 

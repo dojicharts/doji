@@ -1,7 +1,7 @@
 import { fetch } from '@tauri-apps/plugin-http'
 import { CandlestickSeries, createChart } from 'lightweight-charts'
-import { createYahooProvider } from '../../../server/provider/yahoo'
-import { withTimeout } from '../../../server/net'
+import { createYahooProvider } from '../../../packages/core/provider/yahoo'
+import { withTimeout } from '../../../packages/core/net'
 import type { Bar } from '../../../shared/types'
 import { log, setStatus } from './log'
 
