@@ -12,7 +12,8 @@ export default defineConfig({
   build: { outDir: resolve(import.meta.dirname, 'dist'), emptyOutDir: true },
   server: {
     host: '127.0.0.1',
-    proxy: { '/api': `http://${HOST}:${serverPort(process.env)}` },
+    // The paths of doji's API have no extension. The page's files in packages/ui/api have one, and stay with Vite.
+    proxy: { '^/api/[^.?]*(\\?|$)': `http://${HOST}:${serverPort(process.env)}` },
   },
   test: {
     // The tests of every part, not only those below the root above.

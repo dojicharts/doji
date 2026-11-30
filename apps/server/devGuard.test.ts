@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo, Server } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
+import { createServer as createViteServer } from 'vite'
 import { afterEach, expect, test, vi } from 'vitest'
 import { devRefusal, isPortBusy } from './devGuard'
 
@@ -153,8 +154,62 @@ test('Should send the development app to the server on the port in PORT', async 
   vi.stubEnv('PORT', '4790')
   vi.resetModules()
   const { default: config } = await import('../../vite.config')
-  expect(config.server?.proxy).toEqual({ '/api': 'http://127.0.0.1:4790' })
+  expect(Object.values(config.server?.proxy ?? {})).toEqual(['http://127.0.0.1:4790'])
 })
+
+// Vite serves the page's files by their path from packages/ui, so those of packages/ui/api have URLs that begin like the
+// ones of doji's API.
+test('Should serve the page its own files in development and send doji only the requests of its API', async () => {
+  const asked: string[] = []
+  const doji = createServer((req, res) => {
+    asked.push(req.url!)
+    res.end()
+  })
+  vi.stubEnv('PORT', String(await listen(doji)))
+  vi.resetModules()
+  const { default: config } = await import('../../vite.config')
+  const cacheDir = await mkdtemp(join(tmpdir(), 'doji-vite-'))
+  const vite = await createViteServer({
+    ...config,
+    configFile: false,
+    cacheDir,
+    logLevel: 'silent',
+    // Nothing but serving: no watching, no reloading and no preparing of packages ahead.
+    server: { ...config.server, port: 0, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  })
+  try {
+    await vite.listen()
+    const page = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}`
+    const ask = async (path: string): Promise<number> => {
+      const answer = await fetch(`${page}${path}`)
+      await answer.arrayBuffer()
+      return answer.status
+    }
+    const ui = join(ROOT, 'packages/ui')
+    const files = (await readdir(ui, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      // What is in public/ is served from the top.
+      .map((entry) => relative(ui, join(entry.parentPath, entry.name)).split(sep).join('/').replace(/^public\//, ''))
+    expect(files).toContain('api/client.ts')
+    const refused: string[] = []
+    // As the page asks for a file, and as it asks again when the file changes.
+    for (const path of files.flatMap((file) => [`/${file}`, `/${file}?t=1`])) {
+      const status = await ask(path)
+      if (status !== 200) refused.push(`${status} ${path}`)
+    }
+    expect(refused).toEqual([])
+    expect(asked).toEqual([])
+    const calls = ['/api/state', '/api/logo?symbol=BRK.B', '/api/stream?symbols=BRK.B,%5EGSPC', '/api/alerts/stream', '/api/nothing']
+    for (const call of calls) await ask(call)
+    expect(asked).toEqual(calls)
+  } finally {
+    await vite.close()
+    doji.closeAllConnections()
+    await close(doji)
+    await rm(cacheDir, { recursive: true, force: true })
+  }
+}, 30_000)
 
 test('Should stop npm run dev before it reaches another doji on its port', async () => {
   const requests: string[] = []
