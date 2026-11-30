@@ -1,5 +1,5 @@
-import { isArmed } from '../../shared/alerts'
-import type { AppState, Drawing, IndicatorAlert, SmaConfig } from '../../shared/types'
+import { isArmed } from '../shared/alerts'
+import type { AppState, Drawing, IndicatorAlert, SmaConfig } from '../shared/types'
 
 export type SetAlert = { symbol: string; id: string }
 

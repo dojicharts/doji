@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { SYMBOL_PATTERN } from '../shared/symbols'
+import { SYMBOL_PATTERN } from '../packages/shared/symbols'
 import type { AlertBus } from '../packages/core/alertBus'
 import type { LiveHub } from '../packages/core/liveHub'
 

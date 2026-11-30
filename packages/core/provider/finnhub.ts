@@ -1,5 +1,5 @@
-import { BACKUP_NAMES } from '../../../shared/backupSources'
-import type { Quote } from '../../../shared/types'
+import { BACKUP_NAMES } from '../../shared/backupSources'
+import type { Quote } from '../../shared/types'
 import { type BackupFetch, type QuoteSource, askWithin } from './backupSource'
 import { marketSymbol } from './backupSymbols'
 import { createRequestBudget } from './requestBudget'

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { LiveTick } from '../../../shared/types'
+import type { LiveTick } from '../../shared/types'
 import { type SocketLike, YAHOO_STREAM_URL, createYahooStream } from './yahooStream'
 
 const AAPL = 'CgRBQVBMFYWbsEMYsKqF4cFoKgNOTVMwCDgBRYGdlz9IiIfKBWUAUoRAsAFQ2AEE9QIAUoRA/QKBnZc/'

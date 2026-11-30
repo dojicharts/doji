@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Quote } from '../../shared/types'
+import type { Quote } from '../shared/types'
 import { createBackupQuotes } from './backupQuotes'
 import type { QuoteSource } from './provider/backupSource'
 import { type ProviderErrorKind, providerError } from './provider/yahoo'

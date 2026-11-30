@@ -1,5 +1,5 @@
-import { askInBatches } from '../shared/earningsCalendarBatches'
-import type { AppState, CompanyProfile, Earnings, History, NewsItem, Quote } from '../shared/types'
+import { askInBatches } from '../packages/shared/earningsCalendarBatches'
+import type { AppState, CompanyProfile, Earnings, History, NewsItem, Quote } from '../packages/shared/types'
 
 export type SaveOutcome = 'saved' | 'conflict'
 

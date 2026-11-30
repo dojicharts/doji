@@ -1,4 +1,4 @@
-import type { History, Quote } from '../../../shared/types'
+import type { History, Quote } from '../../shared/types'
 import type { RequestBudget } from './requestBudget'
 import { isProviderError, providerError } from './yahoo'
 

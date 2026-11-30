@@ -1,4 +1,4 @@
-import type { Quote } from '../../shared/types'
+import type { Quote } from '../shared/types'
 
 export type QuoteCache = { get: (symbols: string[]) => Promise<Quote[]> }
 

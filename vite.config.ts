@@ -1,21 +1,29 @@
+import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { HOST, serverPort } from './server/serverEnv.ts'
 
 export default defineConfig({
   plugins: [react()],
+  // The page's sources. The cache and the build stay in the folders at the root, which Vite would otherwise move inside it
+  // or, for the build, not empty before writing.
+  root: resolve(import.meta.dirname, 'packages/ui'),
+  cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
+  build: { outDir: resolve(import.meta.dirname, 'dist'), emptyOutDir: true },
   server: {
     host: '127.0.0.1',
     proxy: { '/api': `http://${HOST}:${serverPort(process.env)}` },
   },
   test: {
-    globalSetup: 'src/test/globalSetup.ts',
+    // The tests of every part, not only those below the root above.
+    root: import.meta.dirname,
+    globalSetup: 'packages/ui/test/globalSetup.ts',
     exclude: [...configDefaults.exclude, 'experimentos/**'],
     projects: [
       { extends: true, test: { name: 'node', environment: 'node', include: ['**/*.test.ts'] } },
       {
         extends: true,
-        test: { name: 'dom', environment: 'jsdom', include: ['**/*.test.tsx'], setupFiles: ['src/test/setup.ts'] },
+        test: { name: 'dom', environment: 'jsdom', include: ['**/*.test.tsx'], setupFiles: ['packages/ui/test/setup.ts'] },
       },
     ],
   },

@@ -1,7 +1,7 @@
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
-import type { AlertEvent } from '../shared/types'
+import type { AlertEvent } from '../packages/shared/types'
 import { createAlertBus } from '../packages/core/alertBus'
 import { createAlertStreamRoute } from './alertStream'
 

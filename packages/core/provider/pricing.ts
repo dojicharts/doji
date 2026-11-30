@@ -1,5 +1,5 @@
-import { SYMBOL_PATTERN } from '../../../shared/symbols'
-import type { LiveTick, TickSession } from '../../../shared/types'
+import { SYMBOL_PATTERN } from '../../shared/symbols'
+import type { LiveTick, TickSession } from '../../shared/types'
 import { bytesFromBase64 } from '../base64'
 
 type FieldValue = bigint | number | Uint8Array

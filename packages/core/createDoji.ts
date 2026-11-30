@@ -1,5 +1,5 @@
-import type { BackupSourceId } from '../../shared/backupSources'
-import { tradesOnWeekends } from '../../shared/indicatorAlerts'
+import type { BackupSourceId } from '../shared/backupSources'
+import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { type AlertBus, createAlertBus } from './alertBus'
 import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'

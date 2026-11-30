@@ -1,5 +1,5 @@
-import { rsi } from '../../../shared/rsi'
-import type { Bar } from '../../../shared/types'
+import { rsi } from '../../../packages/shared/rsi'
+import type { Bar } from '../../../packages/shared/types'
 import { log, setStatus } from './log'
 
 export const showRsi = (bars: Bar[]): void => {

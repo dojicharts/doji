@@ -1,4 +1,4 @@
-import type { Earnings, EarningsTiming } from '../../../shared/types'
+import type { Earnings, EarningsTiming } from '../../shared/types'
 import type { YahooSummary } from './yahooSummary'
 
 export type EarningsSource = {

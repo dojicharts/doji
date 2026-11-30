@@ -2,7 +2,7 @@
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import spark from '../packages/core/provider/__fixtures__/spark.json'
+import spark from '../core/provider/__fixtures__/spark.json'
 import { type AppState, DEFAULT_STATE, type Drawing, type History, type HorizontalLine } from '../shared/types'
 import { DojiProvider } from './api/DojiContext'
 import { App } from './App'

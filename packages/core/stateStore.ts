@@ -1,8 +1,8 @@
-import { mergeOver } from '../../shared/mergeState'
-import { holdsLists, normalizeState } from '../../shared/normalizeState'
-import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, isWhole, knownOf, unknownOf } from '../../shared/stateDoc'
-import { isRecord } from '../../shared/stateShape'
-import type { AppState } from '../../shared/types'
+import { mergeOver } from '../shared/mergeState'
+import { holdsLists, normalizeState } from '../shared/normalizeState'
+import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, isWhole, knownOf, unknownOf } from '../shared/stateDoc'
+import { isRecord } from '../shared/stateShape'
+import type { AppState } from '../shared/types'
 import type { Files } from './ports'
 import { newId } from './random'
 

@@ -1,4 +1,4 @@
-import type { LiveTick } from '../../../shared/types'
+import type { LiveTick } from '../../shared/types'
 import type { OpenSocket, SocketEvent, SocketLike } from '../ports'
 import { decodeTick } from './pricing'
 

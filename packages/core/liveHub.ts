@@ -1,4 +1,4 @@
-import type { LiveTick } from '../../shared/types'
+import type { LiveTick } from '../shared/types'
 
 export type LiveHub = {
   join: (symbols: string[], send: (ticks: LiveTick[]) => void) => () => void

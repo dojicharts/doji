@@ -1,7 +1,7 @@
 // doji in the same process as the interface, as an app without a server runs it. It answers what the server would:
 // what it asks goes to the same API, and what comes back is a copy, as if it had crossed the network.
-import type { Doji } from '../../packages/core/createDoji'
-import type { Logo } from '../../packages/core/logoStore'
+import type { Doji } from '../../core/createDoji'
+import type { Logo } from '../../core/logoStore'
 import { SYMBOL_PATTERN } from '../../shared/symbols'
 import { type Connection, type DojiClient, createDojiClient } from './client'
 import { MAX_READER_SYMBOLS, readAlerts, readTicks } from './messages'

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { LiveTick } from '../../shared/types'
+import type { LiveTick } from '../shared/types'
 import { createLiveHub } from './liveHub'
 
 const tick = (symbol: string, price: number, time: number, over: Partial<LiveTick> = {}): LiveTick => ({

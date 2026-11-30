@@ -1,4 +1,4 @@
-import type { Bar, Dividend, ExtendedQuote, ExtendedSession, History, NewsItem, Quote, Split, SymbolInfo } from '../../../shared/types'
+import type { Bar, Dividend, ExtendedQuote, ExtendedSession, History, NewsItem, Quote, Split, SymbolInfo } from '../../shared/types'
 
 export type ProviderErrorKind = 'not_found' | 'rate_limited' | 'unavailable'
 

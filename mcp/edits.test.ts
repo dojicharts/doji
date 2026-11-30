@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { LIST_NAME_MAX_LENGTH, MAX_LISTS, NOTE_MAX_LENGTH } from '../shared/limits'
-import { type AppState, DEFAULT_STATE, type Drawing, type SymbolInfo } from '../shared/types'
+import { LIST_NAME_MAX_LENGTH, MAX_LISTS, NOTE_MAX_LENGTH } from '../packages/shared/limits'
+import { type AppState, DEFAULT_STATE, type Drawing, type SymbolInfo } from '../packages/shared/types'
 import {
   addLevel,
   addSectionTo,

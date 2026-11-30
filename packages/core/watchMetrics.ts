@@ -1,5 +1,5 @@
-import { type SymbolMetrics, symbolMetrics } from '../../shared/symbolMetrics'
-import type { History } from '../../shared/types'
+import { type SymbolMetrics, symbolMetrics } from '../shared/symbolMetrics'
+import type { History } from '../shared/types'
 import type { HistoryCache } from './historyCache'
 
 export type WatchMetricsAnswer = { metrics: Record<string, SymbolMetrics>; pending: number }

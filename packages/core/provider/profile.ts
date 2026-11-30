@@ -1,4 +1,4 @@
-import type { CompanyProfile } from '../../../shared/types'
+import type { CompanyProfile } from '../../shared/types'
 import type { YahooSummary } from './yahooSummary'
 
 export type ProfileSource = { get: (symbol: string) => Promise<CompanyProfile | null> }

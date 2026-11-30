@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { AlertEvent } from '../../shared/types'
+import type { AlertEvent } from '../shared/types'
 import { alertMessage } from './alertMessage'
 
 const alert = (over: Partial<AlertEvent> = {}): AlertEvent => ({

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Bar, History } from '../../shared/types'
+import type { Bar, History } from '../shared/types'
 import { createBackupHistory } from './backupHistory'
 import type { HistorySource } from './provider/backupSource'
 import { type ProviderErrorKind, providerError } from './provider/yahoo'

@@ -2,7 +2,7 @@ import { fetch } from '@tauri-apps/plugin-http'
 import { CandlestickSeries, createChart } from 'lightweight-charts'
 import { createYahooProvider } from '../../../packages/core/provider/yahoo'
 import { withTimeout } from '../../../packages/core/net'
-import type { Bar } from '../../../shared/types'
+import type { Bar } from '../../../packages/shared/types'
 import { log, setStatus } from './log'
 
 export const loadHistory = async (symbol: string): Promise<Bar[]> => {

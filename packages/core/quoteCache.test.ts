@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Quote } from '../../shared/types'
+import type { Quote } from '../shared/types'
 import { QUOTE_FRESH_MS, createQuoteCache } from './quoteCache'
 
 const quote = (symbol: string, price: number): Quote => ({ symbol, price, change: 1, changePercent: 1 })
