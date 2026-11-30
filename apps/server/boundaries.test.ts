@@ -64,17 +64,20 @@ const specifiersIn = (source: string, file = 'source.ts'): string[] => {
 
 const isWithin = (path: string, folder: string): boolean => path.startsWith(join(ROOT, folder) + sep)
 
-// The sources of a folder, tests included, that import by a path anything within one of the targets.
+// A target itself counts, as well as what it holds: an import of a folder loads the index file in it.
+const isOrIsWithin = (path: string, target: string): boolean => path === join(ROOT, target) || isWithin(path, target)
+
+// Whether the name a source imports by is a path to one of the targets or into it.
+const reaches = (file: string, name: string, targets: string[]): boolean =>
+  name.startsWith('.') && targets.some((target) => isOrIsWithin(resolve(dirname(file), name), target))
+
+// The sources of a folder, tests included, that import by a path anything of one of the targets.
 const importersOf = async (folder: string, targets: string[]): Promise<string[]> => {
   const files = await sourcesIn(folder)
-  const reaches = await Promise.all(
-    files.map(async (file) =>
-      specifiersIn(await readFile(file, 'utf8'), file).some(
-        (name) => name.startsWith('.') && targets.some((target) => isWithin(resolve(dirname(file), name), target)),
-      ),
-    ),
+  const importing = await Promise.all(
+    files.map(async (file) => specifiersIn(await readFile(file, 'utf8'), file).some((name) => reaches(file, name, targets))),
   )
-  return files.filter((_, index) => reaches[index]).map((file) => relative(ROOT, file))
+  return files.filter((_, index) => importing[index]).map((file) => relative(ROOT, file))
 }
 
 // What the sources of a folder, tests aside, import from anywhere but the folders allowed: Node, a package or another
@@ -95,6 +98,14 @@ test('Should see what a part imports from another', async () => {
   expect(await importersOf('apps/mcp', ['packages/ui'])).toContain(join('apps', 'mcp', 'tools.ts'))
   expect(await importersOf('packages/ui', ['apps/server'])).toContain(join('packages', 'ui', 'test', 'connections.ts'))
   expect(await importersOf('packages/core', ['packages/shared'])).toContain(join('packages', 'core', 'routes.ts'))
+})
+
+test('Should count the import of a part by its folder, which loads the index file in it', () => {
+  const from = join(ROOT, 'packages', 'ui', 'App.tsx')
+  const into = ['../../apps/mcp', '../../apps/mcp/', '../../apps/mcp/tools', '../../apps/mcp/index.ts', '../../mcp']
+  const elsewhere = ['../../apps/mcp-other', '../../apps', './mcp', 'mcp']
+  expect(into.map((name) => reaches(from, name, ['apps/mcp', 'mcp']))).toEqual(into.map(() => true))
+  expect(elsewhere.map((name) => reaches(from, name, ['apps/mcp', 'mcp']))).toEqual(elsewhere.map(() => false))
 })
 
 test('Should keep the server free of imports from the app code', async () => {
@@ -169,7 +180,7 @@ const appImportsOf = (sources: [string, string][], target: string): { file: stri
     specifiersIn(text, file)
       .filter((name) => {
         const path = resolve(ROOT, dirname(file), name).replace(SOURCE, '')
-        return name.startsWith('.') && (path === join(ROOT, target) || isWithin(path, target))
+        return name.startsWith('.') && isOrIsWithin(path, target)
       })
       .map((name) => ({ file, name, text })),
   )
