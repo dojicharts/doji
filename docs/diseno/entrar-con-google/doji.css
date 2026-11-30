@@ -1,7 +1,7 @@
 /*
  * Estilos compartidos de los bocetos. Es solo diseño: no lo carga la app ni entra en el build.
- * Los colores salen de src/theme/tokens.ts (temas «light» y «doji»); las medidas, de
- * src/components/TopBar/styles.ts, src/styles.ts y src/theme/GlobalStyle.ts.
+ * Los colores salen de packages/ui/theme/tokens.ts (temas «light» y «doji»); las medidas, de
+ * packages/ui/components/TopBar/styles.ts, packages/ui/styles.ts y packages/ui/theme/GlobalStyle.ts.
  * Sin URLs, sin fuentes web ni importaciones: cada boceto se abre solo, sin red.
  */
 

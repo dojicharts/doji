@@ -23,6 +23,8 @@ npm install
 npm run dev   # servidor y Vite con recarga en caliente: http://127.0.0.1:5173
 ```
 
+Los comandos se ejecutan siempre desde la raíz. Para añadir un paquete a una de las partes: `npm install <paquete> -w packages/ui` (o la carpeta de la parte que lo use).
+
 doji guarda en `data/`. Para no tocar tus datos mientras pruebas: `DOJI_DATA_DIR=/tmp/doji-prueba npm run dev`. Si otro doji ya usa el puerto 4780, `npm run dev` no arranca, para no enseñar ni cambiar sus datos: ciérralo, o usa otro puerto y otra carpeta con `PORT=4790 DOJI_DATA_DIR=/tmp/doji-dev-4790 npm run dev`.
 
 Qué hay en cada carpeta, en el [README](README.md#desarrollo).
@@ -37,7 +39,8 @@ npm run build   # tipos (tsc) y compilación (Vite)
 Son las dos comprobaciones de código que hace GitHub Actions en cada pull request.
 
 - Los tests van junto al código que prueban: `*.test.ts` corre en Node y `*.test.tsx` en jsdom. Sus nombres empiezan por «Should».
-- `server/boundaries.test.ts` falla si una parte importa de otra que no debe: `packages/core/` solo importa de sí misma y de `shared/` (ni Node ni paquetes; sus tests aparte), `shared/` solo de sí misma, `server/` no importa de `src/`, `mcp/` no importa de `server/` ni de `packages/core/`, y `src/` no importa de `mcp/`, de `packages/core/` solo importa tipos (con `import type`, en `src/api/inProcessClient.ts`) y no habla con doji más que por su cliente (`src/api/`).
+- `apps/server/boundaries.test.ts` falla si una parte importa de otra que no debe: `packages/core/` solo importa de sí misma y de `packages/shared/` (ni Node ni paquetes; sus tests aparte), `packages/shared/` solo de sí misma, `apps/server/` no importa de `packages/ui/`, `apps/mcp/` no importa de `apps/server/` ni de `packages/core/`, y `packages/ui/` no importa de `apps/mcp/` ni de `mcp/`, de `packages/core/` solo importa tipos (con `import type`, en `packages/ui/api/inProcessClient.ts`) y no habla con doji más que por su cliente (`packages/ui/api/`).
+- Esas reglas comparan la carpeta a la que lleva cada ruta, así que las partes se importan entre sí por rutas relativas. El mismo test falla si alguna importa a otra por su nombre (`@doji/…`).
 - `npm run build` falla además si `packages/core/` usa algo que solo existe en Node, como `Buffer` o `process` (`tsconfig.core.json`).
 - `npm run smoke` recorre la app en Google Chrome. No corre en GitHub Actions: pásala en tu ordenador si cambias la interfaz, las alertas, las fuentes de datos o el servidor MCP, siempre con una carpeta de datos de prueba. Los pasos están en la [guía](docs/guia.md#prueba-completa-en-chrome).
 
@@ -56,7 +59,7 @@ Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md
 
 ## Versiones
 
-doji se numera `1.2.3`, con una sola versión para todas sus partes y plataformas. La que manda está en el `package.json` de la raíz, y las partes de doji la leen de ahí.
+doji se numera `1.2.3`, con una sola versión para todas sus partes y plataformas. La que manda está en el `package.json` de la raíz, y las partes de doji la leen de ahí: sus `package.json` no llevan versión.
 
 - El primer número sube si al actualizar hay que hacer algo a mano o se pierde algo. Mientras sea 0, en ese caso sube el segundo.
 - El segundo sube si hay algo nuevo.

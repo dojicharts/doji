@@ -221,13 +221,13 @@ Herramientas que ofrece:
 
 La IA no puede borrar listas enteras ni tus dibujos; solo borra los dibujos que hizo ella. Sí puede quitar símbolos de una lista (`remove_from_watchlist`) y `write_note` en modo `replace` sustituye la nota entera; las aplicaciones de IA suelen pedir confirmación antes de usar herramientas marcadas como destructivas. Lo que añade aparece en doji en unos segundos, sin recargar; las alertas saltan mientras el servidor de doji esté en marcha, aunque no haya ninguna pestaña abierta.
 
-Para usarlo, doji tiene que estar en marcha (`npm start`). Después se registra en tu aplicación de IA el comando `<doji>/node_modules/.bin/tsx <doji>/mcp/index.ts`, cambiando `<doji>` por la ruta completa de la carpeta:
+Para usarlo, doji tiene que estar en marcha (`npm start`). Después se registra en tu aplicación de IA el comando `<doji>/node_modules/.bin/tsx <doji>/apps/mcp/index.ts`, cambiando `<doji>` por la ruta completa de la carpeta:
 
-- **Claude Code:** `claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/mcp/index.ts`
+- **Claude Code:** `claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/apps/mcp/index.ts`
 - **Claude Desktop**, en `claude_desktop_config.json`:
 
   ```json
-  { "mcpServers": { "doji": { "command": "<doji>/node_modules/.bin/tsx", "args": ["<doji>/mcp/index.ts"] } } }
+  { "mcpServers": { "doji": { "command": "<doji>/node_modules/.bin/tsx", "args": ["<doji>/apps/mcp/index.ts"] } } }
   ```
 
 - **Codex y la app de escritorio de ChatGPT**, en `~/.codex/config.toml`:
@@ -235,11 +235,13 @@ Para usarlo, doji tiene que estar en marcha (`npm start`). Después se registra 
   ```toml
   [mcp_servers.doji]
   command = "<doji>/node_modules/.bin/tsx"
-  args = ["<doji>/mcp/index.ts"]
+  args = ["<doji>/apps/mcp/index.ts"]
   ```
 
-- **GitHub Copilot CLI:** `copilot mcp add doji -- <doji>/node_modules/.bin/tsx <doji>/mcp/index.ts`
+- **GitHub Copilot CLI:** `copilot mcp add doji -- <doji>/node_modules/.bin/tsx <doji>/apps/mcp/index.ts`
 - **Otras aplicaciones:** cualquiera que admita servidores MCP locales (stdio) con ese comando y ese argumento.
+
+Si ya lo registraste con `<doji>/mcp/index.ts`, sigue funcionando.
 
 Si doji corre en otro puerto, añade la variable de entorno `DOJI_URL=http://127.0.0.1:<puerto>`. ChatGPT en el navegador no puede conectarse: solo llega a servidores accesibles desde internet, y doji solo escucha en tu ordenador.
 

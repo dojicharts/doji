@@ -1,4 +1,4 @@
-// What the logic needs from the platform it runs on. server/node/ gives each one for Node.
+// What the logic needs from the platform it runs on. apps/server/node/ gives each one for Node.
 
 // Names are relative to the folder doji keeps its files in, with "/" between folders. In an app, that folder is the one
 // appDataFolder.ts gives.

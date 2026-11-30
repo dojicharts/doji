@@ -1,4 +1,4 @@
-<img src="public/favicon.svg" width="56" height="56" alt="doji" />
+<img src="packages/ui/public/favicon.svg" width="56" height="56" alt="doji" />
 
 # doji
 
@@ -39,7 +39,7 @@ doji incluye un servidor [MCP](https://modelcontextprotocol.io). Con él, tu apl
 Con doji en marcha, registra este comando en tu aplicación. Cambia `<doji>` por la ruta de la carpeta:
 
 ```bash
-claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/mcp/index.ts
+claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/apps/mcp/index.ts
 ```
 
 La IA no puede borrar listas ni los dibujos que hiciste tú, y no ve cuántas acciones tienes ni a qué precio las compraste salvo que actives "Share positions with the AI" en "Settings". La configuración para otras aplicaciones y la lista de herramientas están en la [guía](docs/guia.md#conectar-tu-ia-mcp).
@@ -77,13 +77,16 @@ npm run smoke   # prueba completa en Chrome (ver la guía antes de usarla)
 
 Si otro doji ya usa el puerto 4780, `npm run dev` no arranca, para no enseñar ni cambiar sus datos: cómo usar otro puerto y otra carpeta, en [CONTRIBUTING.md](CONTRIBUTING.md#preparar-el-entorno).
 
+El repositorio usa [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces): cada parte de doji tiene su `package.json`, y los comandos se ejecutan siempre desde la raíz.
+
 | Carpeta | Qué hay |
 |---|---|
-| `src/` | La app (React). Habla con doji por un cliente (`src/api/`): por HTTP con el servidor, o con `packages/core/` en el mismo proceso. |
+| `packages/ui/` | La app (React). Habla con doji por un cliente (`packages/ui/api/`): por HTTP con el servidor, o con `packages/core/` en el mismo proceso. |
 | `packages/core/` | La lógica de doji, sin nada de Node: API, caché, alertas, copia en Google Drive y fuentes de datos (`packages/core/provider/`). Lo que depende de la plataforma le llega por sus puertos (`packages/core/ports.ts`). También dice dónde guardarán sus datos las apps de cada sistema (`packages/core/appDataFolder.ts`); el doji del repositorio usa `data/`. |
-| `server/` | El servidor local en Node: arranca esa lógica, sirve la app y da a cada puerto su versión para Node (`server/node/`). |
-| `shared/` | Lógica que usan los dos lados: indicadores, alertas, fechas, tipos. |
-| `mcp/` | El servidor MCP. |
+| `packages/shared/` | Lógica que usan los dos lados: indicadores, alertas, fechas, tipos. |
+| `apps/server/` | El servidor local en Node: arranca esa lógica, sirve la app y da a cada puerto su versión para Node (`apps/server/node/`). |
+| `apps/mcp/` | El servidor MCP. `mcp/index.ts`, en la raíz, solo lo arranca, para quien ya registró esa ruta en su aplicación de IA. |
+| `apps/native/` | La app de escritorio, que todavía no existe: [incidencia #54](https://github.com/dojicharts/doji/issues/54). |
 | `scripts/` | La prueba completa en Chrome, las capturas y la comprobación previa de `npm run dev`. |
 | `experimentos/` | Pruebas aisladas que no forman parte de doji, cada una con su `package.json`. Hoy, la de Tauri ([resultados](docs/desktop/prueba-tauri.md)). |
 

@@ -2,7 +2,7 @@
 
 Resultados de la [incidencia #49](https://github.com/dojicharts/doji/issues/49), la prueba previa de la fase 3 de [`PENDIENTES.md`](../../PENDIENTES.md). Es un experimento aislado en [`experimentos/tauri/`](../../experimentos/tauri): una app mínima de Tauri 2 que comprueba, antes de mover ningún código, lo que da por hecho el plan de escritorio (fases 3 y 4). No es la app.
 
-Desde la [incidencia #50](https://github.com/dojicharts/doji/issues/50), los módulos de `server/` que aquí se citan están en `packages/core/` (`atomicWrite` en `server/node/`; `alertStream`, `index`, `serverEnv` y `streamRoute` siguen en `server/`). Desde la [incidencia #51](https://github.com/dojicharts/doji/issues/51), `src/` habla con doji por el cliente de `src/api/`, que además de por HTTP funciona en el mismo proceso. Los resultados quedan como se midieron.
+Desde la [incidencia #50](https://github.com/dojicharts/doji/issues/50), los módulos de `server/` que aquí se citan están en `packages/core/` (`atomicWrite` en `server/node/`; `alertStream`, `index`, `serverEnv` y `streamRoute` siguen en `server/`). Desde la [incidencia #51](https://github.com/dojicharts/doji/issues/51), `src/` habla con doji por el cliente de `src/api/`, que además de por HTTP funciona en el mismo proceso. Desde la [incidencia #53](https://github.com/dojicharts/doji/issues/53), `server/`, `src/` y `shared/` son `apps/server/`, `packages/ui/` y `packages/shared/`. Los resultados quedan como se midieron.
 
 ## Resumen
 

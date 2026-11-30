@@ -11,7 +11,7 @@ Los bocetos son páginas HTML/CSS sueltas en [`entrar-con-google/`](entrar-con-g
 | [`barra-c.html`](entrar-con-google/barra-c.html) | Opción C: dentro del logo de doji |
 | [`cuenta.html`](entrar-con-google/cuenta.html) | El menú de la cuenta (opción A): todos los estados y las ventanas |
 | [`vuelta.html`](entrar-con-google/vuelta.html) | La página a la que vuelve Google: éxito, permiso denegado, enlace caducado, sin conexión y «Google no terminó» (cinco resultados) |
-| [`doji.css`](entrar-con-google/doji.css) | Colores y medidas compartidos, copiados de `src/theme/tokens.ts` y de los estilos de la barra |
+| [`doji.css`](entrar-con-google/doji.css) | Colores y medidas compartidos, copiados de `packages/ui/theme/tokens.ts` y de los estilos de la barra |
 
 ## Qué se pide
 
@@ -193,7 +193,7 @@ Cada tarjeta se ve en su dirección limpia (`/oauth/google/done?result=ok|denied
 - **Los casos `unavailable` y `not_configured`** del servidor tienen una tarjeta neutra (quinta del boceto): no son culpa de la conexión del usuario, así que no usan el título «Couldn't reach Google» ni el icono de sin conexión.
 - **El pie «Going back to doji…»** solo existe mientras la página intenta cerrarse o volver sola. Si el navegador no deja cerrar la pestaña (flujo (ii)), el pie pasa a «You can close this tab.»; con el flujo (i) no hay pie, porque no hay nada que cerrar.
 - **Una sola acción: «Back to doji».** Reintentar se hace desde doji: el menú de la cuenta muestra el último resultado (cuando es de un regreso verdadero, ver arriba) y ofrece «Sign in with Google». Así la página sigue siendo estática y no existe una dirección que se pueda abrir para empezar un inicio de sesión.
-- **El tema.** La página sigue el tema elegido en doji (el servidor lo lee de `state.json`) y, si no puede, `prefers-color-scheme`. Los bocetos enseñan `doji` y `light`; `midnight`, el tercer tema, usa sus propios colores de `src/theme/tokens.ts` y no necesita captura.
+- **El tema.** La página sigue el tema elegido en doji (el servidor lo lee de `state.json`) y, si no puede, `prefers-color-scheme`. Los bocetos enseñan `doji` y `light`; `midnight`, el tercer tema, usa sus propios colores de `packages/ui/theme/tokens.ts` y no necesita captura.
 - **Móvil.** La tarjeta ocupa el ancho disponible y el botón, todo el ancho.
 
 ### Cómo vuelve sola a doji
