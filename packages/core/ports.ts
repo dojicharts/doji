@@ -1,6 +1,7 @@
 // What the logic needs from the platform it runs on. server/node/ gives each one for Node.
 
-// Names are relative to the folder doji keeps its files in, with "/" between folders.
+// Names are relative to the folder doji keeps its files in, with "/" between folders. In an app, that folder is the one
+// appDataFolder.ts gives.
 export type Files = {
   // Null when there is no such file, as for readBytes.
   readText: (name: string) => Promise<string | null>
