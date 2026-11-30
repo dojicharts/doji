@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { devRefusal, isPortBusy } from './devGuard'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = resolve(import.meta.dirname, '../..')
 
 const listen = (server: Server): Promise<number> =>
   new Promise((done) => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
@@ -152,7 +152,7 @@ test('Should tell whether a port is taken', async () => {
 test('Should send the development app to the server on the port in PORT', async () => {
   vi.stubEnv('PORT', '4790')
   vi.resetModules()
-  const { default: config } = await import('../vite.config')
+  const { default: config } = await import('../../vite.config')
   expect(config.server?.proxy).toEqual({ '/api': 'http://127.0.0.1:4790' })
 })
 

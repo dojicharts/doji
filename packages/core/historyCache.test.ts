@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Bar, Dividend, History, Split } from '../shared/types'
 import { createHistoryCache, mergeHistory } from './historyCache'
-import { createNodeFiles } from '../../server/node/files'
+import { createNodeFiles } from '../../apps/server/node/files'
 import { type DataProvider, isProviderError, providerError } from './provider/yahoo'
 
 const MINUTE = 60_000

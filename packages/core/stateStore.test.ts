@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import { normalizeState } from '../shared/normalizeState'
 import { docOf } from '../shared/stateDoc'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../shared/types'
-import { createNodeFiles } from '../../server/node/files'
+import { createNodeFiles } from '../../apps/server/node/files'
 import { type LocalStateFile, createStateStore } from './stateStore'
 
 const validLine: TrendLine = {

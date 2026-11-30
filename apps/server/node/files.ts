@@ -1,6 +1,6 @@
 import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { Files } from '../../packages/core/ports'
+import type { Files } from '../../../packages/core/ports'
 import { writeAtomic } from './atomicWrite'
 import { isMissing, removeFile } from './removeFile'
 

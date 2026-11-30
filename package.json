@@ -8,9 +8,9 @@
     "node": ">=26"
   },
   "scripts": {
-    "dev": "tsx scripts/devGuard.ts && concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite\"",
+    "dev": "tsx scripts/devGuard.ts && concurrently -k -n api,web \"tsx watch apps/server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json && vite build",
-    "start": "vite build && tsx server/index.ts",
+    "start": "vite build && tsx apps/server/index.ts",
     "test": "vitest run",
     "test:agent": "vitest run",
     "shot": "tsx scripts/shot.ts",

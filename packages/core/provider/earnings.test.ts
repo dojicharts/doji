@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { type CookieFetch, createNodeYahooSession } from '../../../server/node/yahooSession'
+import { type CookieFetch, createNodeYahooSession } from '../../../apps/server/node/yahooSession'
 import { NO_EARNINGS, createEarningsSource, parseEarnings } from './earnings'
 import { createYahooSummary } from './yahooSummary'
 

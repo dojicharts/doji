@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SecretName, Secrets } from '../../packages/core/ports'
-import { missingSecret } from '../../packages/core/secrets'
+import type { SecretName, Secrets } from '../../../packages/core/ports'
+import { missingSecret } from '../../../packages/core/secrets'
 import { writeAtomic } from './atomicWrite'
 import { isMissing, removeFile } from './removeFile'
 

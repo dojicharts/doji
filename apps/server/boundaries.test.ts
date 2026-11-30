@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseSync } from 'vite'
 import { expect, test } from 'vitest'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = resolve(import.meta.dirname, '../..')
 
 // Every kind of file that can import another.
 const SOURCE = /\.[cm]?[jt]sx?$/
@@ -93,20 +93,20 @@ const straysOf = async (folder: string, allowed: string[]): Promise<string[]> =>
 
 test('Should see what a part imports from another', async () => {
   expect(await importersOf('mcp', ['packages/ui'])).toContain(join('mcp', 'tools.ts'))
-  expect(await importersOf('packages/ui', ['server'])).toContain(join('packages', 'ui', 'test', 'connections.ts'))
+  expect(await importersOf('packages/ui', ['apps/server'])).toContain(join('packages', 'ui', 'test', 'connections.ts'))
   expect(await importersOf('packages/core', ['packages/shared'])).toContain(join('packages', 'core', 'routes.ts'))
 })
 
 test('Should keep the server free of imports from the app code', async () => {
-  expect(await importersOf('server', ['packages/ui'])).toEqual([])
+  expect(await importersOf('apps/server', ['packages/ui'])).toEqual([])
 })
 
 test('Should keep the shared code free of imports from the app and the server', async () => {
-  expect(await importersOf('packages/shared', ['packages/ui', 'server'])).toEqual([])
+  expect(await importersOf('packages/shared', ['packages/ui', 'apps'])).toEqual([])
 })
 
 test('Should keep the program for AI apps talking to doji only through its API', async () => {
-  expect(await importersOf('mcp', ['server', 'packages/core'])).toEqual([])
+  expect(await importersOf('mcp', ['apps/server', 'packages/core'])).toEqual([])
 })
 
 test('Should keep the app free of imports from the program for AI apps', async () => {

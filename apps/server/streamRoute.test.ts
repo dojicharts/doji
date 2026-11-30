@@ -1,9 +1,9 @@
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
-import type { AlertEvent, LiveTick } from '../packages/shared/types'
-import { type AlertBus, createAlertBus } from '../packages/core/alertBus'
-import type { LiveHub } from '../packages/core/liveHub'
+import type { AlertEvent, LiveTick } from '../../packages/shared/types'
+import { type AlertBus, createAlertBus } from '../../packages/core/alertBus'
+import type { LiveHub } from '../../packages/core/liveHub'
 import { createStreamRoute } from './streamRoute'
 
 type Joined = { symbols: string[]; send: (ticks: LiveTick[]) => void; left: boolean }

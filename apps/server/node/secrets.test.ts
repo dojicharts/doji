@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { isMissingSecret } from '../../packages/core/secrets'
+import { isMissingSecret } from '../../../packages/core/secrets'
 import { createNodeSecrets } from './secrets'
 
 const makeSecrets = async () => {

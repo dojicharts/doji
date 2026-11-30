@@ -1,4 +1,4 @@
-import { devRefusal } from '../server/devGuard'
+import { devRefusal } from '../apps/server/devGuard'
 
 const refusal = await devRefusal(process.env)
 

@@ -1,9 +1,9 @@
 import { type IncomingHttpHeaders, type OutgoingHttpHeaders, type Server, createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
-import { createDoji } from '../packages/core/createDoji'
-import { googleUrlsFrom } from '../packages/core/googleClient'
-import { answerOf, createMemoryPorts } from '../packages/core/memoryPorts'
+import { createDoji } from '../../packages/core/createDoji'
+import { googleUrlsFrom } from '../../packages/core/googleClient'
+import { answerOf, createMemoryPorts } from '../../packages/core/memoryPorts'
 import { createRequestListener } from './requestListener'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])

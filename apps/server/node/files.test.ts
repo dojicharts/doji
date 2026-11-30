@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, stat, utimes, writeFile } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { folder, jsonFile } from '../../packages/core/files'
+import { folder, jsonFile } from '../../../packages/core/files'
 import { createNodeFiles } from './files'
 
 const makeFiles = async () => {

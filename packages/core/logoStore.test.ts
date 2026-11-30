@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { type ImageFetchLike, type Logo, createImageFetcher, createLogoStore, isAllowedLogoUrl } from './logoStore'
-import { createNodeFiles } from '../../server/node/files'
+import { createNodeFiles } from '../../apps/server/node/files'
 
 const DAY = 24 * 60 * 60 * 1000
 

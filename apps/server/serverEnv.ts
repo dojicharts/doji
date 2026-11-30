@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import type { DojiOptions } from '../packages/core/createDoji'
+import type { DojiOptions } from '../../packages/core/createDoji'
 
 export const HOST = '127.0.0.1'
 

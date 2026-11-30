@@ -9,7 +9,7 @@ import { type AppState, DEFAULT_STATE, type HorizontalLine } from '../shared/typ
 import { createAlertMonitor } from './alertMonitor'
 import { type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { Drive, DriveFile } from './googleDrive'
-import { createNodeFiles } from '../../server/node/files'
+import { createNodeFiles } from '../../apps/server/node/files'
 import { type SaveOutcome, createStateStore } from './stateStore'
 import { callbackPage, createGoogleSync, decideSync, driveTextOf, hashOf, summaryOf, trackSaves } from './googleSync'
 

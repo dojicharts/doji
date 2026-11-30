@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { SYMBOL_PATTERN } from '../packages/shared/symbols'
-import type { AlertBus } from '../packages/core/alertBus'
-import type { LiveHub } from '../packages/core/liveHub'
+import { SYMBOL_PATTERN } from '../../packages/shared/symbols'
+import type { AlertBus } from '../../packages/core/alertBus'
+import type { LiveHub } from '../../packages/core/liveHub'
 
 type StreamDeps = { hub: LiveHub; alerts: AlertBus; keepAliveMs?: number }
 

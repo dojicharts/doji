@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = resolve(import.meta.dirname, '../..')
 const NUMBER = String.raw`(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)`
 const VERSION = new RegExp(`^${NUMBER}$`)
 const RELEASE = new RegExp(String.raw`^${NUMBER} \((?<date>\d{2}/\d{2}/\d{4})\)$`)
