@@ -9,17 +9,14 @@ const ROOT = resolve(import.meta.dirname, '..')
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TEST_SOURCE = /\.test\.[cm]?[jt]sx?$/
 
+// What npm installs is no part of doji.
+const isInstalled = (folder: string): boolean => relative(ROOT, folder).split(sep).includes('node_modules')
+
 const sourcesIn = async (folder: string): Promise<string[]> => {
   const entries = await readdir(join(ROOT, folder), { withFileTypes: true, recursive: true })
   return entries
-    .filter((entry) => entry.isFile() && SOURCE.test(entry.name))
+    .filter((entry) => entry.isFile() && SOURCE.test(entry.name) && !isInstalled(entry.parentPath))
     .map((entry) => join(entry.parentPath, entry.name))
-}
-
-const importersOf = async (folder: string, target: RegExp): Promise<string[]> => {
-  const files = await sourcesIn(folder)
-  const texts = await Promise.all(files.map((file) => readFile(file, 'utf8')))
-  return files.filter((_, index) => target.test(texts[index])).map((file) => relative(ROOT, file))
 }
 
 type SyntaxNode = { type: string; [key: string]: unknown }
@@ -67,6 +64,19 @@ const specifiersIn = (source: string, file = 'source.ts'): string[] => {
 
 const isWithin = (path: string, folder: string): boolean => path.startsWith(join(ROOT, folder) + sep)
 
+// The sources of a folder, tests included, that import by a path anything within one of the targets.
+const importersOf = async (folder: string, targets: string[]): Promise<string[]> => {
+  const files = await sourcesIn(folder)
+  const reaches = await Promise.all(
+    files.map(async (file) =>
+      specifiersIn(await readFile(file, 'utf8'), file).some(
+        (name) => name.startsWith('.') && targets.some((target) => isWithin(resolve(dirname(file), name), target)),
+      ),
+    ),
+  )
+  return files.filter((_, index) => reaches[index]).map((file) => relative(ROOT, file))
+}
+
 // What the sources of a folder, tests aside, import from anywhere but the folders allowed: Node, a package or another
 // part of doji.
 const straysOf = async (folder: string, allowed: string[]): Promise<string[]> => {
@@ -81,20 +91,26 @@ const straysOf = async (folder: string, allowed: string[]): Promise<string[]> =>
   return strays.flat()
 }
 
+test('Should see what a part imports from another', async () => {
+  expect(await importersOf('mcp', ['src'])).toContain(join('mcp', 'tools.ts'))
+  expect(await importersOf('src', ['server'])).toContain(join('src', 'test', 'connections.ts'))
+  expect(await importersOf('packages/core', ['shared'])).toContain(join('packages', 'core', 'routes.ts'))
+})
+
 test('Should keep the server free of imports from the app code', async () => {
-  expect(await importersOf('server', /from '(\.\.\/)+src\//)).toEqual([])
+  expect(await importersOf('server', ['src'])).toEqual([])
 })
 
 test('Should keep the shared code free of imports from the app and the server', async () => {
-  expect(await importersOf('shared', /from '(\.\.\/)+(src|server)\//)).toEqual([])
+  expect(await importersOf('shared', ['src', 'server'])).toEqual([])
 })
 
 test('Should keep the program for AI apps talking to doji only through its API', async () => {
-  expect(await importersOf('mcp', /from '(\.\.\/)+(server|packages\/core)\//)).toEqual([])
+  expect(await importersOf('mcp', ['server', 'packages/core'])).toEqual([])
 })
 
 test('Should keep the app free of imports from the program for AI apps', async () => {
-  expect(await importersOf('src', /from '(\.\.\/)+mcp\//)).toEqual([])
+  expect(await importersOf('src', ['mcp'])).toEqual([])
 })
 
 test('Should keep the core free of Node, of packages and of the rest of doji but the shared code', async () => {
