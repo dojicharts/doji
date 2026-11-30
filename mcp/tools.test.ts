@@ -17,6 +17,7 @@ const historyOf = (symbol: string, close = 100): History => ({
     volume: 1000,
   })),
   splits: [{ date: '2024-06-10', numerator: 10, denominator: 1 }],
+  dividends: [],
   fetchedAt: '2026-11-24T10:00:00.000Z',
   stale: false,
 })
@@ -58,7 +59,14 @@ const initial: AppState = {
 }
 
 const fakeApi = (
-  over: { conflicts?: number; down?: boolean; state?: AppState; meanwhile?: (state: AppState) => AppState; pendingEarnings?: number } = {},
+  over: {
+    conflicts?: number
+    down?: boolean
+    state?: AppState
+    meanwhile?: (state: AppState) => AppState
+    pendingEarnings?: number
+    histories?: Record<string, Partial<History>>
+  } = {},
 ) => {
   const box = { state: over.state ?? initial, saves: 0, conflicts: over.conflicts ?? 0, calendarAsked: [] as string[][] }
   const fail = () => {
@@ -83,7 +91,7 @@ const fakeApi = (
     getHistory: async (symbol) => {
       fail()
       if (symbol === 'ZZZZ') throw Object.assign(new Error('doji has no data for ZZZZ.'), { missing: true })
-      return historyOf(symbol)
+      return { ...historyOf(symbol), ...over.histories?.[symbol] }
     },
     getQuotes: async (symbols) =>
       symbols.map((symbol): Quote => ({ symbol, price: 100, change: 1, changePercent: 1, extended: null })),
@@ -160,6 +168,21 @@ test('Should offer its tools and tell the reading ones from the writing ones and
 test('Should explain to the model what doji is and how to use it', async () => {
   const { client } = await connect(fakeApi().api)
   expect(client.getInstructions()).toContain("user's own stock charting app")
+  expect(client.getInstructions()).toContain('data.sources')
+  expect(client.getInstructions()).not.toContain('Prices come from Yahoo Finance')
+})
+
+test('Should name the source of each part of the chart and of a scanned row', async () => {
+  const { call } = await connect(fakeApi({ histories: { KO: { source: 'Twelve Data' } } }).api)
+  expect((await call('get_chart', { symbol: 'KO' })).data.data.sources).toEqual({
+    candles: 'Twelve Data',
+    dividends: 'Yahoo Finance',
+    earnings: 'Yahoo Finance',
+  })
+  expect((await call('get_chart', { symbol: 'PEP' })).data.data.sources.candles).toBe('Yahoo Finance')
+  const { rows } = (await call('scan_watchlist')).data
+  expect(rows[1].candlesSource).toBe('Twelve Data')
+  expect(rows[3].candlesSource).toBeUndefined()
 })
 
 test('Should list the watchlists with their sections, the active one and what is on screen', async () => {

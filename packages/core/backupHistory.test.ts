@@ -241,6 +241,7 @@ test('Should give a whole history the splits and dividends of the saved one', as
   const answer = await served.serve('AAPL', async () => saved)
   expect(answer).toMatchObject({ source: 'Twelve Data', stale: false, splits: saved.splits, dividends: saved.dividends })
   expect(answer.bars).toEqual(recentBars)
+  expect(answer.sourceFrom).toBeUndefined()
 })
 
 test('Should carry a saved history on with the recent bars of a source', async () => {
@@ -254,6 +255,7 @@ test('Should carry a saved history on with the recent bars of a source', async (
     splits: saved.splits,
     dividends: saved.dividends,
     source: 'Alpha Vantage',
+    sourceFrom: '2026-11-20',
     fetchedAt: 'now',
     stale: false,
   })
@@ -310,5 +312,15 @@ test('Should go on to the next source when recent bars cannot be joined', async 
 test('Should serve the recent bars alone when nothing is saved', async () => {
   const { served } = setup(['Alpha Vantage', { depth: 'recent', history: { bars: recentBars } }])
   await twiceDown(served)
-  expect(await served.serve('AAPL', down)).toMatchObject({ bars: recentBars, source: 'Alpha Vantage', stale: false, splits: [] })
+  const answer = await served.serve('AAPL', down)
+  expect(answer).toMatchObject({ bars: recentBars, source: 'Alpha Vantage', stale: false, splits: [] })
+  expect(answer.sourceFrom).toBeUndefined()
+})
+
+test('Should not say the bars carry on saved ones when the recent bars replace them all', async () => {
+  const { served } = setup(['Alpha Vantage', { depth: 'recent', history: { bars: recentBars } }])
+  await twiceDown(served)
+  const answer = await served.serve('AAPL', async () => historyOf({ bars: [bar('2026-11-20', 12)], stale: true }))
+  expect(answer.source).toBe('Alpha Vantage')
+  expect(answer.sourceFrom).toBeUndefined()
 })

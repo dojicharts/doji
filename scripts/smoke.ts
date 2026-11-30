@@ -2578,6 +2578,10 @@ await step('una IA conectada por MCP añade una línea con alerta, una nota y un
   const chart = await call('get_chart', { symbol, bars: 5 })
   check(typeof chart.price.close === 'number' && chart.recentBars.rows.length === 5, 'get_chart no devolvió el precio y las velas')
   check(Array.isArray(chart.earnings?.past), 'get_chart no trae las fechas de resultados')
+  check(
+    chart.data?.sources?.candles === 'Yahoo Finance' && chart.data.sources.earnings === 'Yahoo Finance',
+    `get_chart no dice de dónde vienen los datos: ${JSON.stringify(chart.data)}`,
+  )
   const level = Number((chart.price.close * 0.97).toFixed(2))
   const { price: seedArea } = await panes()
   const existing = (await drawingsOf(symbol)).map((drawing) => drawing.id)

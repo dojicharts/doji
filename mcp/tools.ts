@@ -8,7 +8,7 @@ import type { AppState, Quote, SymbolInfo, SymbolList, Timeframe } from '../shar
 import { addDays, todayIso } from '../shared/dates'
 import { calendarEntries, calendarItems } from '../src/domain/earningsCalendar'
 import { splitBasis } from '../src/domain/splits'
-import { scanRow, summarizeChart } from './chartSummary'
+import { YAHOO, scanRow, summarizeChart } from './chartSummary'
 import { type DojiApi, isMissingSymbol } from './dojiApi'
 import {
   type Edit,
@@ -33,7 +33,7 @@ const INSTRUCTIONS = [
   "doji is the user's own stock charting app, running on their computer.",
   'Use these tools to read the watchlists, charts, earnings dates, news, company sheets, drawings and notes of the user, to draw horizontal and trend lines, to move, restyle or label drawings, and to set price alerts and notes.',
   'Indicator values are computed by doji: quote them instead of estimating numbers.',
-  'Prices come from Yahoo Finance and may be delayed.',
+  'Market data comes from Yahoo Finance and may be delayed. While Yahoo is not answering, doji may take the candles from a backup source the user set up: get_chart names in data.sources where each part of the chart comes from, and a row of scan_watchlist gives candlesSource when its candles do not come from Yahoo Finance.',
   'You can also create watchlists, add or remove their symbols, add sections and rename them, but not delete a watchlist. You can delete only the drawings you made yourself (get_chart marks them with madeByAi).',
   'Whatever you change shows up in doji within a few seconds. Alerts fire while the doji server is running, even with no browser tab open, and also arrive by Telegram when the user linked a bot.',
 ].join(' ')
@@ -185,7 +185,7 @@ export const createDojiServer = ({ api, newId, version, today = todayIso }: Serv
     {
       title: 'Scan a watchlist',
       description:
-        'Reads every symbol of a watchlist in one go: close, change, extended-hours change, RSI 14, distance to SMA 50 and SMA 200, position in the 52-week range and distance below its high, MACD histogram, volume against its average, armed alerts, whether it has a note, the distance to the nearest support and resistance, the colour flag when the user flagged it, and the gain of the position when the user shares positions with the AI. Use it to compare symbols or find the ones that meet a condition.',
+        'Reads every symbol of a watchlist in one go: close, change, extended-hours change, RSI 14, distance to SMA 50 and SMA 200, position in the 52-week range and distance below its high, MACD histogram, volume against its average, armed alerts, whether it has a note, the distance to the nearest support and resistance, the colour flag when the user flagged it, the gain of the position when the user shares positions with the AI, and the source of its candles when they do not come from Yahoo Finance. Use it to compare symbols or find the ones that meet a condition.',
       inputSchema: {
         watchlist: z.string().optional().describe('Name or id of the watchlist. Defaults to the active one.'),
         timeframe: timeframeField.optional(),
@@ -200,7 +200,7 @@ export const createDojiServer = ({ api, newId, version, today = todayIso }: Serv
     {
       title: 'Chart summary',
       description:
-        'Summarizes the chart of one symbol: last price and change, extended hours, 52-week range, SMA 20/50/200 and EMA 21 plus the averages the user set, RSI 14, MACD 12/26/9, Bollinger Bands 20/2, volume, recent swing highs and lows, the support and resistance levels around the price (found by doji from the weekly turns and how often the price bounced there), the last four dividends with their ex-dates and the dividend yield of the last twelve months, recent candles, the drawings of the user with their ids, the note of the user for that symbol, the past and next earnings dates and, only if the user chose to share positions with the AI, the position held (shares, average price and gain).',
+        'Summarizes the chart of one symbol: last price and change, extended hours, 52-week range, SMA 20/50/200 and EMA 21 plus the averages the user set, RSI 14, MACD 12/26/9, Bollinger Bands 20/2, volume, recent swing highs and lows, the support and resistance levels around the price (found by doji from the weekly turns and how often the price bounced there), the last four dividends with their ex-dates and the dividend yield of the last twelve months, recent candles, the drawings of the user with their ids, the note of the user for that symbol, the past and next earnings dates and, only if the user chose to share positions with the AI, the position held (shares, average price and gain), and where each part comes from (data.sources: the candles, and so the prices and indicators, the dividends, the extended hours and the earnings; null when no source gave that part, so an empty list does not mean there is none).',
       inputSchema: {
         symbol: symbolField,
         timeframe: timeframeField.optional(),
@@ -213,7 +213,7 @@ export const createDojiServer = ({ api, newId, version, today = todayIso }: Serv
         const key = keyOf(symbol)
         const [state, quotes] = await Promise.all([api.getState(), quotesFor(api, [key])])
         const [chart, earnings] = await Promise.all([chartOf(state, key, timeframe ?? 'D', bars ?? DEFAULT_BARS, quotes[key] ?? null), api.getEarnings(key)])
-        return { ...chart, earnings }
+        return { ...chart, data: { ...chart.data, sources: { ...chart.data.sources, earnings: YAHOO } }, earnings }
       }),
   )
 

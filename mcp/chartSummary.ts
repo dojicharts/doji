@@ -34,8 +34,14 @@ const SWINGS_SHOWN = 5
 const LEVELS_PER_SIDE = 3
 const YEAR_DAYS = 365
 const PERCENT_DIGITS = 2
-const SOURCE = 'Yahoo Finance, may be delayed'
 const COLUMNS = ['date', 'open', 'high', 'low', 'close', 'volume']
+
+export const YAHOO = 'Yahoo Finance'
+
+const candlesSource = (history: History): string => {
+  if (!history.source) return YAHOO
+  return history.sourceFrom ? `${history.source} from ${history.sourceFrom}, ${YAHOO} before` : history.source
+}
 
 const AGGREGATE: Record<Timeframe, (daily: Bar[]) => Bar[]> = { D: (daily) => daily, W: toWeekly, M: toMonthly }
 
@@ -165,6 +171,11 @@ export const summarizeChart = ({ history, timeframe, bars: count, averages, draw
   const volumeAverage = lastOf(sma(bars.map((bar) => bar.volume), VOLUME_AVERAGE))
   const lastVolume = (bars.at(-1) as Bar).volume
   const extended = quote?.extended ?? null
+  const sources: Record<string, string | null> = {
+    candles: candlesSource(history),
+    dividends: history.dividends ? YAHOO : null,
+    ...(extended ? { extendedHours: quote?.source ?? YAHOO } : {}),
+  }
   const found = supportsAndResistances(history.info.symbol, daily, LEVELS_PER_SIDE)
   const describeLevel = (level: Level) => ({
     price: level.price,
@@ -178,7 +189,11 @@ export const summarizeChart = ({ history, timeframe, bars: count, averages, draw
     exchange: history.info.exchange,
     timeframe,
     lastBar: (bars.at(-1) as Bar).time,
-    data: { fetchedAt: history.fetchedAt, stale: history.stale, source: SOURCE },
+    data: {
+      fetchedAt: history.fetchedAt,
+      stale: history.stale,
+      sources,
+    },
     price: {
       close: roundTo(close, digits),
       change: previous === null ? null : roundTo(close - previous, digits),
@@ -271,4 +286,5 @@ export const scanRow = (summary: ChartSummary) => ({
   hasNote: summary.note !== null && summary.note.length > 0,
   nearestSupportPercent: summary.levels.supports[0]?.distancePercent ?? null,
   nearestResistancePercent: summary.levels.resistances[0]?.distancePercent ?? null,
+  ...(summary.data.sources.candles === YAHOO ? {} : { candlesSource: summary.data.sources.candles }),
 })
