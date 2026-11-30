@@ -1,10 +1,10 @@
-import { LINE_TEXT_MAX_LENGTH, LIST_NAME_MAX_LENGTH, MAX_LISTS, MIN_LINE_OPACITY, NOTE_MAX_LENGTH, SMA_MAX_WIDTH, SMA_MIN_WIDTH } from '../packages/shared/limits'
-import { toListIcon } from '../packages/shared/listIcon'
-import { isSection } from '../packages/shared/listItems'
-import type { AppState, Drawing, HorizontalLine, LinePoint, LineStyle, ListItem, Split, SymbolInfo, SymbolList, TrendLine } from '../packages/shared/types'
-import { canAlert, withoutAlert } from '../packages/shared/drawings'
-import { adjustLinesForSplits } from '../packages/ui/domain/splits'
-import { appReducer } from '../packages/ui/state/appReducer'
+import { LINE_TEXT_MAX_LENGTH, LIST_NAME_MAX_LENGTH, MAX_LISTS, MIN_LINE_OPACITY, NOTE_MAX_LENGTH, SMA_MAX_WIDTH, SMA_MIN_WIDTH } from '../../packages/shared/limits'
+import { toListIcon } from '../../packages/shared/listIcon'
+import { isSection } from '../../packages/shared/listItems'
+import type { AppState, Drawing, HorizontalLine, LinePoint, LineStyle, ListItem, Split, SymbolInfo, SymbolList, TrendLine } from '../../packages/shared/types'
+import { canAlert, withoutAlert } from '../../packages/shared/drawings'
+import { adjustLinesForSplits } from '../../packages/ui/domain/splits'
+import { appReducer } from '../../packages/ui/state/appReducer'
 
 export type Edit<T> = { ok: true; state: AppState; detail: T } | { ok: false; error: string }
 

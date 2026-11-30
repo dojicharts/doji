@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { DEFAULT_STATE } from '../packages/shared/types'
+import { DEFAULT_STATE } from '../../packages/shared/types'
 import { createDojiApi, isMissingSymbol } from './dojiApi'
 
 const BASE = 'http://127.0.0.1:4780'

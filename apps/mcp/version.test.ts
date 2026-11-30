@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { expect, test } from 'vitest'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = resolve(import.meta.dirname, '../..')
 // Nothing listens here, so the program can never reach a doji that is running.
 const NO_DOJI = 'http://127.0.0.1:9'
 
@@ -18,7 +18,7 @@ test('Should tell AI apps the version in package.json', async () => {
     await client.connect(
       new StdioClientTransport({
         command: resolve(ROOT, 'node_modules/.bin/tsx'),
-        args: [resolve(ROOT, 'mcp/index.ts')],
+        args: [resolve(ROOT, 'apps/mcp/index.ts')],
         env: { DOJI_URL: NO_DOJI, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
       }),
     )

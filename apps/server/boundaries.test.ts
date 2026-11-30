@@ -92,7 +92,7 @@ const straysOf = async (folder: string, allowed: string[]): Promise<string[]> =>
 }
 
 test('Should see what a part imports from another', async () => {
-  expect(await importersOf('mcp', ['packages/ui'])).toContain(join('mcp', 'tools.ts'))
+  expect(await importersOf('apps/mcp', ['packages/ui'])).toContain(join('apps', 'mcp', 'tools.ts'))
   expect(await importersOf('packages/ui', ['apps/server'])).toContain(join('packages', 'ui', 'test', 'connections.ts'))
   expect(await importersOf('packages/core', ['packages/shared'])).toContain(join('packages', 'core', 'routes.ts'))
 })
@@ -106,11 +106,11 @@ test('Should keep the shared code free of imports from the app and the server', 
 })
 
 test('Should keep the program for AI apps talking to doji only through its API', async () => {
-  expect(await importersOf('mcp', ['apps/server', 'packages/core'])).toEqual([])
+  expect(await importersOf('apps/mcp', ['apps/server', 'packages/core'])).toEqual([])
 })
 
 test('Should keep the app free of imports from the program for AI apps', async () => {
-  expect(await importersOf('packages/ui', ['mcp'])).toEqual([])
+  expect(await importersOf('packages/ui', ['apps/mcp'])).toEqual([])
 })
 
 test('Should keep the core free of Node, of packages and of the rest of doji but the shared code', async () => {

@@ -1,6 +1,6 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import packageJson from '../package.json' with { type: 'json' }
-import { newId } from '../packages/ui/domain/newId'
+import packageJson from '../../package.json' with { type: 'json' }
+import { newId } from '../../packages/ui/domain/newId'
 import { createDojiApi } from './dojiApi'
 import { createDojiServer } from './tools'
 

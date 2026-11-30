@@ -2559,7 +2559,7 @@ await step('una IA conectada por MCP añade una línea con alerta, una nota y un
   await client.connect(
     new StdioClientTransport({
       command: resolve('node_modules/.bin/tsx'),
-      args: [resolve('mcp/index.ts')],
+      args: [resolve('apps/mcp/index.ts')],
       env: { ...environment, DOJI_URL: url },
       stderr: 'pipe',
     }),
