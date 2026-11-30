@@ -1,7 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { type ServerResponse, createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { type Page, type Route, chromium } from 'playwright-core'
 import { dayInZone, mondayOf } from '../packages/shared/dates'
@@ -26,6 +27,47 @@ const FAKE_BOT = 'doji_test_bot'
 const FAKE_CHAT = 4242
 const FAKE_FINNHUB_PRICE = 123.45
 const telegramMessages: { chat: unknown; text: unknown }[] = []
+const FAKE_EMAIL = 'ana@example.com'
+let googleDown = false
+let driveText: string | null = null
+const driveFile = () => ({
+  id: 'file',
+  md5Checksum: createHash('md5').update(driveText ?? '').digest('hex'),
+  modifiedTime: new Date().toISOString(),
+  trashed: false,
+})
+const GOOGLE_PATH = /^\/(token$|revoke$|o\/oauth2\/|drive\/|upload\/)/
+// Google and its Drive, as far as signing in and syncing go.
+const answerAsGoogle = (asked: URL, method: string | undefined, body: string, res: ServerResponse): void => {
+  const send = (text: string, status = 200): void => {
+    res.writeHead(status, { 'Content-Type': 'application/json' })
+    res.end(text)
+  }
+  const reply = (answer: unknown, status?: number): void => send(JSON.stringify(answer), status)
+  const { pathname, searchParams } = asked
+  if (pathname === '/token') return reply({ access_token: 'access', expires_in: 3600, refresh_token: 'refresh' })
+  if (pathname === '/revoke') return reply({})
+  if (pathname.startsWith('/o/oauth2/')) {
+    // The person accepts at once, and Google sends the tab back to doji.
+    const back = new URL(searchParams.get('redirect_uri') ?? '')
+    back.search = new URLSearchParams({ code: 'smoke', state: searchParams.get('state') ?? '' }).toString()
+    res.writeHead(302, { Location: back.href })
+    res.end()
+    return
+  }
+  if (pathname === '/drive/v3/about') return reply({ user: { emailAddress: FAKE_EMAIL } })
+  if (pathname.startsWith('/upload/')) {
+    driveText = /\r\nContent-Type: application\/json\r\n\r\n([\s\S]*)\r\n--[\w-]+--\r\n$/.exec(body)?.[1] ?? null
+    return driveText === null ? reply({}, 400) : reply(driveFile())
+  }
+  if (pathname === '/drive/v3/files') {
+    if (method === 'POST') return reply({ id: 'folder' })
+    if (searchParams.get('q')?.includes('google-apps.folder')) return reply({ files: [{ id: 'folder' }] })
+    return reply({ files: driveText === null ? [] : [driveFile()] })
+  }
+  if (pathname !== '/drive/v3/files/file' || driveText === null) return reply({}, 404)
+  return searchParams.get('alt') === 'media' ? send(driveText) : reply(driveFile())
+}
 const fakeTelegram = createServer((req, res) => {
   const chunks: Buffer[] = []
   req.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -60,6 +102,11 @@ const fakeTelegram = createServer((req, res) => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { chat_id?: unknown; text?: unknown }
       telegramMessages.push({ chat: body.chat_id, text: body.text })
       return reply({ ok: true, result: {} })
+    }
+    const asked = new URL(req.url ?? '/', `http://127.0.0.1:${FAKE_TELEGRAM_PORT}`)
+    if (GOOGLE_PATH.test(asked.pathname)) {
+      if (googleDown) return void req.socket.destroy()
+      return answerAsGoogle(asked, req.method, Buffer.concat(chunks).toString('utf8'), res)
     }
     res.writeHead(404)
     res.end()
@@ -2549,6 +2596,38 @@ await step('importar lo exportado devuelve la configuración anterior', async ()
   await page.keyboard.press('Escape')
   const { rev: _rev, ...current } = await savedState()
   check(JSON.stringify(current) === JSON.stringify(exported), 'la configuración no volvió a ser la exportada')
+})
+
+await step('las acciones de Google en Settings no pierden el teclado y «Offline» se quita solo', async () => {
+  // The step signs in, so first it makes sure that doji would not go to the real Google. Asking for the page calls no one.
+  const asked = await fetch(`${url}/api/google/sign-in`, { method: 'POST' })
+  const { url: signInPage } = (await asked.json()) as { url?: string }
+  const fake = `http://127.0.0.1:${FAKE_TELEGRAM_PORT}`
+  check(signInPage?.startsWith(`${fake}/`) === true, `arranca la app con DOJI_GOOGLE_API=${fake}`)
+  const keyboardOn = (name: string) => page.locator('button:focus', { hasText: name }).waitFor({ timeout: 8000 })
+  const sync = page.getByRole('status')
+  await button('Settings').press('Enter')
+  // The sign-in asked for above still waits.
+  const opened = context.waitForEvent('page')
+  await button('Start again').press('Enter')
+  const google = await opened
+  await google.getByText('doji is now signed in', { exact: false }).waitFor({ timeout: 8000 })
+  await google.close()
+  await page.getByText(`Signed in as ${FAKE_EMAIL}.`).waitFor({ timeout: 8000 })
+  await keyboardOn('Sync now')
+  await sync.filter({ hasText: 'Last synced' }).waitFor({ timeout: 8000 })
+  googleDown = true
+  await button('Sync now').press('Enter')
+  await sync.filter({ hasText: 'Offline.' }).waitFor({ timeout: 8000 })
+  await keyboardOn('Sync now')
+  googleDown = false
+  // doji tries again on its own half a minute later: asking for it here saves the wait. Settings stays open.
+  await fetch(`${url}/api/google/sync`, { method: 'POST' })
+  await sync.filter({ hasText: 'Last synced' }).waitFor({ timeout: 8000 })
+  await button('Sign out').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await page.keyboard.press('Escape')
+  await button('Sign in with Google').waitFor({ state: 'detached', timeout: 3000 })
 })
 
 await step('una IA conectada por MCP añade una línea con alerta, una nota y una lista que aparecen sin recargar', async () => {

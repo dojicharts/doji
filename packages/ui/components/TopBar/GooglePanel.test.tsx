@@ -1,9 +1,11 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vitest'
+import { ThemeProvider } from 'styled-components'
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { GoogleApi, GoogleStatus } from '../../api/client'
 import { useDriveQuestion } from '../../hooks/useDriveQuestion'
 import { renderWithTheme } from '../../test/render'
+import { themes } from '../../theme/tokens'
 import { GooglePanel } from './GooglePanel'
 
 const SIGNED_OUT: GoogleStatus = {
@@ -100,22 +102,26 @@ test('Should open the Google page in a new tab that cannot reach back', async ()
   expect(open).toHaveBeenCalledWith('https://accounts.example/sign-in', '_blank', 'noopener,noreferrer')
 })
 
-test('Should look every two seconds until the sign-in and its first sync are over', async () => {
+test('Should look every second while it is open, through the sign-in and after it', async () => {
   vi.useFakeTimers()
   const { api, box } = mount(WAITING)
   const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
   await wait(0)
   expect(api.status).toHaveBeenCalledTimes(1)
-  await wait(2_000)
+  await wait(999)
+  expect(api.status).toHaveBeenCalledTimes(1)
+  await wait(1)
   expect(api.status).toHaveBeenCalledTimes(2)
   box.status = { ...SIGNED_IN, sync: 'syncing' }
-  await wait(2_000)
+  await wait(1_000)
   expect(screen.getByText('Syncing…')).toBeTruthy()
   box.status = SIGNED_IN
-  await wait(2_000)
+  await wait(1_000)
   expect(screen.getByText('Signed in as ana@example.com.')).toBeTruthy()
-  await wait(10_000)
+  await wait(999)
   expect(api.status).toHaveBeenCalledTimes(4)
+  await wait(1)
+  expect(api.status).toHaveBeenCalledTimes(5)
 })
 
 test('Should keep looking after a check fails, and stop when the menu closes', async () => {
@@ -124,10 +130,10 @@ test('Should keep looking after a check fails, and stop when the menu closes', a
   const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
   await wait(0)
   vi.mocked(api.status).mockRejectedValueOnce(new Error('sin servidor'))
-  await wait(2_000)
+  await wait(1_000)
   expect(screen.getByText('Finish signing in on the Google page.')).toBeTruthy()
   box.status = { ...WAITING, signInUrl: null }
-  await wait(2_000)
+  await wait(1_000)
   expect(screen.queryByRole('link', { name: 'Open the Google page' })).toBeNull()
   unmount()
   await wait(10_000)
@@ -137,7 +143,7 @@ test('Should keep looking after a check fails, and stop when the menu closes', a
 test('Should show the account, the last sync, and sync or sign out', async () => {
   const { api } = mount(SIGNED_IN)
   expect(await screen.findByText('Signed in as ana@example.com.')).toBeTruthy()
-  expect(screen.getByText(/^Last synced Nov 27, 2026, 2:05\sPM$/)).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toMatch(/^Last synced Nov 27, 2026, 2:05\sPM$/)
   const user = userEvent.setup()
   await user.click(button('Sync now'))
   expect(api.syncNow).toHaveBeenCalled()
@@ -161,7 +167,7 @@ test('Should not offer to sync while it is syncing', async () => {
   const { api } = mount({ ...SIGNED_IN, sync: 'syncing' })
   expect(await screen.findByText('Syncing…')).toBeTruthy()
   expect(button('Sync now').getAttribute('aria-disabled')).toBe('true')
-  expect(button('Sign out').disabled).toBe(false)
+  expect(button('Sign out').getAttribute('aria-disabled')).toBe('false')
   await userEvent.setup().click(button('Sync now'))
   expect(api.syncNow).not.toHaveBeenCalled()
 })
@@ -234,7 +240,7 @@ test('Should say it is syncing from the moment sync is asked for until Google an
   await user.click(await screen.findByRole('button', { name: 'Sync now' }))
   expect(screen.getByRole('status').textContent).toBe('Syncing…')
   expect(button('Sync now').getAttribute('aria-disabled')).toBe('true')
-  expect(button('Sign out').disabled).toBe(true)
+  expect(button('Sign out').getAttribute('aria-disabled')).toBe('true')
   await user.click(button('Sync now'))
   expect(syncNow).toHaveBeenCalledTimes(1)
   await act(async () => answer({ ...SIGNED_IN, sync: 'failed' }))
@@ -371,8 +377,9 @@ test.each([
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
   try {
     mount(CHOOSE)
+    // The row of buttons, the question and the panel stand between the button and the menu.
     const menu = (await screen.findByRole('button', { name: "Keep this computer's" })).parentElement?.parentElement
-      ?.parentElement as HTMLElement
+      ?.parentElement?.parentElement as HTMLElement
     // A section above that comes late, as that of Telegram.
     const fillIn = () => act(async () => void menu.prepend(document.createElement('div')))
     expect(scroll).toHaveBeenCalledTimes(1)
@@ -409,4 +416,496 @@ test('Should bring a question into view once, when it shows up', async () => {
   } finally {
     delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
   }
+})
+
+const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+
+// The panel as the top bar renders it before and after learning of a question.
+const panelWhen = (api: GoogleApi, asking: boolean) => (
+  <ThemeProvider theme={themes.midnight}>
+    <GooglePanel api={api} asking={asking} />
+  </ThemeProvider>
+)
+
+const OFFLINE: GoogleStatus = { ...SIGNED_IN, sync: 'offline' }
+const EXPIRED: GoogleStatus = { ...SIGNED_IN, sync: 'expired' }
+
+test('Should take Offline away when the connection is back, without reopening', async () => {
+  vi.useFakeTimers()
+  const { box } = mount(OFFLINE)
+  await advance(0)
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  box.status = SIGNED_IN
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toMatch(/^Last synced /)
+  box.status = OFFLINE
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+})
+
+test('Should say it is syncing within a second of doji saying so', async () => {
+  vi.useFakeTimers()
+  const { box } = mount(SIGNED_IN)
+  await advance(0)
+  box.status = { ...SIGNED_IN, sync: 'syncing' }
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toBe('Syncing…')
+})
+
+test('Should not look again while a look is still unanswered', async () => {
+  vi.useFakeTimers()
+  const { api } = mount(SIGNED_IN)
+  await advance(0)
+  let late: () => void = () => undefined
+  vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>((done) => (late = () => done(OFFLINE))))
+  await advance(10_000)
+  expect(api.status).toHaveBeenCalledTimes(2)
+  await act(async () => late())
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  await advance(1_000)
+  expect(api.status).toHaveBeenCalledTimes(3)
+})
+
+test('Should go on looking after an action, though a look from before it is still unanswered', async () => {
+  vi.useFakeTimers()
+  const { api } = mount(SIGNED_IN)
+  await advance(0)
+  vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>(() => undefined))
+  await advance(1_000)
+  await act(async () => button('Sign out').click())
+  await advance(1_000)
+  expect(api.status).toHaveBeenCalledTimes(3)
+})
+
+test('Should not look while the page is hidden, unless something is under way', async () => {
+  vi.useFakeTimers()
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  const { api, box } = mount(SIGNED_IN)
+  await advance(0)
+  await advance(60_000)
+  expect(api.status).toHaveBeenCalledTimes(1)
+  visibility.mockReturnValue('visible')
+  box.status = WAITING
+  await advance(1_000)
+  expect(api.status).toHaveBeenCalledTimes(2)
+  // Signing in happens on another tab, which hides this one.
+  visibility.mockReturnValue('hidden')
+  await advance(1_000)
+  expect(api.status).toHaveBeenCalledTimes(3)
+})
+
+test.each([
+  ['before an action', true],
+  ['while an action was under way', false],
+])('Should ignore an answer asked for %s', async (_name, before) => {
+  vi.useFakeTimers()
+  let signedOut: () => void = () => undefined
+  const signOut = vi.fn(() => new Promise<GoogleStatus>((done) => (signedOut = () => done(SIGNED_OUT))))
+  const { api } = mount(SIGNED_IN, { signOut })
+  await advance(0)
+  let late: () => void = () => undefined
+  const askAndHold = async () => {
+    vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>((done) => (late = () => done(SIGNED_IN))))
+    await advance(1_000)
+    expect(api.status).toHaveBeenCalledTimes(2)
+  }
+  if (before) await askAndHold()
+  await act(async () => button('Sign out').click())
+  if (!before) await askAndHold()
+  await act(async () => signedOut())
+  await act(async () => late())
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+  expect(button('Sign in with Google')).toBeTruthy()
+})
+
+test('Should ignore an answer asked for before an action that arrives while it is under way', async () => {
+  vi.useFakeTimers()
+  const { api } = mount(SIGNED_IN, { signOut: vi.fn(() => new Promise<GoogleStatus>(() => undefined)) })
+  await advance(0)
+  let late: () => void = () => undefined
+  vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>((done) => (late = () => done(OFFLINE))))
+  await advance(1_000)
+  await act(async () => button('Sign out').click())
+  await act(async () => late())
+  expect(screen.getByRole('status').textContent).toMatch(/^Last synced /)
+})
+
+test('Should ignore an answer asked for before the top bar learnt of a question', async () => {
+  const { api } = fakeApi(CHOOSE)
+  let late: () => void = () => undefined
+  vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>((done) => (late = () => done(SIGNED_IN))))
+  const { rerender } = render(panelWhen(api, false))
+  rerender(panelWhen(api, true))
+  expect(await screen.findByRole('button', { name: "Keep this computer's" })).toBeTruthy()
+  await act(async () => late())
+  expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull()
+})
+
+test('Should not go on asking when sign-in is not configured', async () => {
+  vi.useFakeTimers()
+  const { api } = mount({ ...SIGNED_OUT, configured: false })
+  await advance(0)
+  await advance(60_000)
+  expect(api.status).toHaveBeenCalledTimes(1)
+})
+
+test('Should keep the time of the last sync true without announcing it', async () => {
+  vi.useFakeTimers()
+  const { box } = mount(SIGNED_IN)
+  await advance(0)
+  box.status = { ...SIGNED_IN, lastSyncAt: '2026-11-27T14:06:00' }
+  await advance(1_000)
+  const status = screen.getByRole('status')
+  expect(status.textContent).toMatch(/^Last synced Nov 27, 2026, 2:06\sPM$/)
+  expect(status.querySelector('[aria-live="off"]')?.textContent).toMatch(/^Nov 27, 2026, 2:06\sPM$/)
+})
+
+const signInButton = () => screen.findByRole('button', { name: 'Sign in with Google' })
+const googleLink = () => screen.findByRole('link', { name: 'Open the Google page' })
+const syncButton = () => screen.findByRole('button', { name: 'Sync now' })
+const questionBox = () =>
+  screen.findByRole('group', {
+    name: "Google Drive already has doji settings that are different from this computer's. Which do you want to keep?",
+  })
+
+const pressByKeyboard = async (name: string) => {
+  const user = userEvent.setup()
+  ;(await screen.findByRole('button', { name })).focus()
+  await user.keyboard('{Enter}')
+  return user
+}
+
+test.each([
+  ['signing out', SIGNED_IN, 'Sign out', {}, signInButton],
+  ['signing out once the sign-in expired', EXPIRED, 'Sign out', {}, signInButton],
+  ['signing out instead of choosing', CHOOSE, 'Sign out', {}, signInButton],
+  ['signing in', SIGNED_OUT, 'Sign in with Google', {}, googleLink],
+  ['signing in again', EXPIRED, 'Sign in with Google', {}, googleLink],
+  ["keeping this computer's copy", CHOOSE, "Keep this computer's", {}, syncButton],
+  ["taking Google Drive's copy", CHOOSE, "Use Google Drive's", {}, syncButton],
+  ['a sync that finds the sign-in expired', SIGNED_IN, 'Sync now', { syncNow: async () => EXPIRED }, signInButton],
+] as const)('Should keep the keyboard in the panel after %s', async (_name, status, name, over, home) => {
+  mount(status, over)
+  const pressed = await screen.findByRole('button', { name })
+  await pressByKeyboard(name)
+  await waitFor(() => expect(pressed.isConnected).toBe(false))
+  expect(document.activeElement).toBe(await home())
+})
+
+test('Should put the keyboard on the question, and on no answer to it, when a sync ends in one', async () => {
+  const { api } = mount(SIGNED_IN, { syncNow: vi.fn(async () => CHOOSE) })
+  const user = await pressByKeyboard('Sync now')
+  const question = await questionBox()
+  expect(document.activeElement).toBe(question)
+  await user.keyboard('{Enter}')
+  expect(api.choose).not.toHaveBeenCalled()
+})
+
+test('Should keep the keyboard in the panel when the view changes on its own', async () => {
+  vi.useFakeTimers()
+  const { box } = mount(WAITING)
+  await advance(0)
+  screen.getByRole('link', { name: 'Open the Google page' }).focus()
+  box.status = { ...WAITING, signInUrl: null }
+  await advance(1_000)
+  expect(document.activeElement).toBe(screen.getByText('Finish signing in on the Google page.'))
+  box.status = SIGNED_IN
+  await advance(1_000)
+  expect(document.activeElement).toBe(button('Sync now'))
+  box.status = CHOOSE
+  await advance(1_000)
+  expect(document.activeElement).toBe(screen.getByRole('group'))
+})
+
+test('Should leave the keyboard on a button that stays as the view changes', async () => {
+  vi.useFakeTimers()
+  const { box } = mount(SIGNED_IN)
+  await advance(0)
+  button('Sign out').focus()
+  box.status = OFFLINE
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(document.activeElement).toBe(button('Sign out'))
+})
+
+test.each([
+  ['on nothing', () => undefined],
+  ['elsewhere', () => screen.getByRole('textbox').focus()],
+])('Should leave the keyboard where it is, %s, when the view changes', async (_name, go) => {
+  vi.useFakeTimers()
+  const { api, box } = fakeApi(SIGNED_IN)
+  renderWithTheme(
+    <>
+      <input aria-label="Elsewhere" />
+      <GooglePanel api={api} />
+    </>,
+  )
+  await advance(0)
+  go()
+  const was = document.activeElement
+  box.status = CHOOSE
+  await advance(1_000)
+  expect(button("Keep this computer's")).toBeTruthy()
+  expect(document.activeElement).toBe(was)
+})
+
+test('Should leave the keyboard where it was moved to while an action was under way', async () => {
+  let signedOut: () => void = () => undefined
+  const signOut = vi.fn(() => new Promise<GoogleStatus>((done) => (signedOut = () => done(SIGNED_OUT))))
+  const { api } = fakeApi(SIGNED_IN, { signOut })
+  renderWithTheme(
+    <>
+      <input aria-label="Elsewhere" />
+      <GooglePanel api={api} />
+    </>,
+  )
+  await pressByKeyboard('Sign out')
+  screen.getByRole('textbox').focus()
+  await act(async () => signedOut())
+  expect(await signInButton()).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('textbox'))
+})
+
+test.each([
+  ['Sign out', SIGNED_IN, 'signOut'],
+  ["Keep this computer's", CHOOSE, 'choose'],
+  ["Use Google Drive's", CHOOSE, 'choose'],
+] as const)('Should keep the keyboard on %s while it is under way, and if it fails', async (name, status, action) => {
+  let fail: () => void = () => undefined
+  const work = vi.fn(() => new Promise<GoogleStatus>((_done, reject) => (fail = () => reject(new Error('network')))))
+  mount(status, { [action]: work })
+  const user = await pressByKeyboard(name)
+  const pressed = button(name)
+  expect(pressed.disabled).toBe(false)
+  expect(pressed.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(pressed)
+  await user.keyboard('{Enter}')
+  expect(work).toHaveBeenCalledTimes(1)
+  await act(async () => fail())
+  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(pressed.getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(pressed)
+})
+
+const ANOTHER: GoogleStatus = { ...CHOOSE, choice: { ...CHOOSE.choice!, id: 'copy-2', drive: { lists: 4, symbols: 9, drawings: 2, changedAt: null } } }
+
+test('Should answer the question the person read, though doji has another by then', async () => {
+  vi.useFakeTimers()
+  const { api, box } = mount(CHOOSE)
+  await advance(0)
+  box.status = ANOTHER
+  await advance(30_000)
+  expect(screen.getByText('Google Drive: 1 list, 1 symbol, 1 drawing')).toBeTruthy()
+  await act(async () => button("Use Google Drive's").click())
+  expect(api.choose).toHaveBeenCalledWith('drive', 'copy-1')
+})
+
+test.each(["Keep this computer's", "Use Google Drive's"])('Should put the keyboard on the new question when %s comes too late', async (name) => {
+  const choose = vi.fn(async () => ANOTHER)
+  mount(CHOOSE, { choose })
+  const user = await pressByKeyboard(name)
+  expect(await screen.findByText('Google Drive: 4 lists, 9 symbols, 2 drawings')).toBeTruthy()
+  expect(document.activeElement).toBe(await questionBox())
+  await user.keyboard('{Enter}')
+  expect(choose).toHaveBeenCalledTimes(1)
+})
+
+test('Should take the question away when it is answered elsewhere', async () => {
+  vi.useFakeTimers()
+  const { api, box } = fakeApi(CHOOSE)
+  renderWithTheme(<WithNotice api={api} />)
+  await advance(0)
+  box.status = SIGNED_IN
+  await advance(10_000)
+  expect(notice()).toBe('')
+  expect(button('Sync now')).toBeTruthy()
+})
+
+test('Should leave the keyboard on the button while the question is the same', async () => {
+  // A new object each time, as the client gives: the same one would not be taken for news.
+  const { api } = fakeApi(CHOOSE, { status: vi.fn(async () => ({ ...CHOOSE })) })
+  const { rerender } = render(panelWhen(api, false))
+  const keep = await screen.findByRole('button', { name: "Keep this computer's" })
+  keep.focus()
+  rerender(panelWhen(api, true))
+  await act(async () => undefined)
+  expect(api.status).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(keep)
+})
+
+test.each([
+  ['the settings in step', SIGNED_IN, () => button('Sync now')],
+  ['a newer question', ANOTHER, () => screen.getByRole('group')],
+])('Should say it is syncing while an answer is under way, and then show %s', async (_name, outcome, home) => {
+  vi.useFakeTimers()
+  let answer: () => void = () => undefined
+  const choose = vi.fn(() => new Promise<GoogleStatus>((done) => (answer = () => done(outcome))))
+  const { box } = mount(CHOOSE, { choose })
+  await advance(0)
+  const keep = button("Keep this computer's")
+  keep.focus()
+  await act(async () => keep.click())
+  box.status = { ...SIGNED_IN, sync: 'syncing' }
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toBe('Syncing…')
+  expect(document.activeElement).toBe(button('Sync now'))
+  box.status = outcome
+  await act(async () => answer())
+  expect(document.activeElement).toBe(home())
+})
+
+test('Should describe the question with the two copies it compares', async () => {
+  mount(CHOOSE)
+  const question = await screen.findByRole('group')
+  const description = question.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)
+  expect(description).toHaveLength(2)
+  expect(description?.[0]).toMatch(/^This computer: 3 lists, 41 symbols, 12 drawings · Nov 27, 2026, 2:05\sPM$/)
+  expect(description?.[1]).toBe('Google Drive: 1 list, 1 symbol, 1 drawing')
+})
+
+// Where a button starts and how far the menu is scrolled, by whether the long line of "Offline" shows above the button.
+type Layout = { buttonTop?: (offline: boolean) => number; scrolled?: (offline: boolean) => number }
+
+// jsdom lays nothing out. This stands for a menu 100 high around buttons 26 high.
+const layOut = ({ buttonTop = (offline) => (offline ? 92 : 60), scrolled = () => 0 }: Layout = {}) => {
+  const offline = () => document.querySelector('[role="status"]')?.textContent?.startsWith('Offline') ?? false
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const [top, bottom] = this.tagName === 'BUTTON' ? [buttonTop(offline()), buttonTop(offline()) + 26] : [0, 100]
+    return { top, bottom } as DOMRect
+  })
+  vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(() => scrolled(offline()))
+  const scroll = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  onTestFinished(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+  })
+  return scroll
+}
+
+const focusSyncNow = async (status: GoogleStatus, over: Partial<GoogleApi> = {}) => {
+  const setup = mount(status, over)
+  await advance(0)
+  button('Sync now').focus()
+  return setup
+}
+
+test.each([
+  [
+    'a look finds doji offline',
+    async () => {
+      const { box } = await focusSyncNow(SIGNED_IN)
+      box.status = OFFLINE
+      await advance(1_000)
+    },
+  ],
+  [
+    'Sync now ends offline',
+    async () => {
+      await focusSyncNow(SIGNED_IN, { syncNow: async () => OFFLINE })
+      await act(async () => button('Sync now').click())
+    },
+  ],
+  [
+    'Sync now fails and the line goes back to what it said',
+    async () => {
+      await focusSyncNow(OFFLINE, { syncNow: () => Promise.reject(new Error('network')) })
+      await act(async () => button('Sync now').click())
+    },
+  ],
+  [
+    'a slow answer ends offline',
+    async (scroll: ReturnType<typeof layOut>) => {
+      let answer: () => void = () => undefined
+      const choose = vi.fn(() => new Promise<GoogleStatus>((done) => (answer = () => done(OFFLINE))))
+      const { box } = mount(CHOOSE, { choose })
+      await advance(0)
+      button("Keep this computer's").focus()
+      await act(async () => button("Keep this computer's").click())
+      box.status = { ...SIGNED_IN, sync: 'syncing' }
+      await advance(1_000)
+      // The question was brought into view as it showed up, which is another matter.
+      scroll.mockClear()
+      await act(async () => answer())
+    },
+  ],
+])('Should bring the button under the keyboard back into the menu when %s', async (_name, happens) => {
+  vi.useFakeTimers()
+  const scroll = layOut()
+  await happens(scroll)
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
+  expect(scroll.mock.contexts[0]).toBe(button('Sync now'))
+  expect(document.activeElement).toBe(button('Sync now'))
+})
+
+test('Should bring the button under the keyboard back when it goes past the top of the menu', async () => {
+  vi.useFakeTimers()
+  const scroll = layOut({ buttonTop: (offline) => (offline ? 10 : -10) })
+  const { box } = await focusSyncNow(OFFLINE)
+  box.status = SIGNED_IN
+  await advance(1_000)
+  expect(scroll.mock.contexts).toEqual([button('Sync now')])
+})
+
+// As Chrome does when a line above turns shorter and then longer than before: the menu's scroll moves by itself.
+test('Should bring the button back into the menu though the browser moved the scroll of the menu with the change', async () => {
+  vi.useFakeTimers()
+  const scroll = layOut({ scrolled: (offline) => (offline ? 18 : 0) })
+  const { box } = await focusSyncNow(SIGNED_IN)
+  box.status = OFFLINE
+  await advance(1_000)
+  expect(scroll.mock.contexts).toEqual([button('Sync now')])
+})
+
+test.each([
+  ['the button was out of sight already', { buttonTop: (offline: boolean) => (offline ? 120 : 92) }],
+  ['only a scroll of the menu has taken the button out of sight', { scrolled: (offline: boolean) => (offline ? 8 : 40) }],
+  ['the button has moved and still shows whole', { buttonTop: (offline: boolean) => (offline ? 70 : 60) }],
+])('Should leave the menu where it is when %s', async (_name, layout) => {
+  vi.useFakeTimers()
+  const scroll = layOut(layout)
+  const { box } = await focusSyncNow(SIGNED_IN)
+  box.status = OFFLINE
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(scroll).not.toHaveBeenCalled()
+})
+
+test('Should leave the menu where it is when the keyboard is elsewhere', async () => {
+  vi.useFakeTimers()
+  const scroll = layOut()
+  const { api, box } = fakeApi(SIGNED_IN)
+  renderWithTheme(
+    <>
+      <button type="button">Elsewhere</button>
+      <GooglePanel api={api} />
+    </>,
+  )
+  await advance(0)
+  button('Elsewhere').focus()
+  box.status = OFFLINE
+  await advance(1_000)
+  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(scroll).not.toHaveBeenCalled()
+})
+
+test('Should leave the keyboard where it was moved to while a sync that fails was under way', async () => {
+  vi.useFakeTimers()
+  let fail: () => void = () => undefined
+  const { api } = fakeApi(SIGNED_IN, { syncNow: () => new Promise<GoogleStatus>((_done, reject) => (fail = () => reject(new Error('network')))) })
+  renderWithTheme(
+    <>
+      <input aria-label="Elsewhere" />
+      <GooglePanel api={api} />
+    </>,
+  )
+  await advance(0)
+  button('Sync now').focus()
+  await act(async () => button('Sync now').click())
+  // A look made while the keyboard was still in the panel.
+  await advance(1_000)
+  screen.getByRole('textbox').focus()
+  await act(async () => fail())
+  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('textbox'))
 })

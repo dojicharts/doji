@@ -146,6 +146,8 @@ const FRESH_MS = 60_000
 const SAVE_WAIT_MS = 5_000
 const QUICK_FAIL_MS = 1_000
 const SAVE_RETRY_MS = 5_000
+// Settings on their way to or from Drive for less than this are not worth telling: it would only blink.
+const SYNCING_SHOWN_MS = 1_000
 const OTHER_DOJI_SHOWN_MS = 14 * 24 * 60 * 60_000
 // Runs of doji, and copies of an earlier one, that a copy names at most. One left out costs a question.
 const MAX_RUNS = 500
@@ -379,7 +381,10 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   // Told even if the record cannot be written.
   let lastReplaced: { rev: number; how: Replaced } | null = null
   let finishing = 0
-  let busy = 0
+  // Work someone has asked for and still waits on.
+  let requested = 0
+  // Since when the turn under way has been sending settings to Drive or bringing them from it.
+  let movingSince: number | null = null
   let retryDelay = 0
   let checkedAt = 0
   let attemptedAt = 0
@@ -476,6 +481,10 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return { folderId, file }
   }
 
+  const moves = (): void => {
+    movingSince ??= deps.now()
+  }
+
   const loadCopies = (): Promise<SyncedCopies | null> => deps.base.load().then(copiesFrom, () => null)
 
   // A copy that cannot be kept makes doji ask at the next change it cannot place.
@@ -518,6 +527,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       overEarlier: from && !from.made ? `${run} ${uploads}` : from?.made?.overEarlier,
     }
     const text = driveFileText(doc, deps.version, made)
+    moves()
     const sending = file ? drive.update(file.id, text, local.changedAt) : drive.create(folderId, text, local.changedAt)
     // One given up may still reach Drive, after the next ones: they must not count it among those that went into them.
     const stored = await sending.catch((error: unknown) => {
@@ -608,6 +618,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       return upload(drive, mine, place, instead(answered.copy), here, line, answered.copy)
     }
     const known = [question && { hash: question.hash, text: question.copy.text }, copies?.current].find((held) => held?.hash === file.hash)
+    if (!known) moves()
     const text = known?.text ?? (await drive.download(file.id))
     // Another upload may come between the two requests, and the copy read would pass for the one before it. A copy
     // whose own checksum is the one told is spared asking again.
@@ -708,12 +719,11 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   }
 
   const inTurn = (work: () => Promise<void>): Promise<void> => {
-    busy += 1
-    const next = queue.then(work, work)
-    queue = next.catch(() => undefined)
-    return next.finally(() => {
-      busy -= 1
+    const next = queue.then(work, work).finally(() => {
+      movingSince = null
     })
+    queue = next.catch(() => undefined)
+    return next
   }
 
   const requestCycle = (): Promise<void> => {
@@ -727,6 +737,16 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
 
   const background = (): void => {
     requestCycle().catch(() => undefined)
+  }
+
+  // Whoever asked is told at once that doji is on it, unlike a look doji takes on its own.
+  const whileRequested = async (work: Promise<void>): Promise<void> => {
+    requested += 1
+    try {
+      await work
+    } finally {
+      requested -= 1
+    }
   }
 
   const localChanged = (): void => {
@@ -777,6 +797,9 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       background()
     })
 
+  // A look that finds nothing to move says nothing, so what is shown does not change for it.
+  const syncing = (): boolean => requested > 0 || (movingSince !== null && deps.now() - movingSince >= SYNCING_SHOWN_MS)
+
   const status = async (): Promise<GoogleStatus> => {
     const signedOut: GoogleStatus = {
       configured: deps.client !== null,
@@ -804,7 +827,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     if (!account) return known
     if (!account.refreshToken) return { ...known, sync: 'expired' }
     if (question) return { ...known, sync: 'choose', choice: question.choice }
-    return { ...known, sync: busy > 0 ? 'syncing' : phase }
+    return { ...known, sync: syncing() ? 'syncing' : phase }
   }
 
   const signIn = async (): Promise<{ url: string }> => {
@@ -839,19 +862,20 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
         await deps.store.save({ ...record, email, refreshToken: tokens.refreshToken })
       })
       pullLater()
-      background()
+      // The first look, which the person who signed in waits for.
+      whileRequested(requestCycle()).catch(() => undefined)
     } finally {
       finishing -= 1
     }
   }
 
   const syncNow = async (): Promise<GoogleStatus> => {
-    await requestCycle()
+    await whileRequested(requestCycle())
     return status()
   }
 
   const choose = async (keep: GoogleKeep, shown: string): Promise<GoogleStatus> => {
-    await inTurn(async () => {
+    const answering = inTurn(async () => {
       const asked = question
       // An answer to another question than the one asked now is dropped, and the person sees the new one.
       const mine = generation
@@ -869,6 +893,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
         })
         .catch((error: unknown) => failed(mine, error))
     })
+    await whileRequested(answering)
     return status()
   }
 

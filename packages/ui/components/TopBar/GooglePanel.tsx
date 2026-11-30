@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { GoogleApi, GoogleStatus, GoogleSummary } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
@@ -11,7 +11,9 @@ type GooglePanelProps = {
   told?: (status: GoogleStatus) => void
 }
 
-const CHECK_MS = 2000
+// How often it asks, for what changes on its own, as the connection or a transfer. doji tells of a transfer only once it
+// has lasted a second, so one that goes on for another is seen. The request goes no further than doji.
+const LOOK_MS = 1000
 
 const OTHER_DOJI = {
   newer: 'Another of your computers has a newer doji. Update this one so it shows everything.',
@@ -31,16 +33,38 @@ const dateText = (iso: string): string => new Date(iso).toLocaleString('en-US', 
 
 const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`
 
+// Whether all of an element shows in the box that scrolls it.
+const showsWhole = (element: Element, box: Element): boolean => {
+  const { top, bottom } = element.getBoundingClientRect()
+  const around = box.getBoundingClientRect()
+  return top >= around.top && bottom <= around.bottom
+}
+
+// How far down an element is in all that a box scrolls, wherever the box is scrolled to.
+const placeIn = (element: Element, box: Element): number =>
+  element.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+
+// Whether an element that showed whole at a place in a box has since been moved out of sight. A scroll of the box does
+// not move it there, and positions a screen rounds can differ by less than a pixel.
+const pushedOut = (element: Element, box: Element, from: number): boolean =>
+  Math.abs(placeIn(element, box) - from) >= 1 && !showsWhole(element, box)
+
 const summaryLine = (name: string, { lists, symbols, drawings, changedAt }: GoogleSummary): string => {
   const holds = [counted(lists, 'list'), counted(symbols, 'symbol'), counted(drawings, 'drawing')].join(', ')
   return `${name}: ${holds}${changedAt ? ` · ${dateText(changedAt)}` : ''}`
 }
 
-const syncLine = ({ sync, lastSyncAt }: GoogleStatus): string => {
+const syncLine = ({ sync, lastSyncAt }: GoogleStatus): ReactNode => {
   if (sync === 'syncing') return 'Syncing…'
   if (sync === 'offline') return 'Offline. Your changes stay on this computer and doji will try again.'
   if (sync === 'failed') return 'Google Drive is not answering. doji will try again.'
-  return lastSyncAt ? `Last synced ${dateText(lastSyncAt)}` : 'Not synced yet'
+  if (!lastSyncAt) return 'Not synced yet'
+  // The time moves on with the looks doji takes on its own, which are not to be read out.
+  return (
+    <>
+      Last synced <span aria-live="off">{dateText(lastSyncAt)}</span>
+    </>
+  )
 }
 
 export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told }: GooglePanelProps) => {
@@ -50,20 +74,94 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
   const [problem, setProblem] = useState(false)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const configured = status?.configured === true
+  const choosing = status?.sync === 'choose'
   const moving = status?.sync === 'waiting' || status?.sync === 'syncing'
+  const panel = useRef<HTMLDivElement>(null)
+  // Where the keyboard goes when what it was on leaves the panel.
+  const home = useRef<HTMLElement | null>(null)
+  const hadKeyboard = useRef(false)
+  // The place in the menu of what the keyboard was on, if all of it showed, and null if not.
+  const wholeAt = useRef<number | null>(null)
+  const questionShown = useRef<string | null>(null)
+  // Moves on as an action starts and ends: an answer asked for before then may tell of how things stood before it.
+  const turn = useRef(0)
+  // The turn of the look still unanswered.
+  const unanswered = useRef<number | null>(null)
+  const questionId = useId()
+  const localId = useId()
+  const driveId = useId()
 
-  useEffect(() => {
-    let active = true
+  // How the keyboard stands just before what is shown changes.
+  const note = useCallback(() => {
+    const focused = document.activeElement
+    const menu = panel.current?.parentElement
+    hadKeyboard.current = panel.current?.contains(focused) ?? false
+    wholeAt.current = hadKeyboard.current && menu && focused && showsWhole(focused, menu) ? placeIn(focused, menu) : null
+  }, [])
+
+  const show = useCallback(
+    (next: GoogleStatus) => {
+      note()
+      setStatus(next)
+    },
+    [note],
+  )
+
+  const look = useCallback(() => {
+    const asked = turn.current
+    // Looks must not pile up on a doji slow to answer. One from an earlier turn no longer counts, and is not waited for.
+    if (unanswered.current === asked) return
+    unanswered.current = asked
     api
       .status()
       .then((loaded) => {
-        if (active) setStatus(loaded)
+        if (asked === turn.current) show(loaded)
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (unanswered.current === asked) unanswered.current = null
+      })
+  }, [api, show])
+
+  useEffect(() => {
+    look()
     return () => {
-      active = false
+      turn.current += 1
     }
-  }, [api, asking])
+  }, [look, asking])
+
+  useEffect(() => {
+    // A question stays as the person reads it: doji drops the answer to one it no longer asks, and shows the new one.
+    // While an action is under way nothing can be answered, and what doji is doing about an answer is worth showing.
+    if (!configured || (choosing && !busy)) return undefined
+    const check = setInterval(() => {
+      // Whoever is signing in is on Google's tab, which hides this one.
+      if (moving || document.visibilityState === 'visible') look()
+    }, LOOK_MS)
+    return () => clearInterval(check)
+  }, [configured, choosing, busy, moving, look])
+
+  // Each view has its own buttons, so a change of view can take away the one the keyboard was on. Another question
+  // keeps the buttons of the one before, and the one under the keyboard would answer it unread. The keyboard of someone
+  // who was elsewhere is left alone.
+  useLayoutEffect(() => {
+    const question = status?.choice?.id ?? null
+    const another = question !== null && question !== questionShown.current
+    questionShown.current = question
+    const focused = document.activeElement
+    const menu = panel.current?.parentElement
+    if (hadKeyboard.current && (another || !panel.current?.contains(focused))) home.current?.focus()
+    // A longer line above a button can push it out of the menu, which does not scroll after it by itself. It is brought
+    // back only if all of it showed just before and the change is what moved it: the person's own scroll is not undone.
+    else if (menu && focused && wholeAt.current !== null && pushedOut(focused, menu, wholeAt.current)) {
+      focused.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [status, syncing])
+
+  const asHome = (element: HTMLElement | null) => {
+    home.current = element
+  }
 
   useEffect(() => {
     if (status) told?.(status)
@@ -72,8 +170,11 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
   // Settings scrolls and ends with this panel, so a question can show up out of sight. The sections above fill in on
   // their own and can push it out again: it is brought back until the person does something in the menu.
   const reveal = useCallback((question: HTMLDivElement | null) => {
-    const menu = question?.parentElement
+    // The panel stands between the question and the menu.
+    const menu = question?.parentElement?.parentElement
     if (!question || !menu) return undefined
+    // The question and not an answer to it: a key pressed twice must not answer.
+    home.current = question
     const show = () => question.scrollIntoView?.({ block: 'nearest' })
     const filling = new MutationObserver(show)
     const leave = () => {
@@ -86,31 +187,16 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
     return leave
   }, [])
 
-  useEffect(() => {
-    if (!moving) return
-    let active = true
-    const check = setInterval(() => {
-      api
-        .status()
-        .then((loaded) => {
-          if (active) setStatus(loaded)
-        })
-        .catch(() => undefined)
-    }, CHECK_MS)
-    return () => {
-      active = false
-      clearInterval(check)
-    }
-  }, [api, moving])
-
   const run = async (work: () => Promise<GoogleStatus>) => {
+    turn.current += 1
     setBusy(true)
     setProblem(false)
     try {
-      setStatus(await work())
+      show(await work())
     } catch {
       setProblem(true)
     } finally {
+      turn.current += 1
       setBusy(false)
     }
   }
@@ -122,47 +208,55 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
       return api.status()
     })
 
+  // "Syncing…" takes the place of what the status says, and moves what is under it as a new status does.
+  const showSyncing = (on: boolean) => {
+    note()
+    setSyncing(on)
+  }
+
   const syncNow = async () => {
-    setSyncing(true)
+    showSyncing(true)
     await run(() => api.syncNow())
-    setSyncing(false)
+    showSyncing(false)
   }
 
   if (!status?.configured) return null
 
   const cannotSync = busy || status.sync === 'syncing'
-  const signInButton = (label: string) => (
-    // Not `disabled` here either: "Start again" stays on screen after it is pressed.
-    <Styles.TextButton type="button" aria-disabled={busy} onClick={() => !busy && signIn()}>
+  // No button here is ever `disabled`, which would take the keyboard away from the one just pressed.
+  const signInButton = (label: string, ref?: Ref<HTMLButtonElement>) => (
+    <Styles.TextButton ref={ref} type="button" aria-disabled={busy} onClick={() => !busy && signIn()}>
       {label}
     </Styles.TextButton>
   )
   const keepButton = (keep: 'local' | 'drive', shown: string, label: string) => (
-    <Styles.TextButton type="button" disabled={busy} onClick={() => run(() => api.choose(keep, shown))}>
+    <Styles.TextButton type="button" aria-disabled={busy} onClick={() => !busy && run(() => api.choose(keep, shown))}>
       {label}
     </Styles.TextButton>
   )
   const signOutButton = (
-    <Styles.TextButton type="button" $danger disabled={busy} onClick={() => run(() => api.signOut())}>
+    <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && run(() => api.signOut())}>
       Sign out
     </Styles.TextButton>
   )
 
   return (
-    <>
+    <Styles.GooglePart ref={panel}>
       <Styles.MenuSection>Google Drive</Styles.MenuSection>
       {status.sync === 'signedOut' && (
         <>
           <Styles.MenuNote>Keep your settings in your own Google Drive and use them on any computer. doji only sees the files it creates.</Styles.MenuNote>
-          <Styles.ConfirmActions>{signInButton('Sign in with Google')}</Styles.ConfirmActions>
+          <Styles.ConfirmActions>{signInButton('Sign in with Google', asHome)}</Styles.ConfirmActions>
         </>
       )}
       {status.sync === 'waiting' && (
         <>
-          <Styles.MenuNote>Finish signing in on the Google page.</Styles.MenuNote>
+          <Styles.MenuNote ref={status.signInUrl ? undefined : asHome} tabIndex={-1}>
+            Finish signing in on the Google page.
+          </Styles.MenuNote>
           {status.signInUrl && (
             <>
-              <Styles.MenuLink href={status.signInUrl} target="_blank" rel="noopener noreferrer">
+              <Styles.MenuLink ref={asHome} href={status.signInUrl} target="_blank" rel="noopener noreferrer">
                 Open the Google page
               </Styles.MenuLink>
               <Styles.ConfirmActions>{signInButton('Start again')}</Styles.ConfirmActions>
@@ -171,11 +265,14 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
         </>
       )}
       {status.sync === 'choose' && status.choice && (
-        <Styles.Question ref={reveal}>
+        <Styles.Question ref={reveal} tabIndex={-1} role="group" aria-labelledby={questionId} aria-describedby={`${localId} ${driveId}`}>
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
-          <Styles.MenuNote>Google Drive already has doji settings that are different from this computer's. Which do you want to keep?</Styles.MenuNote>
-          <Styles.MenuNote>{summaryLine('This computer', status.choice.local)}</Styles.MenuNote>
-          <Styles.MenuNote>{summaryLine('Google Drive', status.choice.drive)}</Styles.MenuNote>
+          <Styles.MenuNote id={questionId}>
+            Google Drive already has doji settings that are different from this computer's. Which do you want to keep?
+          </Styles.MenuNote>
+          {/* These two describe the box, so a screen reader that lands on it reads what is compared: Tab goes past them. */}
+          <Styles.MenuNote id={localId}>{summaryLine('This computer', status.choice.local)}</Styles.MenuNote>
+          <Styles.MenuNote id={driveId}>{summaryLine('Google Drive', status.choice.drive)}</Styles.MenuNote>
           <Styles.WrappingActions>
             {keepButton('local', status.choice.id, "Keep this computer's")}
             {keepButton('drive', status.choice.id, "Use Google Drive's")}
@@ -189,8 +286,7 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
           <Styles.MenuNote role="status">{syncLine(syncing ? { ...status, sync: 'syncing' } : status)}</Styles.MenuNote>
           <Styles.ConfirmActions>
-            {/* Not `disabled`, which would take the keyboard away from the button just pressed. */}
-            <Styles.TextButton type="button" aria-disabled={cannotSync} onClick={() => !cannotSync && syncNow()}>
+            <Styles.TextButton ref={asHome} type="button" aria-disabled={cannotSync} onClick={() => !cannotSync && syncNow()}>
               Sync now
             </Styles.TextButton>
             {signOutButton}
@@ -201,7 +297,7 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
         <>
           <Styles.MenuNote>Your Google sign-in expired. Sign in again to keep syncing.</Styles.MenuNote>
           <Styles.WrappingActions>
-            {signInButton('Sign in with Google')}
+            {signInButton('Sign in with Google', asHome)}
             {signOutButton}
           </Styles.WrappingActions>
         </>
@@ -212,6 +308,6 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
           Could not reach Google Drive. Try again.
         </Styles.MenuNote>
       )}
-    </>
+    </Styles.GooglePart>
   )
 }
