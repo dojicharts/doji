@@ -10,6 +10,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 - Un ordenador sin configuración ya no sube nada a Drive hasta que cambias algo en él, y si doji no puede leer entera la configuración de un ordenador, pregunta antes de sustituir con ella la que está guardada en Drive.
 - El aviso de que Drive ha cambiado tu configuración ya no se pierde al reiniciar doji, y "Settings" puede avisarte de que otro de tus ordenadores usa un doji más nuevo o más antiguo.
 - Si Yahoo falla, además de Twelve Data ahora puedes poner en "Settings" tu clave gratuita de Alpha Vantage, para ver precios diarios recientes en el gráfico, y la de Finnhub, para el último precio de las acciones de EE. UU. en tus listas (las alertas siguen esperando a Yahoo).
+- Tu IA ya no da por hecho que todo viene de Yahoo: el resumen de un gráfico dice de dónde sale cada dato y, al revisar una lista, qué acciones vienen de una fuente de reserva.
 
 ## 0.1.0 (29/11/2026)
 

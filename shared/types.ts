@@ -53,6 +53,7 @@ export type History = {
   currency?: string
   timezone?: string
   source?: string
+  sourceFrom?: string
 }
 
 export type CompanyProfile = {

@@ -22,11 +22,15 @@ const joined = (saved: History, recent: History): History | null => {
   const from = (day: string): History => ({ ...recent, bars: recent.bars.filter((bar) => bar.time >= day) })
   if (!recent.bars.some((bar) => bar.time > last.time) || !continuesHistory(saved, from(addDays(last.time, -TAIL_DAYS)))) return null
   const tail = from(last.time)
+  const merged = mergeHistory(saved, tail)
+  const firstRecent = merged.bars[merged.bars.length - tail.bars.length]?.time
+  const keepsSaved = merged.bars.length > tail.bars.length
   return {
-    ...mergeHistory(saved, tail),
+    ...merged,
     info: saved.info,
     ...(saved.timezone === undefined ? {} : { timezone: saved.timezone }),
     source: recent.source,
+    ...(keepsSaved && firstRecent ? { sourceFrom: firstRecent } : {}),
   }
 }
 

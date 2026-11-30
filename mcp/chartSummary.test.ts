@@ -186,9 +186,44 @@ test('Should add the price outside regular hours when the quote has one', () => 
 })
 
 test('Should carry the note and say when the data could not be refreshed', () => {
-  const summary = summarizeChart(input({ note: 'Comprar por debajo de 240', history: historyOf(rising, { stale: true }) }))
+  const summary = summarizeChart(input({ note: 'Comprar por debajo de 240', history: historyOf(rising, { stale: true, dividends: [] }) }))
   expect(summary.note).toBe('Comprar por debajo de 240')
-  expect(summary.data).toEqual({ fetchedAt: '2026-11-24T10:00:00.000Z', stale: true, source: 'Yahoo Finance, may be delayed' })
+  expect(summary.data).toEqual({
+    fetchedAt: '2026-11-24T10:00:00.000Z',
+    stale: true,
+    sources: { candles: 'Yahoo Finance', dividends: 'Yahoo Finance' },
+  })
+})
+
+test('Should name the backup that gave the candles and Yahoo Finance for the dividends saved before', () => {
+  const dividends = [{ date: '2025-12-12', amount: 0.55 }]
+  const { sources } = summarizeChart(input({ history: historyOf(rising, { source: 'Twelve Data', dividends }) })).data
+  expect(sources.candles).toBe('Twelve Data')
+  expect(sources.dividends).toBe('Yahoo Finance')
+})
+
+test('Should say from which day the candles of a backup carry on the ones saved from Yahoo Finance', () => {
+  const history = historyOf(rising, { source: 'Alpha Vantage', sourceFrom: DAYS[297], dividends: [] })
+  expect(summarizeChart(input({ history })).data.sources.candles).toBe(`Alpha Vantage from ${DAYS[297]}, Yahoo Finance before`)
+})
+
+test('Should name no source for the dividends when a backup brought the candles and nothing was saved', () => {
+  const summary = summarizeChart(input({ history: historyOf(rising, { source: 'Twelve Data' }) }))
+  expect(summary.data.sources.dividends).toBeNull()
+  expect(summary.dividends).toEqual({ recent: [], yieldPercent: null })
+})
+
+test('Should name the source of the price outside regular hours only when there is one', () => {
+  const extended = { session: 'post' as const, price: 251, changePercent: 0.6 }
+  const quote = (over: Partial<Quote>): Quote => ({ symbol: 'KO', price: 249.5, change: 0, changePercent: 0, ...over })
+  expect(summarizeChart(input({ quote: quote({ extended }) })).data.sources.extendedHours).toBe('Yahoo Finance')
+  expect(summarizeChart(input({ quote: quote({ extended, source: 'Finnhub' }) })).data.sources.extendedHours).toBe('Finnhub')
+  expect(summarizeChart(input({ quote: quote({ extended: null }) })).data.sources).not.toHaveProperty('extendedHours')
+})
+
+test('Should name the source of the candles in a scan row only when it is not Yahoo Finance', () => {
+  expect(scanRow(summarizeChart(input({ history: historyOf(rising, { source: 'Twelve Data' }) }))).candlesSource).toBe('Twelve Data')
+  expect(scanRow(summarizeChart(input()))).not.toHaveProperty('candlesSource')
 })
 
 const ranging = Array.from({ length: 900 }, (_, index) => {
