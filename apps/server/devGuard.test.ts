@@ -188,7 +188,8 @@ test('Should serve the page its own files in development and send doji only the 
     }
     const ui = join(ROOT, 'packages/ui')
     const files = (await readdir(ui, { recursive: true, withFileTypes: true }))
-      .filter((entry) => entry.isFile())
+      // What npm installs here, such as a package in a version only this part uses, is not one of the page's files.
+      .filter((entry) => entry.isFile() && !relative(ui, entry.parentPath).split(sep).includes('node_modules'))
       // What is in public/ is served from the top.
       .map((entry) => relative(ui, join(entry.parentPath, entry.name)).split(sep).join('/').replace(/^public\//, ''))
     expect(files).toContain('api/client.ts')
