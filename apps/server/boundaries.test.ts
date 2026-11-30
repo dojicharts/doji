@@ -122,6 +122,20 @@ test('Should keep the shared code to itself', async () => {
   expect(await straysOf('packages/shared', ['packages/shared'])).toEqual([])
 })
 
+// npm links each part in node_modules by its name, and an import by that name would get past every rule that reads paths.
+test('Should have the parts of doji import one another by their path, which these rules read', async () => {
+  const files = (await Promise.all(['packages', 'apps', 'scripts', 'mcp'].map((folder) => sourcesIn(folder)))).flat()
+  const byName = await Promise.all(
+    files.map(async (file) =>
+      specifiersIn(await readFile(file, 'utf8'), file)
+        .filter((name) => name.startsWith('@doji/'))
+        .map((name) => `${relative(ROOT, file)} imports ${name}`),
+    ),
+  )
+  expect(files.length).toBeGreaterThan(0)
+  expect(byName.flat()).toEqual([])
+})
+
 // The sources of the app, tests and their helpers aside, each with its path and its text.
 const appSources = async (): Promise<[string, string][]> => {
   const files = (await sourcesIn('packages/ui')).filter((file) => !TEST_SOURCE.test(file) && !isWithin(file, 'packages/ui/test'))

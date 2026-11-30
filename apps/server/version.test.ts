@@ -44,6 +44,14 @@ test('Should give the lock file the version in package.json', async () => {
   expect([lock.version, lock.packages[''].version]).toEqual([version, version])
 })
 
+test('Should leave the version to the package.json at the root', async () => {
+  const lock = await jsonOf<{ packages: Record<string, unknown> }>('package-lock.json')
+  const parts = Object.keys(lock.packages).filter((path) => /^(apps|packages)\/[^/]+$/.test(path))
+  expect(parts.length).toBeGreaterThan(0)
+  const versions = await Promise.all(parts.map(async (part) => (await jsonOf<{ version?: string }>(`${part}/package.json`)).version))
+  expect(versions).toEqual(parts.map(() => undefined))
+})
+
 test('Should give every version in the changelog its number and its date', async () => {
   const headings = await releaseHeadings()
   expect(headings.length).toBeGreaterThan(0)

@@ -1,0 +1,9 @@
+{
+  "name": "@doji/server",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "sirv": "^3.0.2"
+  }
+}

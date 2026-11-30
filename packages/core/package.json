@@ -1,0 +1,6 @@
+{
+  "name": "@doji/core",
+  "private": true,
+  "license": "MIT",
+  "type": "module"
+}
