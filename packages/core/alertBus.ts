@@ -1,4 +1,4 @@
-import type { AlertEvent } from '../../shared/types'
+import type { AlertEvent } from '../shared/types'
 
 type Listener = (alerts: AlertEvent[]) => void
 

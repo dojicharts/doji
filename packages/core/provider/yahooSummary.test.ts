@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createNodeYahooSession } from '../../../server/node/yahooSession'
+import { createNodeYahooSession } from '../../../apps/server/node/yahooSession'
 import { createYahooSummary, readCrumb } from './yahooSummary'
 
 const CRUMB_OK = 'abcdefghijk'

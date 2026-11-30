@@ -1,4 +1,4 @@
-import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../shared/backupSources'
+import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../shared/backupSources'
 import { isMissingSecret } from './secrets'
 
 export type BackupKeyStore = { load: () => Promise<unknown>; save: (data: Saved) => Promise<void>; clear: () => Promise<void> }

@@ -1,5 +1,5 @@
-import { displaySymbol, priceDigits } from '../../shared/symbols'
-import type { AlertEvent } from '../../shared/types'
+import { displaySymbol, priceDigits } from '../shared/symbols'
+import type { AlertEvent } from '../shared/types'
 
 const priceOf = (symbol: string, value: number): string => value.toFixed(priceDigits(symbol, value))
 

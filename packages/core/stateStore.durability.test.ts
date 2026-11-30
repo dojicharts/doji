@@ -2,8 +2,8 @@ import { mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { DEFAULT_STATE } from '../../shared/types'
-import { createNodeFiles } from '../../server/node/files'
+import { DEFAULT_STATE } from '../shared/types'
+import { createNodeFiles } from '../../apps/server/node/files'
 import { createStateStore } from './stateStore'
 
 const calls = vi.hoisted(() => [] as string[])

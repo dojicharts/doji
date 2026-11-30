@@ -1,5 +1,5 @@
-import { BACKUP_NAMES } from '../../../shared/backupSources'
-import type { Bar, History } from '../../../shared/types'
+import { BACKUP_NAMES } from '../../shared/backupSources'
+import type { Bar, History } from '../../shared/types'
 import { type BackupFetch, type HistorySource, askWithin } from './backupSource'
 import { marketSymbol } from './backupSymbols'
 import { createRequestBudget } from './requestBudget'

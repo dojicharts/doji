@@ -1,4 +1,4 @@
-import type { SymbolInfo } from '../../shared/types'
+import type { SymbolInfo } from '../shared/types'
 import { isProviderError } from './provider/yahoo'
 
 const WORKERS = 4

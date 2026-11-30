@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { SymbolInfo } from '../../shared/types'
+import type { SymbolInfo } from '../shared/types'
 import { resolveSymbols } from './resolveSymbols'
 import { providerError } from './provider/yahoo'
 

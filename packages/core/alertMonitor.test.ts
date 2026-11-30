@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { type AlertEvent, type AppState, DEFAULT_STATE, type Drawing, type LiveTick, type Quote } from '../../shared/types'
+import { type AlertEvent, type AppState, DEFAULT_STATE, type Drawing, type LiveTick, type Quote } from '../shared/types'
 import { type DailyCloses, createAlertMonitor, followSaves } from './alertMonitor'
 import type { SaveOutcome } from './stateStore'
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { type AppState, DEFAULT_STATE, type Drawing } from '../../shared/types'
+import { type AppState, DEFAULT_STATE, type Drawing } from '../shared/types'
 import { createReturnGuard, crossingsSet, linesSet } from './yahooReturn'
 
 const line = (over: Partial<Drawing> = {}): Drawing =>

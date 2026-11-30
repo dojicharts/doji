@@ -1,4 +1,4 @@
-import type { Quote } from '../../shared/types'
+import type { Quote } from '../shared/types'
 import type { QuoteSource } from './provider/backupSource'
 import { isProviderError } from './provider/yahoo'
 

@@ -1,6 +1,6 @@
-import { symbolsOf } from '../../shared/listItems'
-import { mergeDocs } from '../../shared/mergeState'
-import { holdsLists, normalizeState } from '../../shared/normalizeState'
+import { symbolsOf } from '../shared/listItems'
+import { mergeDocs } from '../shared/mergeState'
+import { holdsLists, normalizeState } from '../shared/normalizeState'
 import {
   type Made,
   type OtherDoji,
@@ -16,8 +16,8 @@ import {
   withUnknownFrom,
   withoutStrays,
   writerOf,
-} from '../../shared/stateDoc'
-import type { AppState } from '../../shared/types'
+} from '../shared/stateDoc'
+import type { AppState } from '../shared/types'
 import { type AccessToken, type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { GoogleClient } from './googleClient'
 import type { Drive, DriveFile } from './googleDrive'

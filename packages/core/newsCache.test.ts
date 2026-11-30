@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { NewsItem } from '../../shared/types'
+import type { NewsItem } from '../shared/types'
 import { createNewsCache } from './newsCache'
 
 const NOW = Date.parse('2026-11-25T15:00:00Z')

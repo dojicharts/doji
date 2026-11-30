@@ -16,5 +16,5 @@
     "noUnusedParameters": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "packages", "shared", "scripts", "mcp", "vite.config.ts"]
+  "include": ["apps", "packages", "scripts", "mcp", "vite.config.ts"]
 }

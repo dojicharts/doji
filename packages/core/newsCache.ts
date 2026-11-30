@@ -1,4 +1,4 @@
-import type { NewsItem } from '../../shared/types'
+import type { NewsItem } from '../shared/types'
 
 export type NewsCache = { get: (symbol: string) => Promise<NewsItem[]> }
 

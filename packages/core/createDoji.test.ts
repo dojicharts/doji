@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { DEFAULT_STATE, type LiveTick } from '../../shared/types'
+import { DEFAULT_STATE, type LiveTick } from '../shared/types'
 import { type DojiOptions, createDoji } from './createDoji'
 import { googleUrlsFrom } from './googleClient'
 import { FLUSH_MS } from './liveHub'

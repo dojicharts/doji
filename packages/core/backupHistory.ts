@@ -1,5 +1,5 @@
-import { addDays } from '../../shared/dates'
-import type { History } from '../../shared/types'
+import { addDays } from '../shared/dates'
+import type { History } from '../shared/types'
 import { TAIL_DAYS, continuesHistory, mergeHistory } from './historyCache'
 import type { HistorySource } from './provider/backupSource'
 import { isProviderError } from './provider/yahoo'

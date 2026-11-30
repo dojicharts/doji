@@ -2,8 +2,8 @@ import { mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix, win32 } from 'node:path'
 import { expect, test } from 'vitest'
-import { createNodeFiles } from '../../server/node/files'
-import { createNodeSecrets } from '../../server/node/secrets'
+import { createNodeFiles } from '../../apps/server/node/files'
+import { createNodeSecrets } from '../../apps/server/node/secrets'
 import { type AppPlace, appDataFolder } from './appDataFolder'
 
 // The folder, which also has to be a full path with nothing to spare by Node's rules for that system.

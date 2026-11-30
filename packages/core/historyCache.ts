@@ -1,5 +1,5 @@
-import type { History } from '../../shared/types'
-import { addDays } from '../../shared/dates'
+import type { History } from '../shared/types'
+import { addDays } from '../shared/dates'
 import { jsonFile } from './files'
 import type { Files } from './ports'
 import type { DataProvider } from './provider/yahoo'

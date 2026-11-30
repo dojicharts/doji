@@ -4,11 +4,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { type Page, type Route, chromium } from 'playwright-core'
-import { dayInZone, mondayOf } from '../shared/dates'
-import { sessionDayOf, tradesOnWeekends } from '../shared/indicatorAlerts'
-import { symbolsOf } from '../shared/listItems'
-import { findOpenGaps } from '../src/domain/gaps'
-import type { AppState, Drawing, History, LiveTick, Quote, ThemeName, TrendLine } from '../shared/types'
+import { dayInZone, mondayOf } from '../packages/shared/dates'
+import { sessionDayOf, tradesOnWeekends } from '../packages/shared/indicatorAlerts'
+import { symbolsOf } from '../packages/shared/listItems'
+import { findOpenGaps } from '../packages/ui/domain/gaps'
+import type { AppState, Drawing, History, LiveTick, Quote, ThemeName, TrendLine } from '../packages/shared/types'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -2559,7 +2559,7 @@ await step('una IA conectada por MCP añade una línea con alerta, una nota y un
   await client.connect(
     new StdioClientTransport({
       command: resolve('node_modules/.bin/tsx'),
-      args: [resolve('mcp/index.ts')],
+      args: [resolve('apps/mcp/index.ts')],
       env: { ...environment, DOJI_URL: url },
       stderr: 'pipe',
     }),

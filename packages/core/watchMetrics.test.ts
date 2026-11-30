@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { addWeekdays } from '../../shared/dates'
-import { symbolMetrics } from '../../shared/symbolMetrics'
-import type { Bar, History } from '../../shared/types'
+import { addWeekdays } from '../shared/dates'
+import { symbolMetrics } from '../shared/symbolMetrics'
+import type { Bar, History } from '../shared/types'
 import type { HistoryCache } from './historyCache'
 import { createWatchMetrics } from './watchMetrics'
 
