@@ -105,42 +105,6 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 
 **Hecha cuando:** cualquiera que descargue doji puede entrar con su cuenta de Google y ver sus datos en dos ordenadores.
 
-## Fase 3: preparar el código para varias apps
-
-Objetivo: separar lo que es común de lo que depende de cada plataforma. Hoy todo cuelga de un servidor Node que corre en tu ordenador; la app de escritorio no lleva Node, así que la lógica tiene que poder funcionar también sin él. Además, así queda lista para el móvil si algún día se retoma.
-
-**Cómo está hoy:**
-
-| Carpeta | Qué tiene | ¿Depende de Node? |
-|---|---|---|
-| `src/` | La interfaz (React, gráficos con lightweight-charts) | No; habla con el servidor por HTTP (`/api/…`) |
-| `shared/` | Lógica pura: alertas, indicadores, dibujos, listas, fechas | No; ya es común |
-| `server/` | API, caché, alertas, Telegram, Google, proveedores de datos | Sí: usa `fs`, `path`, `os`, `crypto`, `http`, `net` (unos 45 usos) |
-| `mcp/` | El servidor MCP para tu IA | Sí; habla con la API de doji |
-
-**Cómo quedaría** (un solo repo, con npm workspaces):
-
-```
-doji/
-├── packages/
-│   ├── core/      la lógica de server/ sin Node: datos, caché, alertas, sincronización
-│   ├── ui/        la interfaz de src/
-│   └── shared/    lo que hoy está en shared/
-├── apps/
-│   ├── server/    el doji de siempre: Node + core (npm start)
-│   ├── native/    Tauri 2: Mac, Windows y Linux (y móvil, si algún día se retoma)
-│   └── mcp/       el servidor MCP
-└── (la web vive en dojicharts/dojicharts.github.io)
-```
-
-1. [#49](https://github.com/dojicharts/doji/issues/49) Prueba previa de Tauri: Yahoo responde a la app sin servidor
-2. [#50](https://github.com/dojicharts/doji/issues/50) Sacar la lógica a packages/core detrás de puertos
-3. [#51](https://github.com/dojicharts/doji/issues/51) Un cliente de doji para que la interfaz no sepa con quién habla
-4. [#52](https://github.com/dojicharts/doji/issues/52) Carpeta de datos de cada sistema en las apps
-5. [#53](https://github.com/dojicharts/doji/issues/53) Mover el código a packages/ y apps/ sin cambiar lo que hace
-
-**Hecha cuando:** `npm start` funciona como siempre, `packages/core` no importa nada de Node y la prueba de Tauri pinta datos de Yahoo.
-
 ## Fase 4: apps de escritorio (Mac, Windows y Linux)
 
 Objetivo: descargar, doble clic y listo, sin Node ni terminal.
@@ -237,3 +201,4 @@ Decidido el 28/11/2026: por ahora no. Lo que hay que saber para cuando se retome
 - **29/11/2026, fase 2 cerrada (PRs 1 y 2 de `dojicharts.github.io`):** la web se publica con GitHub Actions (hizo falta `gh auth refresh -h github.com -u giansegura -s workflow`; «Deploy from a branch» compila con Jekyll, lección de cornercase-gpui, y con Actions deja de hacer falta el `.nojekyll`; `/` y `/privacidad` no pueden cambiar porque Google las tiene apuntadas), en inglés y español, con diseño propio, botón de descarga que detecta el sistema y lleva a las instrucciones del repo hasta que haya apps, capturas reales con `npm run shot` en claro y oscuro, la guía (`docs/guia.md`) y «Primeros pasos» como páginas, los avisos legales, y título, descripción, imagen para compartir e icono.
 - **29/11/2026:** decidido el método: este archivo es el plan y cada tarea pendiente es una incidencia de GitHub, con una etiqueta y un hito por fase.
 - **29/11/2026, tres fallos conocidos y una prueba hechos:** PR #29 ([#30](https://github.com/dojicharts/doji/issues/30), [#31](https://github.com/dojicharts/doji/issues/31) y [#32](https://github.com/dojicharts/doji/issues/32)): la app ya no se queda en blanco al reconstruir el gráfico, con dos pestañas visibles ninguna se bloquea (cada pestaña usa una sola conexión) y el último cambio no se pierde al cerrar la pestaña con más de unos 60 KB de configuración (las notas viajan por símbolo); y el dueño probó con Google de verdad cerrar sesión y volver a entrar ([#46](https://github.com/dojicharts/doji/issues/46)).
+- **30/11/2026, fase 3 cerrada (PRs #77, #91, #96, #100 y #102):** la prueba de Tauri confirmó que la app de escritorio recibe los datos de Yahoo sin servidor (las alertas con la ventana cerrada irán en Rust); la lógica está en `packages/core`, sin Node y detrás de puertos; la interfaz en `packages/ui`, hablando por un cliente; lo común en `packages/shared`; el servidor en `apps/server` y el MCP en `apps/mcp`, con npm workspaces y los comandos de siempre desde la raíz. `mcp/index.ts` sigue para quien ya lo registró, y `apps/native` llega con #54.
