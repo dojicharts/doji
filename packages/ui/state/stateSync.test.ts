@@ -353,3 +353,149 @@ test('Should say that a save failed over settings doji cannot read, and try it a
   expect(puts[1].state.symbol).toBe('KO')
   expect(sync.hasUnsaved()).toBe(true)
 })
+
+// What `saveNow` has answered so far: null while it has not.
+const asking = (saved: Promise<boolean>) => {
+  const answer = { saved: null as boolean | null }
+  saved.then((value) => (answer.saved = value))
+  return answer
+}
+
+const told = () => new Promise((done) => setTimeout(done, 0))
+
+test('Should say at once that everything is saved when nothing is waiting to be', async () => {
+  const { sync, puts, fire, answer } = makeSync()
+  sync.loaded(state('AAPL'))
+  expect(await sync.saveNow()).toBe(true)
+  sync.changed(state('KO'))
+  fire()
+  await answer(0, { kind: 'saved', rev: 5 })
+  expect(await sync.saveNow()).toBe(true)
+  expect(puts).toHaveLength(1)
+})
+
+test('Should send a waiting change at once, as a normal save, and answer when it is written', async () => {
+  const { sync, puts, events, fire, answer, pendingTimer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const asked = asking(sync.saveNow())
+  expect(puts).toHaveLength(1)
+  expect(puts[0].state.symbol).toBe('KO')
+  expect(puts[0].keepalive).toBe(false)
+  expect(pendingTimer()).toBeUndefined()
+  await told()
+  expect(asked.saved).toBeNull()
+  await answer(0, { kind: 'saved', rev: 5 })
+  expect(asked.saved).toBe(true)
+  expect(events).toEqual(['saved'])
+  fire()
+  expect(puts).toHaveLength(1)
+})
+
+test('Should wait for the save in flight and send what changed meanwhile without a pause', async () => {
+  const { sync, puts, fire, answer, pendingTimer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  fire()
+  sync.changed(state('MSFT'))
+  const asked = asking(sync.saveNow())
+  expect(puts).toHaveLength(1)
+  await answer(0, { kind: 'saved', rev: 5 })
+  expect(puts).toHaveLength(2)
+  expect(puts[1].state).toMatchObject({ symbol: 'MSFT', rev: 5 })
+  expect(puts[1].keepalive).toBe(false)
+  expect(pendingTimer()).toBeUndefined()
+  expect(asked.saved).toBeNull()
+  await answer(1, { kind: 'saved', rev: 6 })
+  expect(asked.saved).toBe(true)
+})
+
+test('Should wait for a change made while it was already saving for whoever asked', async () => {
+  const { sync, puts, answer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const asked = asking(sync.saveNow())
+  sync.changed(state('MSFT'))
+  await answer(0, { kind: 'saved', rev: 5 })
+  expect(asked.saved).toBeNull()
+  expect(puts[1].state.symbol).toBe('MSFT')
+  await answer(1, { kind: 'saved', rev: 6 })
+  expect(asked.saved).toBe(true)
+})
+
+test.each<[string, SaveResult]>([
+  ['fails', { kind: 'failed' }],
+  ['is refused because the settings cannot be read', { kind: 'failed', unreadable: true }],
+])('Should answer that it is not saved when the save %s, and still try again later', async (_name, result) => {
+  const { sync, puts, fire, answer, pendingTimer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const asked = asking(sync.saveNow())
+  await answer(0, result)
+  expect(asked.saved).toBe(false)
+  expect(sync.hasUnsaved()).toBe(true)
+  expect(pendingTimer()?.ms).toBe(5000)
+  fire()
+  expect(puts[1].state.symbol).toBe('KO')
+})
+
+test('Should try a change whose save failed at once when asked to save it now', async () => {
+  const { sync, puts, fire, answer, pendingTimer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  fire()
+  await answer(0, { kind: 'failed' })
+  const asked = asking(sync.saveNow())
+  expect(puts).toHaveLength(2)
+  expect(pendingTimer()).toBeUndefined()
+  await answer(1, { kind: 'saved', rev: 5 })
+  expect(asked.saved).toBe(true)
+})
+
+test('Should answer that it is not saved when the change lost to other settings', async () => {
+  const { sync, events, answer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const asked = asking(sync.saveNow())
+  await answer(0, { kind: 'conflict' })
+  expect(asked.saved).toBe(false)
+  expect(events).toEqual(['conflict'])
+})
+
+test.each([
+  ['other settings are loaded', (sync: ReturnType<typeof makeSync>['sync']) => sync.loaded(state('NVDA', 9))],
+  ['the app closes', (sync: ReturnType<typeof makeSync>['sync']) => sync.dispose()],
+])('Should answer that it is not saved when %s before the save is answered', async (_name, interrupt) => {
+  const { sync } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const asked = asking(sync.saveNow())
+  interrupt(sync)
+  await told()
+  expect(asked.saved).toBe(false)
+})
+
+test('Should answer everyone who asked, with one save', async () => {
+  const { sync, puts, answer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const first = asking(sync.saveNow())
+  const second = asking(sync.saveNow())
+  expect(puts).toHaveLength(1)
+  await answer(0, { kind: 'saved', rev: 5 })
+  expect([first.saved, second.saved]).toEqual([true, true])
+})
+
+test('Should answer by the save that went out as the page was left, which overtook the one asked for', async () => {
+  const { sync, puts, answer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  const asked = asking(sync.saveNow())
+  sync.changed(state('MSFT'))
+  sync.flush()
+  expect(puts).toHaveLength(2)
+  await answer(0, { kind: 'conflict' })
+  expect(asked.saved).toBeNull()
+  await answer(1, { kind: 'saved', rev: 6 })
+  expect(asked.saved).toBe(true)
+})

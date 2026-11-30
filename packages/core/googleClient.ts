@@ -5,6 +5,8 @@ export const GOOGLE_CLIENT_SECRET = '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'
 
 export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 export const GOOGLE_CALLBACK_PATH = '/oauth/google'
+// Where the return goes on to once dealt with, so that Google's code does not stay in the address.
+export const GOOGLE_DONE_PATH = `${GOOGLE_CALLBACK_PATH}/done`
 
 export type GoogleClient = { id: string; secret: string }
 

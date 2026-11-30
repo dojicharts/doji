@@ -250,6 +250,7 @@ export const useAppState = (api?: StateApi) => {
     retry,
     replaced,
     refresh: tools.refreshIfChanged,
+    saveNow: tools.sync.saveNow,
     dismissNews: tools.dismissNews,
   }
 }

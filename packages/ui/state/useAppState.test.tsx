@@ -669,3 +669,29 @@ test('Should keep a change over an answer asked for before the revisions started
   await act(async () => late(DEFAULT_STATE))
   expect(result.current.state?.theme).toBe('light')
 })
+
+test('Should save at once, when asked, a change still inside its pause', async () => {
+  const { result, puts, box } = await mount()
+  act(() => result.current.dispatch({ type: 'setNote', symbol: 'AAPL', text: 'before leaving' }))
+  await wait(100)
+  expect(puts).toHaveLength(0)
+  let saved: boolean | null = null
+  await act(async () => {
+    saved = await result.current.saveNow()
+  })
+  expect(saved).toBe(true)
+  expect(puts.map((put) => [put.state.notes.AAPL, put.keepalive])).toEqual([['before leaving', false]])
+  expect(box.server.notes.AAPL).toBe('before leaving')
+})
+
+test('Should say that the change is not saved when saving it at once fails, and keep the notice', async () => {
+  const { result, box } = await mount()
+  box.reply = 'failed'
+  act(() => result.current.dispatch({ type: 'setNote', symbol: 'AAPL', text: 'before leaving' }))
+  let saved: boolean | null = null
+  await act(async () => {
+    saved = await result.current.saveNow()
+  })
+  expect(saved).toBe(false)
+  expect(result.current.notice).toBe('Could not save your changes')
+})

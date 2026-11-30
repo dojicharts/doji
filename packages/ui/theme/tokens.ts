@@ -1,28 +1,9 @@
+import { type ThemeUi, themeUi } from '../../shared/themeUi'
 import type { ThemeName } from '../../shared/types'
 
 export type Theme = {
   name: ThemeName
-  ui: {
-    bg: string
-    panel: string
-    popup: string
-    border: string
-    separator: string
-    gap: number
-    text: string
-    textMuted: string
-    hover: string
-    active: string
-    accent: string
-    onAccent: string
-    up: string
-    down: string
-    preMarket: string
-    postMarket: string
-    shadow: string
-    veil: string
-    font: string
-  }
+  ui: ThemeUi
   chart: {
     bg: string
     text: string
@@ -48,13 +29,8 @@ export type Theme = {
   }
 }
 
-const FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif"
-const ACCENT = '#2962FF'
-const UP = '#089981'
-const DOWN = '#F23645'
-const MUTED = '#787B86'
-const PRE_MARKET = '#FF9800'
-const POST_MARKET = '#5B9CF6'
+// The chart shares these colours with the interface of the light theme, and further down with that of doji's own.
+const { accent: ACCENT, up: UP, down: DOWN, textMuted: MUTED } = themeUi.light
 
 const shared = {
   up: UP,
@@ -72,35 +48,12 @@ const shared = {
   levels: '#FFFFFF',
 }
 
-const DOJI_VIOLET = '#7C5CFF'
-const DOJI_UP = '#3CC68A'
-const DOJI_DOWN = '#F25C69'
-const DOJI_GOLD = '#F0A04B'
+const { accent: DOJI_VIOLET, up: DOJI_UP, down: DOJI_DOWN, preMarket: DOJI_GOLD } = themeUi.doji
 
 export const themes: Record<ThemeName, Theme> = {
   doji: {
     name: 'doji',
-    ui: {
-      bg: '#151412',
-      panel: '#0E0D0C',
-      popup: '#1C1A17',
-      border: '#2E2B27',
-      separator: '#24221F',
-      gap: 4,
-      text: '#ECE7DE',
-      textMuted: '#8F897E',
-      hover: '#24221F',
-      active: '#2A2347',
-      accent: DOJI_VIOLET,
-      onAccent: '#FFFFFF',
-      up: DOJI_UP,
-      down: DOJI_DOWN,
-      preMarket: DOJI_GOLD,
-      postMarket: '#7DB4F0',
-      shadow: 'rgba(0, 0, 0, 0.6)',
-      veil: 'rgba(21, 20, 18, 0.6)',
-      font: FONT,
-    },
+    ui: themeUi.doji,
     chart: {
       bg: '#151412',
       text: '#B5AFA4',
@@ -127,27 +80,7 @@ export const themes: Record<ThemeName, Theme> = {
   },
   midnight: {
     name: 'midnight',
-    ui: {
-      bg: '#131722',
-      panel: '#000000',
-      popup: '#1E222D',
-      border: '#2A2E39',
-      separator: '#222222',
-      gap: 4,
-      text: '#D1D4DC',
-      textMuted: MUTED,
-      hover: '#2A2E39',
-      active: '#142E61',
-      accent: ACCENT,
-      onAccent: '#FFFFFF',
-      up: '#22AB94',
-      down: DOWN,
-      preMarket: PRE_MARKET,
-      postMarket: POST_MARKET,
-      shadow: 'rgba(0, 0, 0, 0.5)',
-      veil: 'rgba(19, 23, 34, 0.6)',
-      font: FONT,
-    },
+    ui: themeUi.midnight,
     chart: {
       ...shared,
       volumeUp: 'rgba(255, 255, 255, 0.5)',
@@ -162,27 +95,7 @@ export const themes: Record<ThemeName, Theme> = {
   },
   light: {
     name: 'light',
-    ui: {
-      bg: '#FFFFFF',
-      panel: '#FFFFFF',
-      popup: '#FFFFFF',
-      border: '#E0E3EB',
-      separator: '#E0E3EB',
-      gap: 1,
-      text: '#131722',
-      textMuted: MUTED,
-      hover: '#F0F3FA',
-      active: '#E3EFFD',
-      accent: ACCENT,
-      onAccent: '#FFFFFF',
-      up: UP,
-      down: DOWN,
-      preMarket: PRE_MARKET,
-      postMarket: POST_MARKET,
-      shadow: 'rgba(0, 0, 0, 0.15)',
-      veil: 'rgba(255, 255, 255, 0.6)',
-      font: FONT,
-    },
+    ui: themeUi.light,
     chart: {
       ...shared,
       volumeUp: 'rgba(19, 23, 34, 0.5)',

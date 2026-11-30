@@ -7,8 +7,9 @@ import { type AppState, DEFAULT_STATE, type Drawing, type History, type Horizont
 import { DojiProvider } from './api/DojiContext'
 import { App } from './App'
 import { formatPrice } from './chart/format'
+import { leaveFor } from './domain/leaveFor'
 import { CONNECTIONS, type Connected, OVER_HTTP } from './test/connections'
-import { BACKUP_KEY, FINNHUB_PRICE, LOGO_PNG, LOGO_SYMBOL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from './test/dojis'
+import { BACKUP_KEY, FINNHUB_PRICE, GOOGLE_EMAIL, LOGO_PNG, LOGO_SYMBOL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from './test/dojis'
 
 vi.mock('./chart/ChartView', () => ({
   ChartView: ({ history, lines }: { history: History; lines: Drawing[] }) => (
@@ -18,6 +19,9 @@ vi.mock('./chart/ChartView', () => ({
     </>
   ),
 }))
+
+// jsdom goes nowhere.
+vi.mock('./domain/leaveFor', () => ({ leaveFor: vi.fn() }))
 
 const POLLED_PRICE = spark.spark.result[0].response[0].meta.regularMarketPrice
 
@@ -52,6 +56,7 @@ afterEach(async () => {
   // The interface first, which closes what it holds open.
   cleanup()
   vi.restoreAllMocks()
+  vi.mocked(leaveFor).mockClear()
   await Promise.all(open.splice(0).map((connection) => connection.close()))
   localStorage.clear()
 })
@@ -163,7 +168,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
   })
 
   test('Should set up Telegram, the backup data and Google Drive from the settings', async () => {
-    const { user } = await setup()
+    const { user, client } = await setup()
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
 
@@ -196,9 +201,62 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(screen.getByRole('button', { name: 'Remove Finnhub key' })).toBeTruthy()
 
     await user.click(await screen.findByRole('button', { name: 'Sign in with Google' }))
-    expect(await screen.findByText('Finish signing in on the Google page.')).toBeTruthy()
-    const url = screen.getByRole('link', { name: 'Open the Google page' }).getAttribute('href')
-    expect(opened).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer')
+    await waitFor(() => expect(leaveFor).toHaveBeenCalledTimes(1))
+    const { signInUrl } = await client.google.status()
+    expect(leaveFor).toHaveBeenCalledWith(signInUrl)
+    expect(opened).not.toHaveBeenCalled()
+  })
+
+  test('Should keep a note typed just before signing in to Google, before going there', async () => {
+    const { user, platform } = await setup()
+    await user.click(await screen.findByRole('button', { name: 'Notes for AAPL' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const signIn = await screen.findByRole('button', { name: 'Sign in with Google' })
+    let atLeaving: Promise<string | null> | null = null
+    vi.mocked(leaveFor).mockImplementationOnce(() => {
+      atLeaving = platform.ports.files.readText('state.json')
+    })
+    // Pressed well inside the pause that follows a change.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Notes for AAPL' }), { target: { value: 'written just before leaving' } })
+    fireEvent.click(signIn)
+    await waitFor(() => expect(atLeaving).not.toBeNull())
+    expect(JSON.parse((await atLeaving) ?? '').notes.AAPL).toBe('written just before leaving')
+  })
+
+  test('Should say once, as doji opens, who has just signed in to Google', async () => {
+    const test = await prepare()
+    const api = vi.spyOn(test.doji, 'api')
+    const { url } = await test.client.google.signIn()
+    // What the return from Google does.
+    await test.doji.finishSignIn(new URLSearchParams({ state: new URL(url).searchParams.get('state') ?? '', code: 'code' }))
+    const view = test.show()
+    const text = `Signed in as ${GOOGLE_EMAIL}. doji will keep your settings in your Drive.`
+    const notice = await screen.findByText(text)
+    expect(notice.closest('[role="status"]')).toBeTruthy()
+    await test.user.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByText(text)).toBeNull()
+    view.unmount()
+    api.mockClear()
+    test.show()
+    await screen.findByText('chart of AAPL · 0 alerts')
+    await waitFor(() => {
+      const asked = api.mock.calls.findIndex(([request]) => request.path === '/api/google/arrival')
+      expect(api.mock.settledResults[asked]?.type).toBe('fulfilled')
+    })
+    expect(screen.queryByText(text)).toBeNull()
+  })
+
+  test('Should take the notice of a sign-in away on signing out', async () => {
+    const test = await prepare()
+    const { url } = await test.client.google.signIn()
+    await test.doji.finishSignIn(new URLSearchParams({ state: new URL(url).searchParams.get('state') ?? '', code: 'code' }))
+    test.show()
+    const notice = `Signed in as ${GOOGLE_EMAIL}. doji will keep your settings in your Drive.`
+    await screen.findByText(notice)
+    await test.user.click(screen.getByRole('button', { name: 'Settings' }))
+    await test.user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await screen.findByRole('button', { name: 'Sign in with Google' })
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
   })
 
   test('Should keep a change not yet saved as the page is left', async () => {

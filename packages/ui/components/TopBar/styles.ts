@@ -312,11 +312,6 @@ export const MenuNote = styled.div<{ $danger?: boolean }>`
   overflow-wrap: anywhere;
 `
 
-export const MenuLink = styled.a`
-  padding: 0 8px 6px;
-  color: ${(props) => props.theme.ui.accent};
-`
-
 export const ConfirmBox = styled.div`
   margin-top: 4px;
   border-top: 1px solid ${(props) => props.theme.ui.border};

@@ -34,6 +34,8 @@ type TopBarProps = {
   notice: string | null
   driveAsking?: boolean
   onDriveStatus?: (status: GoogleStatus) => void
+  // Saves what is pending, as signing in to Google asks before leaving the page.
+  onSaveNow?: () => Promise<boolean>
   onOpenSearch: () => void
   onTimeframe: (timeframe: Timeframe) => void
   onTheme: (theme: ThemeName) => void
@@ -164,6 +166,7 @@ export const TopBar = ({
   notice,
   driveAsking,
   onDriveStatus,
+  onSaveNow,
   onOpenSearch,
   onTimeframe,
   onTheme,
@@ -512,7 +515,7 @@ export const TopBar = ({
             )}
             <TelegramPanel />
             <BackupPanel />
-            <GooglePanel asking={driveAsking} told={onDriveStatus} />
+            <GooglePanel asking={driveAsking} told={onDriveStatus} saveFirst={onSaveNow} />
           </Styles.Menu>
         )}
       </Styles.MenuAnchor>

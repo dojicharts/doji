@@ -658,6 +658,10 @@ const fakeGoogle = (over: Partial<GoogleSync> = {}) => {
       return { url: 'https://accounts.example/sign-in' }
     },
     finishSignIn: async () => undefined,
+    takeArrival: () => {
+      asked.push('arrival')
+      return null
+    },
     syncNow: answer('sync'),
     choose: async (keep, shown) => answer(`keep ${keep} of ${shown}`)(),
     signOut: answer('sign out'),
@@ -709,6 +713,22 @@ test.each([
   expect(await makeApi({ google }).call('POST', '/api/google/sign-in')).toEqual({ status, body: { error: kind } })
 })
 
+test('Should tell who has just signed in to Google once, and only to a request that changes things', async () => {
+  let arrived: string | null = 'ana@example.com'
+  const { google } = fakeGoogle({
+    takeArrival: () => {
+      const email = arrived
+      arrived = null
+      return email
+    },
+  })
+  const { call } = makeApi({ google })
+  // A read must not spend it.
+  expect(await call('GET', '/api/google/arrival')).toEqual({ status: 404, body: { error: 'not_found' } })
+  expect(await call('POST', '/api/google/arrival')).toEqual({ status: 200, body: { email: 'ana@example.com' } })
+  expect(await call('POST', '/api/google/arrival')).toEqual({ status: 200, body: { email: null } })
+})
+
 test('Should have no Google routes when doji runs without Google', async () => {
   const { call } = makeApi()
   const results = await Promise.all([
@@ -717,6 +737,7 @@ test('Should have no Google routes when doji runs without Google', async () => {
     call('POST', '/api/google/sync'),
     call('PUT', '/api/google/choice', { keep: 'local', choice: 'copy-1' }),
     call('DELETE', '/api/google'),
+    call('POST', '/api/google/arrival'),
   ])
   expect(results).toEqual(results.map(() => ({ status: 404, body: { error: 'not_found' } })))
 })

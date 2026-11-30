@@ -251,6 +251,8 @@ export const createApi = (deps: ApiDeps): Route => {
       return ok(await deps.google.choose(keep, choice))
     },
     'DELETE /api/google': () => withGoogle((google) => google.signOut()),
+    // A POST because reading it spends it: only one asker is told.
+    'POST /api/google/arrival': () => withGoogle(async (google) => ({ email: google.takeArrival() })),
     'GET /api/backup': async () => ok(await deps.backupKeys.status()),
     'PUT /api/backup': async ({ body }) => {
       const { source, key } = (body ?? {}) as { source?: unknown; key?: unknown }

@@ -10,6 +10,7 @@ import { folder, jsonFile } from './files'
 import { createGoogleAuth } from './googleAuth'
 import type { GoogleClient, GoogleUrls } from './googleClient'
 import { createDrive } from './googleDrive'
+import { googleReturnPage, signInResultIn } from './googleReturnPage'
 import { type GoogleSync, createGoogleSync, trackSaves } from './googleSync'
 import { createHistoryCache } from './historyCache'
 import { type LiveHub, createLiveHub } from './liveHub'
@@ -50,6 +51,9 @@ export type Doji = {
   hub: LiveHub
   alerts: AlertBus
   finishSignIn: GoogleSync['finishSignIn']
+  // The page of the result asked for after the return from Google. Null when there is nothing true to show: no such
+  // result, or a success while nobody is signed in.
+  returnPage: (asked: string | null) => Promise<string | null>
   // Begins to watch the alerts and to keep up with Drive.
   start: () => void
 }
@@ -234,10 +238,24 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
         ...timers,
       })
 
+  const returnPage = async (asked: string | null): Promise<string | null> => {
+    const result = signInResultIn(asked)
+    if (result === null) return null
+    const account = result === 'ok' ? await googleSync.status() : null
+    // An expired sign-in waits to be done again, whether or not that has begun.
+    if (account && (account.email === null || account.sync === 'expired' || account.sync === 'waiting')) return null
+    // Read as it is kept, without a look at Drive.
+    const theme = await stateStore.read().then(
+      (state) => state.theme,
+      () => null,
+    )
+    return googleReturnPage({ result, theme, email: account?.email ?? null })
+  }
+
   const start = (): void => {
     alertMonitor.start().catch(() => undefined)
     googleSync.start().catch(() => undefined)
   }
 
-  return { api, hub: liveHub, alerts: alertBus, finishSignIn: googleSync.finishSignIn, start }
+  return { api, hub: liveHub, alerts: alertBus, finishSignIn: googleSync.finishSignIn, returnPage, start }
 }
