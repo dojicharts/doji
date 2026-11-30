@@ -10,6 +10,8 @@ export type StateSync = {
   loaded: (state: AppState) => void
   changed: (state: AppState) => void
   flush: () => void
+  // Saves what waits to be, without a pause, as a normal save. True once everything is written, false if it cannot be.
+  saveNow: () => Promise<boolean>
   hasUnsaved: () => boolean
   rev: () => number
   dispose: () => void
@@ -39,6 +41,14 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
   let unconfirmed: Sent[] = []
   let inFlight: Sent | null = null
   let timer: unknown = null
+  // Whoever waits to be told whether everything got saved.
+  let waiting: ((saved: boolean) => void)[] = []
+
+  const tell = (saved: boolean): void => {
+    const asked = waiting
+    waiting = []
+    for (const answer of asked) answer(saved)
+  }
 
   const cancelTimer = (): void => {
     if (timer !== null) deps.clearTimer(timer)
@@ -64,19 +74,23 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     if (result.kind === 'conflict') {
       pending = null
       deps.onConflict()
+      tell(false)
       return
     }
     if (result.kind === 'failed') {
       deps.onFailed(result.unreadable === true)
       schedule(deps.retryMs)
+      tell(false)
       return
     }
     if (pending !== sent) {
-      schedule(deps.delayMs)
+      if (waiting.length === 0) schedule(deps.delayMs)
+      else sendNow()
       return
     }
     pending = null
     deps.onSaved()
+    tell(true)
   }
 
   const send = (keepalive: boolean): void => {
@@ -99,6 +113,18 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     })
   }
 
+  const sendNow = (): void => {
+    cancelTimer()
+    send(false)
+  }
+
+  const saveNow = (): Promise<boolean> => {
+    if (!pending && !inFlight) return Promise.resolve(true)
+    const outcome = new Promise<boolean>((answer) => waiting.push(answer))
+    if (!inFlight) sendNow()
+    return outcome
+  }
+
   const loaded = (state: AppState): void => {
     cancelTimer()
     generation += 1
@@ -107,6 +133,7 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     unconfirmed = []
     pending = null
     inFlight = null
+    tell(false)
   }
 
   const changed = (state: AppState): void => {
@@ -120,12 +147,18 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
     send(true)
   }
 
+  const dispose = (): void => {
+    cancelTimer()
+    tell(false)
+  }
+
   return {
     loaded,
     changed,
     flush,
+    saveNow,
     hasUnsaved: () => pending !== null || inFlight !== null,
     rev: () => rev,
-    dispose: cancelTimer,
+    dispose,
   }
 }

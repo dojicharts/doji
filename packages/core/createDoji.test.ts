@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { themeUi } from '../shared/themeUi'
 import { DEFAULT_STATE, type LiveTick } from '../shared/types'
 import { type DojiOptions, createDoji } from './createDoji'
 import { googleUrlsFrom } from './googleClient'
@@ -213,6 +214,55 @@ test('Should send the Google sign-in back to the address it is given', async () 
   const { ask } = makeDoji()
   const signIn = (await ask('POST', '/api/google/sign-in')) as { body: { url: string } }
   expect(new URL(signIn.body.url).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4790/oauth/google')
+})
+
+test('Should show the page Google returns to in the theme of doji, asking nothing of the network', async () => {
+  const { doji, ask, asked, sockets } = makeDoji()
+  await ask('PUT', '/api/state', { ...DEFAULT_STATE, theme: 'light' })
+  const page = await doji.returnPage('offline')
+  expect(page).toContain("<h1>Couldn't reach Google</h1>")
+  expect(page).toContain(`--bg: ${themeUi.light.bg};`)
+  expect(page).not.toContain('prefers-color-scheme')
+  expect(asked).toEqual([])
+  expect(sockets).toEqual([])
+})
+
+test("Should show the page in doji's own theme while there are no settings", async () => {
+  const { doji, names } = makeDoji()
+  expect(await doji.returnPage('denied')).toContain(`--bg: ${themeUi.doji.bg};`)
+  expect(names()).toEqual([])
+})
+
+test('Should let the system choose the colours of the page when the settings cannot be read', async () => {
+  const { doji, ports } = makeDoji()
+  await ports.files.write('state.json', '{', { flushed: false })
+  const page = await doji.returnPage('expired')
+  expect(page).toContain('<h1>This sign-in link has expired</h1>')
+  expect(page).toContain('prefers-color-scheme: dark')
+})
+
+test('Should have no page to show without one of the five results', async () => {
+  const { doji } = makeDoji()
+  expect(await Promise.all([null, '', 'nothing', 'constructor'].map(doji.returnPage))).toEqual([null, null, null, null])
+})
+
+test('Should tell of a success only while someone is signed in, naming who', async () => {
+  const { doji, ask, ports, asked } = makeDoji()
+  expect(await doji.returnPage('ok')).toBeNull()
+  await ports.secrets('google').save({ email: 'ana@example.com', refreshToken: 'refresh' })
+  expect(await doji.returnPage('ok')).toContain('doji will keep your settings in your Drive as ana@example.com.')
+  // A sign-in that expired is not one that went well, nor while it is being done again.
+  await ports.secrets('google').save({ email: 'ana@example.com' })
+  expect(await doji.returnPage('ok')).toBeNull()
+  await ask('POST', '/api/google/sign-in')
+  expect(await doji.returnPage('ok')).toBeNull()
+  expect(asked).toEqual([])
+})
+
+test('Should tell of no success in a doji without Google', async () => {
+  const { doji, ports } = makeDoji({ google: { client: null, urls: googleUrlsFrom({}), redirectUri: 'http://127.0.0.1/oauth/google' } })
+  await ports.secrets('google').save({ email: 'ana@example.com', refreshToken: 'refresh' })
+  expect(await doji.returnPage('ok')).toBeNull()
 })
 
 test('Should offer no test routes unless the test hooks are on', async () => {

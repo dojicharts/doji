@@ -18,7 +18,7 @@ import {
   writerOf,
 } from '../shared/stateDoc'
 import type { AppState } from '../shared/types'
-import { type AccessToken, type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
+import { type AccessToken, type GoogleAuth, googleError, isGoogleError } from './googleAuth'
 import type { GoogleClient } from './googleClient'
 import type { Drive, DriveFile } from './googleDrive'
 import { md5Hex } from './hash'
@@ -93,6 +93,8 @@ export type GoogleSync = {
   status: () => Promise<GoogleStatus>
   signIn: () => Promise<{ url: string }>
   finishSignIn: (query: URLSearchParams) => Promise<void>
+  // Who the last sign-in that ended well let in, told once, so that the app can say so when it opens.
+  takeArrival: () => string | null
   syncNow: () => Promise<GoogleStatus>
   choose: (keep: GoogleKeep, shown: string) => Promise<GoogleStatus>
   signOut: () => Promise<GoogleStatus>
@@ -176,13 +178,6 @@ const KEPT_TEXTS = [
   'otherDojiAt',
 ] as const
 
-const CALLBACK_TEXTS: Partial<Record<GoogleErrorKind, string>> = {
-  denied: 'Sign-in was cancelled. You can close this tab.',
-  invalid_state: "This sign-in link is no longer valid. Start again from doji's Settings.",
-}
-const SIGNED_IN_TEXT = 'doji is now signed in to Google Drive. You can close this tab and go back to doji.'
-const UNFINISHED_TEXT = "Google did not finish the sign-in. Try again from doji's Settings."
-
 export const driveTextOf = (state: AppState): string =>
   JSON.stringify(
     Object.fromEntries(Object.entries(normalizeState(state)).filter(([field]) => !LOCAL_ONLY_FIELDS.includes(field))),
@@ -210,18 +205,6 @@ export const summaryOf = (state: AppState, changedAt: number | null): GoogleSumm
   drawings: Object.values(state.lines).reduce((sum, drawings) => sum + drawings.length, 0),
   changedAt: changedAt === null ? null : new Date(changedAt).toISOString(),
 })
-
-export const callbackPage = (kind: GoogleErrorKind | null): string => {
-  const text = kind === null ? SIGNED_IN_TEXT : (CALLBACK_TEXTS[kind] ?? UNFINISHED_TEXT)
-  return [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>doji</title>',
-    '<style>body { margin: 48px auto; max-width: 420px; padding: 0 16px; font: 15px/1.5 system-ui, sans-serif; }</style></head>',
-    `<body><p>${text}</p><p><a href="/">Back to doji</a></p></body>`,
-    '</html>',
-  ].join('\n')
-}
 
 export const trackSaves = (store: StateStore, hooks: { beforeSave: () => Promise<void>; saved: () => void }): StateStore => ({
   read: store.read,
@@ -382,6 +365,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   // Told even if the record cannot be written.
   let lastReplaced: { rev: number; how: Replaced } | null = null
   let finishing = 0
+  // Who signed in and has not been told of yet.
+  let arrived: string | null = null
   // Work someone has asked for and still waits on.
   let requested = 0
   // Since when the turn under way has been sending settings to Drive or bringing them from it.
@@ -905,9 +890,16 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       pullLater()
       // The first look, which the person who signed in waits for.
       whileRequested(requestCycle()).catch(() => undefined)
+      if (signedIn === generation) arrived = email
     } finally {
       finishing -= 1
     }
+  }
+
+  const takeArrival = (): string | null => {
+    const email = arrived
+    arrived = null
+    return email
   }
 
   const syncNow = async (): Promise<GoogleStatus> => {
@@ -944,6 +936,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     const mine = generation
     // A Google page still open must not sign this computer back in.
     deps.auth.cancel()
+    arrived = null
     await applying
     cancelAll()
     forget()
@@ -971,5 +964,5 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return requestCycle()
   }
 
-  return { status, signIn, finishSignIn, syncNow, choose, signOut, localChanged, beforeSave, freshen, start, stop: cancelAll }
+  return { status, signIn, finishSignIn, takeArrival, syncNow, choose, signOut, localChanged, beforeSave, freshen, start, stop: cancelAll }
 }

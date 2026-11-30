@@ -11,7 +11,7 @@ import { type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } fro
 import type { Drive, DriveFile } from './googleDrive'
 import { createNodeFiles } from '../../apps/server/node/files'
 import { type LocalStateFile, type SaveOutcome, createStateStore, unreadableState } from './stateStore'
-import { callbackPage, createGoogleSync, decideSync, driveTextOf, hashOf, summaryOf, trackSaves } from './googleSync'
+import { createGoogleSync, decideSync, driveTextOf, hashOf, summaryOf, trackSaves } from './googleSync'
 
 const NOW = Date.parse('2026-11-27T12:00:00.000Z')
 const MINUTE = 60_000
@@ -157,7 +157,7 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
   const kept: string[] = []
   const copies: AppState[] = []
   const replaced: AppState[] = []
-  const account = { saved, refuses: false, failReads: 0, beforeToken: () => undefined as void, clearing: undefined as Promise<void> | undefined }
+  const account = { saved, refuses: false, failReads: 0, beforeToken: () => undefined as void, saving: undefined as Promise<void> | undefined, clearing: undefined as Promise<void> | undefined }
   const base = { saved: null as unknown, refuses: false }
   const timers: { run: () => void; ms: number }[] = []
   const gate = { wait: async () => undefined as void }
@@ -227,6 +227,7 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
         return account.saved
       },
       save: async (data) => {
+        await account.saving
         if (account.refuses) throw new Error('disk full')
         account.saved = JSON.parse(JSON.stringify(data))
       },
@@ -406,15 +407,6 @@ test('Should sum up what a copy holds', () => {
   })
   expect(summaryOf(state, NOW)).toEqual({ lists: 2, symbols: 2, drawings: 3, changedAt: '2026-11-27T12:00:00.000Z' })
   expect(summaryOf(state, null).changedAt).toBeNull()
-})
-
-test('Should answer the return from Google with a fixed page', () => {
-  expect(callbackPage(null)).toContain('doji is now signed in to Google Drive. You can close this tab and go back to doji.')
-  expect(callbackPage('denied')).toContain('Sign-in was cancelled. You can close this tab.')
-  expect(callbackPage('invalid_state')).toContain("This sign-in link is no longer valid. Start again from doji's Settings.")
-  const other = "Google did not finish the sign-in. Try again from doji's Settings."
-  expect([callbackPage('offline'), callbackPage('unavailable'), callbackPage('not_configured')].every((page) => page.includes(other))).toBe(true)
-  expect(callbackPage('denied')).toContain('<a href="/">Back to doji</a>')
 })
 
 test('Should look before each save and tell about the ones that were accepted', async () => {
@@ -993,6 +985,59 @@ test('Should keep nothing when the sign-in does not finish', async () => {
   await expect(pc.signIn()).rejects.toSatisfy((error: unknown) => isGoogleError(error) && error.kind === 'unavailable')
   expect(pc.account.saved).toBeNull()
   expect(await pc.sync.status()).toMatchObject({ sync: 'signedOut' })
+})
+
+test('Should tell once who has just signed in', async () => {
+  const pc = computer(fakeGoogle(), stateWith('KO'))
+  expect(pc.sync.takeArrival()).toBeNull()
+  await pc.signIn()
+  expect(pc.sync.takeArrival()).toBe('ana@example.com')
+  expect(pc.sync.takeArrival()).toBeNull()
+})
+
+test('Should tell of the latest of two sign-ins nobody has been told of', async () => {
+  const google = fakeGoogle()
+  const pc = computer(google, stateWith('KO'))
+  await pc.signIn()
+  google.box.email = 'luis@example.com'
+  await pc.signIn()
+  expect(pc.sync.takeArrival()).toBe('luis@example.com')
+  expect(pc.sync.takeArrival()).toBeNull()
+})
+
+test('Should tell of nobody when the sign-in does not finish', async () => {
+  const google = fakeGoogle()
+  const pc = computer(google, stateWith('KO'))
+  await pc.sync.signIn()
+  await expect(pc.sync.finishSignIn(new URLSearchParams({ error: 'access_denied' }))).rejects.toThrow('denied')
+  google.box.down = 'offline'
+  await expect(pc.signIn()).rejects.toThrow('offline')
+  google.box.down = null
+  pc.account.refuses = true
+  await expect(pc.signIn()).rejects.toThrow('disk full')
+  expect(pc.sync.takeArrival()).toBeNull()
+})
+
+test('Should tell of nobody once signed out', async () => {
+  const pc = computer(fakeGoogle(), stateWith('KO'))
+  await pc.signIn()
+  await pc.sync.signOut()
+  expect(pc.sync.takeArrival()).toBeNull()
+})
+
+test('Should tell of nobody when signing out while the sign-in is being written down', async () => {
+  const pc = computer(fakeGoogle(), stateWith('KO'))
+  const written = held()
+  pc.account.saving = written.wait
+  await pc.sync.signIn()
+  const entering = pc.sync.finishSignIn(new URLSearchParams({ code: 'c1', state: 's1' }))
+  await idle()
+  const signingOut = pc.sync.signOut()
+  await idle()
+  written.open()
+  await Promise.all([entering, signingOut])
+  expect(pc.sync.takeArrival()).toBeNull()
+  expect(pc.account.saved).toBeNull()
 })
 
 test('Should revoke the sign-in and forget it on sign-out, leaving the file in Drive', async () => {

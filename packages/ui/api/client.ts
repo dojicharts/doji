@@ -77,6 +77,8 @@ export type GoogleApi = {
   syncNow: () => Promise<GoogleStatus>
   choose: (keep: 'local' | 'drive', choice: string) => Promise<GoogleStatus>
   signOut: () => Promise<GoogleStatus>
+  // Who the last sign-in let in, answered once.
+  arrival: () => Promise<{ email: string | null }>
 }
 
 const RELOAD_NOTICES = {
@@ -231,6 +233,7 @@ export const createDojiClient = (connection: Connection): DojiClient => {
       syncNow: () => request('POST', '/api/google/sync'),
       choose: (keep, choice) => request('PUT', '/api/google/choice', { keep, choice }),
       signOut: () => request('DELETE', '/api/google'),
+      arrival: () => request('POST', '/api/google/arrival'),
     },
     logo: connection.logo,
     openTicks: connection.openTicks,

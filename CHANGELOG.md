@@ -14,6 +14,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 - Tu IA ya no da por hecho que todo viene de Yahoo: el resumen de un gráfico dice de dónde sale cada dato y, al revisar una lista, qué acciones vienen de una fuente de reserva.
 - La guía da una ruta nueva para conectar tu IA a doji. Si ya la conectaste, sigue funcionando: no tienes que cambiar nada.
 - En "Settings", Google Drive ya no dice "Syncing…" cada vez que mira si hay cambios, "Offline" se quita solo al volver la conexión y, si usas el teclado, ya no pierdes el sitio al entrar, salir o elegir copia.
+- Entrar con Google ya no deja pestañas sueltas: se hace en la misma pestaña, la página de vuelta tiene el aspecto de doji (también si cancelas, el enlace ha caducado o no hay conexión) y el código de Google no se queda en la dirección.
 
 ## 0.1.0 (29/11/2026)
 

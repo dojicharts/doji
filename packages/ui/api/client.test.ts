@@ -173,6 +173,7 @@ test('Should ask the server about Google Drive and tell it what to do', async ()
   await googleApi.syncNow()
   await googleApi.choose('drive', 'copy-1')
   await googleApi.signOut()
+  await googleApi.arrival()
   const calls = fetchMock.mock.calls as unknown as [string, RequestInit | undefined][]
   expect(calls.map(([path, init]) => `${init?.method ?? 'GET'} ${path}`)).toEqual([
     'GET /api/google',
@@ -180,6 +181,7 @@ test('Should ask the server about Google Drive and tell it what to do', async ()
     'POST /api/google/sync',
     'PUT /api/google/choice',
     'DELETE /api/google',
+    'POST /api/google/arrival',
   ])
   expect(calls[3][1]).toMatchObject({ headers: { 'Content-Type': 'application/json' }, body: '{"keep":"drive","choice":"copy-1"}' })
 })

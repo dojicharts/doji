@@ -6,7 +6,11 @@ import type { GoogleApi, GoogleStatus } from '../../api/client'
 import { useDriveQuestion } from '../../hooks/useDriveQuestion'
 import { renderWithTheme } from '../../test/render'
 import { themes } from '../../theme/tokens'
+import { leaveFor } from '../../domain/leaveFor'
 import { GooglePanel } from './GooglePanel'
+
+// jsdom goes nowhere.
+vi.mock('../../domain/leaveFor', () => ({ leaveFor: vi.fn() }))
 
 const SIGNED_OUT: GoogleStatus = {
   configured: true,
@@ -44,17 +48,24 @@ const fakeApi = (initial: GoogleStatus, over: Partial<GoogleApi> = {}) => {
     syncNow: vi.fn(becomes(SIGNED_IN)),
     choose: vi.fn(becomes(SIGNED_IN)),
     signOut: vi.fn(becomes(SIGNED_OUT)),
+    arrival: vi.fn(async () => ({ email: null as string | null })),
     ...over,
   }
   return { api, box }
 }
 
-const mount = (status: GoogleStatus, over: Partial<GoogleApi> = {}) => {
-  const openPage = vi.fn()
+const mount = (status: GoogleStatus, over: Partial<GoogleApi> = {}, saveFirst?: () => Promise<boolean>) => {
+  const leave = vi.fn()
   const setup = fakeApi(status, over)
-  const view = renderWithTheme(<GooglePanel api={setup.api} openPage={openPage} />)
-  return { ...setup, ...view, openPage }
+  const view = renderWithTheme(<GooglePanel api={setup.api} leave={leave} saveFirst={saveFirst} />)
+  return { ...setup, ...view, leave }
 }
+
+const UNFINISHED = "You didn't finish signing in."
+const NOT_SAVED = 'Could not save your last changes, so doji did not go to Google. Try again.'
+
+// As a browser does on showing a page again, as after "Back".
+const comeBack = () => act(async () => void window.dispatchEvent(new Event('pageshow')))
 
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
 
@@ -80,26 +91,250 @@ test('Should show nothing when the server cannot say how Google Drive stands', a
   expect(container.textContent).toBe('')
 })
 
-test('Should offer to sign in, open the Google page and leave a link to it', async () => {
-  const { api, openPage } = mount(SIGNED_OUT)
+test('Should offer to sign in and take its own tab to Google', async () => {
+  const { api, leave } = mount(SIGNED_OUT)
   expect(await screen.findByText('Keep your settings in your own Google Drive and use them on any computer. doji only sees the files it creates.')).toBeTruthy()
   expect(screen.getByText('Google Drive')).toBeTruthy()
   await userEvent.setup().click(button('Sign in with Google'))
   expect(api.signIn).toHaveBeenCalled()
-  expect(openPage).toHaveBeenCalledWith('https://accounts.example/sign-in')
-  expect(await screen.findByText('Finish signing in on the Google page.')).toBeTruthy()
-  const link = screen.getByRole('link', { name: 'Open the Google page' })
-  expect(link.getAttribute('href')).toBe('https://accounts.example/sign-in')
-  expect(link.getAttribute('target')).toBe('_blank')
-  expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  expect(leave.mock.calls).toEqual([['https://accounts.example/sign-in']])
+  expect(screen.queryByRole('link')).toBeNull()
 })
 
-test('Should open the Google page in a new tab that cannot reach back', async () => {
+test('Should go to Google in the same tab, opening no other', async () => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const { api } = fakeApi(SIGNED_OUT)
   renderWithTheme(<GooglePanel api={api} />)
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Sign in with Google' }))
-  expect(open).toHaveBeenCalledWith('https://accounts.example/sign-in', '_blank', 'noopener,noreferrer')
+  expect(vi.mocked(leaveFor).mock.calls).toEqual([['https://accounts.example/sign-in']])
+  expect(open).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['Sign in with Google', SIGNED_OUT, ['save', 'ask', 'leave']],
+  ['Sign in with Google', { ...SIGNED_IN, sync: 'expired' as const }, ['save', 'ask', 'leave']],
+  ['Start again', WAITING, ['save', 'ask', 'leave']],
+  ['Continue on Google', WAITING, ['save', 'leave']],
+])('Should save what is pending, and wait for it, before leaving on %s', async (name, status, steps) => {
+  const done: string[] = []
+  let written: () => void = () => undefined
+  const saveFirst = () =>
+    new Promise<boolean>((answer) => {
+      written = () => {
+        done.push('save')
+        answer(true)
+      }
+    })
+  const signIn = vi.fn(async () => {
+    done.push('ask')
+    return { url: 'https://accounts.example/sign-in' }
+  })
+  const { leave } = mount(status, { signIn }, saveFirst)
+  leave.mockImplementation(() => done.push('leave'))
+  await userEvent.setup().click(await screen.findByRole('button', { name }))
+  expect(done).toEqual([])
+  expect(button(name).getAttribute('aria-disabled')).toBe('true')
+  await act(async () => written())
+  expect(done).toEqual(steps)
+})
+
+test.each([
+  ['Sign in with Google', SIGNED_OUT],
+  ['Sign in with Google', { ...SIGNED_IN, sync: 'expired' as const }],
+  ['Start again', WAITING],
+  ['Continue on Google', WAITING],
+])('Should stay, and say why, when what is pending cannot be saved before %s', async (name, status) => {
+  const saveFirst = vi.fn(async () => false)
+  const { api, leave } = mount(status, {}, saveFirst)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name }))
+  expect((await screen.findByRole('alert')).textContent).toBe(NOT_SAVED)
+  // No attempt to sign in is left behind.
+  expect(api.signIn).not.toHaveBeenCalled()
+  expect(leave).not.toHaveBeenCalled()
+  expect(button(name).getAttribute('aria-disabled')).toBe('false')
+  saveFirst.mockResolvedValue(true)
+  await user.click(button(name))
+  expect(leave).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('Should bring the message of a save that fails into view, once, in a menu that does not show its end', async () => {
+  const scroll = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  onTestFinished(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+  })
+  vi.useFakeTimers()
+  mount(SIGNED_OUT, {}, async () => false)
+  await advance(0)
+  await act(async () => button('Sign in with Google').click())
+  expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
+  expect(scroll.mock.contexts[0]).toBe(screen.getByRole('alert'))
+  // The looks that follow leave the menu to the person.
+  await advance(5_000)
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  ['Sign in with Google', SIGNED_OUT],
+  ['Sign in with Google', { ...SIGNED_IN, sync: 'expired' as const }],
+  ['Start again', WAITING],
+])('Should bring into view that Google could not be reached on %s', async (name, status) => {
+  const scroll = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  onTestFinished(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+  })
+  mount(status, { signIn: () => Promise.reject(new Error('network')) })
+  await userEvent.setup().click(await screen.findByRole('button', { name }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('Could not reach Google Drive. Try again.')
+  expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
+  expect(scroll.mock.contexts[0]).toBe(alert)
+})
+
+test.each([
+  [WAITING, UNFINISHED],
+  [{ ...WAITING, signInUrl: null }, 'Signing in…'],
+])('Should announce how an unfinished sign-in stands (%#)', async (status, text) => {
+  mount(status)
+  expect((await screen.findByRole('status')).textContent).toBe(text)
+})
+
+test('Should drop a look asked for before leaving for Google and answered on the way', async () => {
+  vi.useFakeTimers()
+  const { api } = mount(SIGNED_OUT)
+  await advance(0)
+  let late: () => void = () => undefined
+  vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>((done) => (late = () => done(WAITING))))
+  await advance(1_000)
+  await act(async () => button('Sign in with Google').click())
+  await act(async () => late())
+  expect(screen.queryByText(UNFINISHED)).toBeNull()
+  expect(button('Sign in with Google')).toBeTruthy()
+})
+
+test('Should look again on coming back, though a look from before leaving never got its answer', async () => {
+  vi.useFakeTimers()
+  const { api } = mount(SIGNED_OUT)
+  await advance(0)
+  vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>(() => undefined))
+  await advance(1_000)
+  await act(async () => button('Sign in with Google').click())
+  await comeBack()
+  expect(screen.getByText(UNFINISHED)).toBeTruthy()
+})
+
+test('Should give a second trip to Google its own ten seconds', async () => {
+  vi.useFakeTimers()
+  const { leave } = mount(SIGNED_OUT)
+  await advance(0)
+  await act(async () => button('Sign in with Google').click())
+  await advance(1_000)
+  await comeBack()
+  await act(async () => button('Continue on Google').click())
+  expect(leave).toHaveBeenCalledTimes(2)
+  // Past the time the first trip would have given up.
+  await advance(9_999)
+  expect(button('Continue on Google').getAttribute('aria-disabled')).toBe('true')
+  await advance(1)
+  expect(button('Continue on Google').getAttribute('aria-disabled')).toBe('false')
+})
+
+test('Should continue on the Google page already asked for, without asking for another', async () => {
+  const { api, leave } = mount({ ...WAITING, signInUrl: 'https://accounts.example/old' })
+  expect(await screen.findByText(UNFINISHED)).toBeTruthy()
+  await userEvent.setup().click(button('Continue on Google'))
+  expect(leave.mock.calls).toEqual([['https://accounts.example/old']])
+  expect(api.signIn).not.toHaveBeenCalled()
+})
+
+test('Should only say it is signing in while another page ends the sign-in', async () => {
+  mount({ ...WAITING, signInUrl: null })
+  expect(await screen.findByText('Signing in…')).toBeTruthy()
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+test.each([
+  ['Sign in with Google', SIGNED_OUT],
+  ['Continue on Google', WAITING],
+])('Should say nothing about the sign-in while the page is on its way to Google after %s', async (name, status) => {
+  vi.useFakeTimers()
+  const { api, leave } = mount(status)
+  await advance(0)
+  await act(async () => button(name).click())
+  expect(leave).toHaveBeenCalledTimes(1)
+  const looks = vi.mocked(api.status).mock.calls.length
+  const shown = screen.getByText('Google Drive').parentElement?.textContent
+  await advance(9_999)
+  expect(api.status).toHaveBeenCalledTimes(looks)
+  expect(screen.getByText('Google Drive').parentElement?.textContent).toBe(shown)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(button(name).disabled).toBe(false)
+  expect(button(name).getAttribute('aria-disabled')).toBe('true')
+  await act(async () => button(name).click())
+  expect(leave).toHaveBeenCalledTimes(1)
+})
+
+test('Should not take a page on its way to Google for one that has not finished signing in', async () => {
+  vi.useFakeTimers()
+  let written: () => void = () => undefined
+  const { api, box } = fakeApi(SIGNED_OUT)
+  const saveFirst = () => new Promise<boolean>((answer) => (written = () => answer(true)))
+  const view = (asking: boolean) => (
+    <ThemeProvider theme={themes.midnight}>
+      <GooglePanel api={api} asking={asking} leave={() => undefined} saveFirst={saveFirst} />
+    </ThemeProvider>
+  )
+  const { rerender } = render(view(false))
+  await advance(0)
+  await act(async () => button('Sign in with Google').click())
+  // The attempt is there before the page has heard of it.
+  box.status = WAITING
+  await advance(3_000)
+  await act(async () => written())
+  // Not even when the top bar learns something that makes the panel look.
+  rerender(view(true))
+  await advance(3_000)
+  expect(screen.queryByText(UNFINISHED)).toBeNull()
+  expect(button('Sign in with Google')).toBeTruthy()
+})
+
+test('Should wait as long as the save takes before counting the time it has to leave', async () => {
+  vi.useFakeTimers()
+  let written: () => void = () => undefined
+  const saveFirst = () => new Promise<boolean>((answer) => (written = () => answer(true)))
+  const { api, leave } = mount(SIGNED_OUT, {}, saveFirst)
+  await advance(0)
+  await act(async () => button('Sign in with Google').click())
+  await advance(60_000)
+  expect(button('Sign in with Google').getAttribute('aria-disabled')).toBe('true')
+  expect(api.status).toHaveBeenCalledTimes(1)
+  await act(async () => written())
+  expect(leave).toHaveBeenCalledTimes(1)
+  await advance(9_999)
+  expect(api.status).toHaveBeenCalledTimes(1)
+  await advance(1)
+  expect(screen.getByText(UNFINISHED)).toBeTruthy()
+})
+
+test.each([
+  ['the page is shown again, as after going back', () => comeBack()],
+  ['it has not left after ten seconds', () => advance(10_000)],
+])('Should show the sign-in as unfinished, with both ways to go on, once %s', async (_name, happens) => {
+  vi.useFakeTimers()
+  const { leave } = mount(SIGNED_OUT)
+  await advance(0)
+  await act(async () => button('Sign in with Google').click())
+  expect(screen.queryByText(UNFINISHED)).toBeNull()
+  await happens()
+  expect(screen.getByText(UNFINISHED)).toBeTruthy()
+  expect(button('Continue on Google').getAttribute('aria-disabled')).toBe('false')
+  expect(button('Start again').getAttribute('aria-disabled')).toBe('false')
+  await act(async () => button('Continue on Google').click())
+  expect(leave).toHaveBeenCalledTimes(2)
 })
 
 test('Should look every second while it is open, through the sign-in and after it', async () => {
@@ -131,10 +366,10 @@ test('Should keep looking after a check fails, and stop when the menu closes', a
   await wait(0)
   vi.mocked(api.status).mockRejectedValueOnce(new Error('sin servidor'))
   await wait(1_000)
-  expect(screen.getByText('Finish signing in on the Google page.')).toBeTruthy()
+  expect(screen.getByText(UNFINISHED)).toBeTruthy()
   box.status = { ...WAITING, signInUrl: null }
   await wait(1_000)
-  expect(screen.queryByRole('link', { name: 'Open the Google page' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Continue on Google' })).toBeNull()
   unmount()
   await wait(10_000)
   expect(api.status).toHaveBeenCalledTimes(3)
@@ -204,24 +439,26 @@ test.each([
 })
 
 test('Should say when the sign-in expired and offer to sign in again or out', async () => {
-  const { api, openPage } = mount({ ...SIGNED_IN, sync: 'expired' })
+  const { api, leave } = mount({ ...SIGNED_IN, sync: 'expired' })
   expect(await screen.findByText('Your Google sign-in expired. Sign in again to keep syncing.')).toBeTruthy()
   expect(button('Sign out')).toBeTruthy()
   await userEvent.setup().click(button('Sign in with Google'))
   expect(api.signIn).toHaveBeenCalled()
-  expect(openPage).toHaveBeenCalled()
+  expect(leave).toHaveBeenCalled()
+  expect(button('Sign out').getAttribute('aria-disabled')).toBe('true')
 })
 
 test('Should say when it could not reach Google Drive', async () => {
-  const { openPage } = mount(SIGNED_OUT, {
+  const { leave } = mount(SIGNED_OUT, {
     signIn: vi.fn(async (): Promise<{ url: string }> => {
       throw Object.assign(new Error('network'), { code: 'network' })
     }),
   })
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Sign in with Google' }))
   expect((await screen.findByRole('alert')).textContent).toBe('Could not reach Google Drive. Try again.')
-  expect(openPage).not.toHaveBeenCalled()
+  expect(leave).not.toHaveBeenCalled()
   expect(button('Sign in with Google').disabled).toBe(false)
+  expect(button('Sign in with Google').getAttribute('aria-disabled')).toBe('false')
 })
 
 test.each([
@@ -284,10 +521,10 @@ test('Should keep the keyboard on Start again while it asks for a new page', asy
 })
 
 test('Should offer to start signing in again while waiting for the person', async () => {
-  const { api, openPage } = mount({ ...WAITING, signInUrl: 'https://accounts.example/old' })
+  const { api, leave } = mount({ ...WAITING, signInUrl: 'https://accounts.example/old' })
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Start again' }))
   expect(api.signIn).toHaveBeenCalledTimes(1)
-  expect(openPage).toHaveBeenCalledWith('https://accounts.example/sign-in')
+  expect(leave).toHaveBeenCalledWith('https://accounts.example/sign-in')
 })
 
 test('Should show the new question when Drive changed since the one that was answered', async () => {
@@ -490,7 +727,7 @@ test('Should not look while the page is hidden, unless something is under way', 
   box.status = WAITING
   await advance(1_000)
   expect(api.status).toHaveBeenCalledTimes(2)
-  // Signing in happens on another tab, which hides this one.
+  // A sign-in may go on in another tab, which hides this one.
   visibility.mockReturnValue('hidden')
   await advance(1_000)
   expect(api.status).toHaveBeenCalledTimes(3)
@@ -563,7 +800,6 @@ test('Should keep the time of the last sync true without announcing it', async (
 })
 
 const signInButton = () => screen.findByRole('button', { name: 'Sign in with Google' })
-const googleLink = () => screen.findByRole('link', { name: 'Open the Google page' })
 const syncButton = () => screen.findByRole('button', { name: 'Sync now' })
 const questionBox = () =>
   screen.findByRole('group', {
@@ -581,8 +817,6 @@ test.each([
   ['signing out', SIGNED_IN, 'Sign out', {}, signInButton],
   ['signing out once the sign-in expired', EXPIRED, 'Sign out', {}, signInButton],
   ['signing out instead of choosing', CHOOSE, 'Sign out', {}, signInButton],
-  ['signing in', SIGNED_OUT, 'Sign in with Google', {}, googleLink],
-  ['signing in again', EXPIRED, 'Sign in with Google', {}, googleLink],
   ["keeping this computer's copy", CHOOSE, "Keep this computer's", {}, syncButton],
   ["taking Google Drive's copy", CHOOSE, "Use Google Drive's", {}, syncButton],
   ['a sync that finds the sign-in expired', SIGNED_IN, 'Sync now', { syncNow: async () => EXPIRED }, signInButton],
@@ -592,6 +826,24 @@ test.each([
   await pressByKeyboard(name)
   await waitFor(() => expect(pressed.isConnected).toBe(false))
   expect(document.activeElement).toBe(await home())
+})
+
+test.each([
+  ['signing in', SIGNED_OUT],
+  ['signing in again', EXPIRED],
+])('Should keep the keyboard on the button on the way to Google, and in the panel on coming back from %s', async (_name, status) => {
+  const signIn = vi.fn(async () => ({ url: 'https://accounts.example/sign-in' }))
+  const { box } = mount(status, { signIn })
+  const pressed = await screen.findByRole('button', { name: 'Sign in with Google' })
+  const user = await pressByKeyboard('Sign in with Google')
+  expect(document.activeElement).toBe(pressed)
+  expect(button('Sign in with Google').disabled).toBe(false)
+  await user.keyboard('{Enter}')
+  expect(signIn).toHaveBeenCalledTimes(1)
+  box.status = WAITING
+  await comeBack()
+  expect(pressed.isConnected).toBe(false)
+  expect(document.activeElement).toBe(button('Continue on Google'))
 })
 
 test('Should put the keyboard on the question, and on no answer to it, when a sync ends in one', async () => {
@@ -607,10 +859,10 @@ test('Should keep the keyboard in the panel when the view changes on its own', a
   vi.useFakeTimers()
   const { box } = mount(WAITING)
   await advance(0)
-  screen.getByRole('link', { name: 'Open the Google page' }).focus()
+  button('Continue on Google').focus()
   box.status = { ...WAITING, signInUrl: null }
   await advance(1_000)
-  expect(document.activeElement).toBe(screen.getByText('Finish signing in on the Google page.'))
+  expect(document.activeElement).toBe(screen.getByText('Signing in…'))
   box.status = SIGNED_IN
   await advance(1_000)
   expect(document.activeElement).toBe(button('Sync now'))

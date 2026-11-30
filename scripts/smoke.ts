@@ -29,6 +29,9 @@ const FAKE_FINNHUB_PRICE = 123.45
 const telegramMessages: { chat: unknown; text: unknown }[] = []
 const FAKE_EMAIL = 'ana@example.com'
 let googleDown = false
+// What Google sends the tab back to doji with, and whether it can be reached to exchange the code.
+let googleReturns: 'code' | 'denied' | 'error' = 'code'
+let tokenDown = false
 let driveText: string | null = null
 const driveFile = () => ({
   id: 'file',
@@ -48,9 +51,10 @@ const answerAsGoogle = (asked: URL, method: string | undefined, body: string, re
   if (pathname === '/token') return reply({ access_token: 'access', expires_in: 3600, refresh_token: 'refresh' })
   if (pathname === '/revoke') return reply({})
   if (pathname.startsWith('/o/oauth2/')) {
-    // The person accepts at once, and Google sends the tab back to doji.
+    // The person answers at once, and Google sends the tab back to doji.
     const back = new URL(searchParams.get('redirect_uri') ?? '')
-    back.search = new URLSearchParams({ code: 'smoke', state: searchParams.get('state') ?? '' }).toString()
+    const answers = { code: { code: 'smoke' }, denied: { error: 'access_denied' }, error: { error: 'server_error' } }
+    back.search = new URLSearchParams({ ...answers[googleReturns], state: searchParams.get('state') ?? '' }).toString()
     res.writeHead(302, { Location: back.href })
     res.end()
     return
@@ -105,7 +109,7 @@ const fakeTelegram = createServer((req, res) => {
     }
     const asked = new URL(req.url ?? '/', `http://127.0.0.1:${FAKE_TELEGRAM_PORT}`)
     if (GOOGLE_PATH.test(asked.pathname)) {
-      if (googleDown) return void req.socket.destroy()
+      if (googleDown || (tokenDown && asked.pathname === '/token')) return void req.socket.destroy()
       return answerAsGoogle(asked, req.method, Buffer.concat(chunks).toString('utf8'), res)
     }
     res.writeHead(404)
@@ -2598,23 +2602,34 @@ await step('importar lo exportado devuelve la configuración anterior', async ()
   check(JSON.stringify(current) === JSON.stringify(exported), 'la configuración no volvió a ser la exportada')
 })
 
-await step('las acciones de Google en Settings no pierden el teclado y «Offline» se quita solo', async () => {
-  // The step signs in, so first it makes sure that doji would not go to the real Google. Asking for the page calls no one.
+// Asks for a sign-in, which calls no one, and makes sure that its page is the fake Google's and not the real one.
+const askToSignIn = async (): Promise<URL> => {
   const asked = await fetch(`${url}/api/google/sign-in`, { method: 'POST' })
   const { url: signInPage } = (await asked.json()) as { url?: string }
   const fake = `http://127.0.0.1:${FAKE_TELEGRAM_PORT}`
   check(signInPage?.startsWith(`${fake}/`) === true, `arranca la app con DOJI_GOOGLE_API=${fake}`)
+  return new URL(signInPage as string)
+}
+
+await step('las acciones de Google en Settings no pierden el teclado y «Offline» se quita solo', async () => {
+  // The step signs in, so first it makes sure that doji would not go to the real Google.
+  await askToSignIn()
   const keyboardOn = (name: string) => page.locator('button:focus', { hasText: name }).waitFor({ timeout: 8000 })
   const sync = page.getByRole('status')
   await button('Settings').press('Enter')
-  // The sign-in asked for above still waits.
-  const opened = context.waitForEvent('page')
+  // The sign-in asked for above still waits. It goes on in this tab, which Google sends back to doji.
+  const tabs = context.pages().length
   await button('Start again').press('Enter')
-  const google = await opened
-  await google.getByText('doji is now signed in', { exact: false }).waitFor({ timeout: 8000 })
-  await google.close()
-  await page.getByText(`Signed in as ${FAKE_EMAIL}.`).waitFor({ timeout: 8000 })
-  await keyboardOn('Sync now')
+  const arrived = page.getByText(`Signed in as ${FAKE_EMAIL}. doji will keep your settings in your Drive.`)
+  await arrived.waitFor({ timeout: 15_000 })
+  check(page.url() === `${url}/`, `al entrar, doji no se abrió en su dirección: ${page.url()}`)
+  check(context.pages().length === tabs, 'entrar abrió otra pestaña')
+  await button('OK').press('Enter')
+  await arrived.waitFor({ state: 'detached', timeout: 3000 })
+  await waitForChart()
+  await button('Settings').press('Enter')
+  await page.getByText(`Signed in as ${FAKE_EMAIL}.`, { exact: true }).waitFor({ timeout: 8000 })
+  await button('Sync now').focus()
   await sync.filter({ hasText: 'Last synced' }).waitFor({ timeout: 8000 })
   googleDown = true
   await button('Sync now').press('Enter')
@@ -2628,6 +2643,38 @@ await step('las acciones de Google en Settings no pierden el teclado y «Offline
   await keyboardOn('Sign in with Google')
   await page.keyboard.press('Escape')
   await button('Sign in with Google').waitFor({ state: 'detached', timeout: 3000 })
+})
+
+await step('la vuelta de Google enseña cada resultado sin el código en la dirección', async () => {
+  const failures = [
+    { result: 'denied', title: 'Sign-in cancelled', returns: 'denied', cut: false, state: null },
+    // A state doji asked nothing with.
+    { result: 'expired', title: 'This sign-in link has expired', returns: 'code', cut: false, state: 'nobody' },
+    { result: 'offline', title: "Couldn't reach Google", returns: 'code', cut: true, state: null },
+    { result: 'unavailable', title: "Google didn't finish the sign-in", returns: 'error', cut: false, state: null },
+  ] as const
+  for (const { result, title, returns, cut, state } of failures) {
+    googleReturns = returns
+    tokenDown = cut
+    const google = await askToSignIn()
+    if (state) google.searchParams.set('state', state)
+    await page.goto(google.href)
+    const address = `${url}/oauth/google/done?result=${result}`
+    const heading = page.getByRole('heading', { name: title })
+    await heading.waitFor({ timeout: 8000 })
+    check(page.url() === address, `la vuelta quedó en otra dirección: ${page.url()}`)
+    await page.reload()
+    await heading.waitFor({ timeout: 8000 })
+    check(page.url() === address, `al recargar cambió la dirección: ${page.url()}`)
+    await shot(`vuelta-de-google-${result}`)
+  }
+  googleReturns = 'code'
+  tokenDown = false
+  await page.getByRole('link', { name: 'Back to doji' }).click()
+  await waitForChart()
+  check(page.url() === `${url}/`, `«Back to doji» no abrió doji: ${page.url()}`)
+  const { email } = (await (await fetch(`${url}/api/google`)).json()) as { email: string | null }
+  check(email === null, `quedó una sesión de Google iniciada: ${email}`)
 })
 
 await step('una IA conectada por MCP añade una línea con alerta, una nota y una lista que aparecen sin recargar', async () => {

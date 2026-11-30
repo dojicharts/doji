@@ -87,6 +87,80 @@ test('Should drop the notice as soon as it is told the question is answered, and
   expect([result.current.asking, result.current.notice]).toEqual([true, NOTICE])
 })
 
+test.each<[string, Partial<GoogleStatus>]>([
+  ['settings are on their way to or from Drive', { sync: 'syncing' }],
+  ['a return from Google is being dealt with', { sync: 'waiting', signInUrl: null }],
+])('Should tell of the question within a second of it, while %s', async (_name, working) => {
+  vi.useFakeTimers()
+  const box = { status: { signInUrl: null, ...working } as GoogleStatus }
+  const api = { status: vi.fn(async () => box.status) }
+  const { result } = renderHook(() => useDriveQuestion(1, undefined, api))
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  await wait(0)
+  const asked = api.status.mock.calls.length
+  await wait(999)
+  expect(api.status).toHaveBeenCalledTimes(asked)
+  await wait(1)
+  expect(api.status).toHaveBeenCalledTimes(asked + 1)
+  // The first look at Drive ends in the question.
+  box.status = { sync: 'choose', signInUrl: null } as GoogleStatus
+  await wait(1_000)
+  expect(result.current.notice).toBe(NOTICE)
+})
+
+test('Should not look again while a look is still unanswered, however often it looks', async () => {
+  vi.useFakeTimers()
+  const working = { sync: 'syncing', signInUrl: null } as GoogleStatus
+  let answer: (status: GoogleStatus) => void = () => undefined
+  const api = { status: vi.fn(() => new Promise<GoogleStatus>((done) => (answer = done))) }
+  api.status.mockResolvedValueOnce(working)
+  const { result } = renderHook(() => useDriveQuestion(1, undefined, api))
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  await wait(0)
+  const asked = api.status.mock.calls.length
+  // A second at a time: React takes in what an answer changes between one and the next.
+  for (let second = 0; second < 10; second += 1) await wait(1_000)
+  expect(api.status).toHaveBeenCalledTimes(asked)
+  await act(async () => answer(working))
+  await wait(1_000)
+  expect(api.status).toHaveBeenCalledTimes(asked + 1)
+  await act(async () => answer({ sync: 'choose', signInUrl: null } as GoogleStatus))
+  expect(result.current.notice).toBe(NOTICE)
+})
+
+test('Should go back to looking once a minute once doji is done with Drive', async () => {
+  const { api, box, wait } = mount('syncing')
+  await wait(0)
+  box.sync = 'idle'
+  await wait(1_000)
+  const asked = api.status.mock.calls.length
+  await wait(59_999)
+  expect(api.status).toHaveBeenCalledTimes(asked)
+  await wait(1)
+  expect(api.status).toHaveBeenCalledTimes(asked + 1)
+})
+
+test('Should keep to its slow pace while a sign-in waits for the person', async () => {
+  vi.useFakeTimers()
+  // Ten minutes may pass with the Google page unfinished.
+  const api = { status: vi.fn(async () => ({ sync: 'waiting', signInUrl: 'https://accounts.example/sign-in' }) as GoogleStatus) }
+  renderHook(() => useDriveQuestion(1, undefined, api))
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  await wait(0)
+  await wait(59_999)
+  expect(api.status).toHaveBeenCalledTimes(1)
+})
+
+test('Should look every second when Settings tells it that doji is at work with Drive', async () => {
+  const { result, api, box, wait } = mount('idle')
+  await wait(0)
+  box.sync = 'syncing'
+  await act(async () => result.current.told({ sync: 'syncing', signInUrl: null } as GoogleStatus))
+  const asked = api.status.mock.calls.length
+  await wait(1_000)
+  expect(api.status).toHaveBeenCalledTimes(asked + 1)
+})
+
 test.each<[string, Parameters<typeof shownNotice>, string | null]>([
   ['a change not saved before the question', ['unsaved', true, 'question', 'other'], 'unsaved'],
   ['the question before a notice that only informs', ['informs', false, 'question', 'other'], 'question'],

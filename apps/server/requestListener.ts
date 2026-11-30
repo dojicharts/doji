@@ -1,14 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Doji } from '../../packages/core/createDoji'
-import { type GoogleErrorKind, isGoogleError } from '../../packages/core/googleAuth'
-import { GOOGLE_CALLBACK_PATH } from '../../packages/core/googleClient'
-import { callbackPage } from '../../packages/core/googleSync'
+import { GOOGLE_CALLBACK_PATH, GOOGLE_DONE_PATH } from '../../packages/core/googleClient'
+import { donePathOf, failedResultOf } from '../../packages/core/googleReturnPage'
 import { expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from '../../packages/core/routes'
 import { createAlertStreamRoute } from './alertStream'
 import { createStreamRoute } from './streamRoute'
 
 type ListenerDeps = {
-  doji: Pick<Doji, 'api' | 'hub' | 'alerts' | 'finishSignIn'>
+  doji: Pick<Doji, 'api' | 'hub' | 'alerts' | 'finishSignIn' | 'returnPage'>
   // The files of the app: calls `next` when there is none to give.
   serveStatic: (req: IncomingMessage, res: ServerResponse, next: () => void) => void
   isBuilt: () => boolean
@@ -26,14 +25,21 @@ const sendText = (res: ServerResponse, status: number, text: string): void => {
   res.end(text)
 }
 
-const sendCallbackPage = (res: ServerResponse, failure: GoogleErrorKind | null): void => {
-  res.writeHead(failure ? 400 : 200, {
+const sendTo = (res: ServerResponse, location: string): void => {
+  res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
+  res.end()
+}
+
+// A 200 also for a sign-in that failed: the page is what was asked for. It may load, run, send and frame nothing.
+const sendReturnPage = (res: ServerResponse, page: string): void => {
+  res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   })
-  res.end(callbackPage(failure))
+  res.end(page)
 }
 
 const readBody = (req: IncomingMessage): Promise<unknown> =>
@@ -95,11 +101,19 @@ export const createRequestListener = ({ doji, serveStatic, isBuilt }: ListenerDe
       sendJson(res, 400, { error: 'invalid_request' })
       return
     }
-    // Google sends the browser back here from its own site, so this cannot live under /api/.
+    // Google sends the browser back here from its own site, so neither of these can live under /api/. The answer to the
+    // return takes the browser on to an address without Google's code, and that one can be opened or reloaded.
     if (url.pathname === GOOGLE_CALLBACK_PATH && req.method === 'GET') {
       doji.finishSignIn(url.searchParams).then(
-        () => sendCallbackPage(res, null),
-        (error: unknown) => sendCallbackPage(res, isGoogleError(error) ? error.kind : 'unavailable'),
+        () => sendTo(res, '/'),
+        (error: unknown) => sendTo(res, donePathOf(failedResultOf(error))),
+      )
+      return
+    }
+    if (url.pathname === GOOGLE_DONE_PATH && req.method === 'GET') {
+      doji.returnPage(url.searchParams.get('result')).then(
+        (page) => (page === null ? sendTo(res, '/') : sendReturnPage(res, page)),
+        () => sendTo(res, '/'),
       )
       return
     }

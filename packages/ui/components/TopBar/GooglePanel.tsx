@@ -1,11 +1,15 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { GoogleApi, GoogleStatus, GoogleSummary } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
+import { leaveFor } from '../../domain/leaveFor'
 import * as Styles from './styles'
 
 type GooglePanelProps = {
   api?: GoogleApi
-  openPage?: (url: string) => void
+  // Takes the page to Google's.
+  leave?: (url: string) => void
+  // Saves what is pending, before leaving: false when it cannot be saved.
+  saveFirst?: () => Promise<boolean>
   // Whether the top bar knows of a question of Google Drive, and where it learns what this panel is told.
   asking?: boolean
   told?: (status: GoogleStatus) => void
@@ -14,6 +18,18 @@ type GooglePanelProps = {
 // How often it asks, for what changes on its own, as the connection or a transfer. doji tells of a transfer only once it
 // has lasted a second, so one that goes on for another is seen. The request goes no further than doji.
 const LOOK_MS = 1000
+
+// How long a page on its way to Google waits before taking it that it is not going after all.
+const LEAVE_WAIT_MS = 10_000
+
+const UNREACHED = 'Could not reach Google Drive. Try again.'
+
+// `action` is one asked of doji; `address` and `unsaved` keep doji from going to Google.
+const PROBLEMS = {
+  action: UNREACHED,
+  address: UNREACHED,
+  unsaved: 'Could not save your last changes, so doji did not go to Google. Try again.',
+}
 
 const OTHER_DOJI = {
   newer: 'Another of your computers has a newer doji. Update this one so it shows everything.',
@@ -25,9 +41,7 @@ const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline
 // What a person does to a menu on moving or using it.
 const HANDS = ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']
 
-const openInNewTab = (url: string): void => {
-  window.open(url, '_blank', 'noopener,noreferrer')
-}
+const nothingPending = async (): Promise<boolean> => true
 
 const dateText = (iso: string): string => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -68,11 +82,13 @@ const syncLine = ({ sync, lastSyncAt }: GoogleStatus): ReactNode => {
   )
 }
 
-export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told }: GooglePanelProps) => {
+export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingPending, asking, told }: GooglePanelProps) => {
   const doji = useDoji()
   const api = given ?? doji.google
   const [status, setStatus] = useState<GoogleStatus | null>(null)
-  const [problem, setProblem] = useState(false)
+  const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null)
+  // On its way to Google: `readying` while it saves what is pending and asks for the address, `gone` once told to go.
+  const [leaving, setLeaving] = useState<'readying' | 'gone' | null>(null)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const configured = status?.configured === true
@@ -89,6 +105,9 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
   const turn = useRef(0)
   // The turn of the look still unanswered.
   const unanswered = useRef<number | null>(null)
+  // As `leaving`, for the looks, which must know of it at once. Such a page asks nothing: the sign-in it began would
+  // show as one nobody finished, and the request would be cut off as it goes.
+  const away = useRef(false)
   const questionId = useId()
   const localId = useId()
   const driveId = useId()
@@ -112,7 +131,7 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
   const look = useCallback(() => {
     const asked = turn.current
     // Looks must not pile up on a doji slow to answer. One from an earlier turn no longer counts, and is not waited for.
-    if (unanswered.current === asked) return
+    if (away.current || unanswered.current === asked) return
     unanswered.current = asked
     api
       .status()
@@ -137,7 +156,7 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
     // While an action is under way nothing can be answered, and what doji is doing about an answer is worth showing.
     if (!configured || (choosing && !busy)) return undefined
     const check = setInterval(() => {
-      // Whoever is signing in is on Google's tab, which hides this one.
+      // A sign-in or a transfer under way is followed from a hidden page too, as when it goes on in another tab.
       if (moving || document.visibilityState === 'visible') look()
     }, LOOK_MS)
     return () => clearInterval(check)
@@ -163,6 +182,9 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
   const asHome = (element: HTMLElement | null) => {
     home.current = element
   }
+
+  // Settings ends with this message, which would come up below what the menu shows. Brought into view as it appears.
+  const intoView = useCallback((message: HTMLDivElement | null) => message?.scrollIntoView?.({ block: 'nearest' }), [])
 
   useEffect(() => {
     if (status) told?.(status)
@@ -191,23 +213,60 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
   const run = async (work: () => Promise<GoogleStatus>) => {
     turn.current += 1
     setBusy(true)
-    setProblem(false)
+    setProblem(null)
     try {
       show(await work())
     } catch {
-      setProblem(true)
+      setProblem('action')
     } finally {
       turn.current += 1
       setBusy(false)
     }
   }
 
-  const signIn = () =>
-    run(async () => {
-      const { url } = await api.signIn()
-      openPage(url)
-      return api.status()
-    })
+  const stay = useCallback(() => {
+    away.current = false
+    setLeaving(null)
+  }, [])
+
+  // Goes to Google in this tab. What is pending is saved first, with a save that is waited for: the one made as a page
+  // is left may not get through, and the sign-in compares these settings with Drive's.
+  const goToGoogle = async (address: () => Promise<string>) => {
+    turn.current += 1
+    away.current = true
+    setLeaving('readying')
+    setProblem(null)
+    try {
+      // Before asking for the address, so that a save that fails leaves no sign-in behind.
+      if (!(await saveFirst())) {
+        setProblem('unsaved')
+        stay()
+        return
+      }
+      leave(await address())
+      setLeaving('gone')
+    } catch {
+      setProblem('address')
+      stay()
+    }
+  }
+
+  // A page shown again, as after "Back", has come back from Google's. One still here after a while never left.
+  useEffect(() => {
+    if (leaving !== 'gone') return undefined
+    const back = () => {
+      stay()
+      look()
+    }
+    window.addEventListener('pageshow', back)
+    const gaveUp = setTimeout(back, LEAVE_WAIT_MS)
+    return () => {
+      window.removeEventListener('pageshow', back)
+      clearTimeout(gaveUp)
+    }
+  }, [leaving, stay, look])
+
+  const signIn = () => goToGoogle(async () => (await api.signIn()).url)
 
   // "Syncing…" takes the place of what the status says, and moves what is under it as a new status does.
   const showSyncing = (on: boolean) => {
@@ -223,23 +282,22 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
 
   if (!status?.configured) return null
 
-  const cannotSync = busy || status.sync === 'syncing'
+  const held = busy || leaving !== null
+  const cannotSync = held || status.sync === 'syncing'
   // No button here is ever `disabled`, which would take the keyboard away from the one just pressed.
-  const signInButton = (label: string, ref?: Ref<HTMLButtonElement>) => (
-    <Styles.TextButton ref={ref} type="button" aria-disabled={busy} onClick={() => !busy && signIn()}>
+  const textButton = (label: string, go: () => void, ref?: Ref<HTMLButtonElement>) => (
+    <Styles.TextButton ref={ref} type="button" aria-disabled={held} onClick={() => !held && go()}>
       {label}
     </Styles.TextButton>
   )
-  const keepButton = (keep: 'local' | 'drive', shown: string, label: string) => (
-    <Styles.TextButton type="button" aria-disabled={busy} onClick={() => !busy && run(() => api.choose(keep, shown))}>
-      {label}
-    </Styles.TextButton>
-  )
+  const keepButton = (keep: 'local' | 'drive', shown: string, label: string) =>
+    textButton(label, () => run(() => api.choose(keep, shown)))
   const signOutButton = (
-    <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && run(() => api.signOut())}>
+    <Styles.TextButton type="button" $danger aria-disabled={held} onClick={() => !held && run(() => api.signOut())}>
       Sign out
     </Styles.TextButton>
   )
+  const { signInUrl } = status
 
   return (
     <Styles.GooglePart ref={panel}>
@@ -247,24 +305,24 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
       {status.sync === 'signedOut' && (
         <>
           <Styles.MenuNote>Keep your settings in your own Google Drive and use them on any computer. doji only sees the files it creates.</Styles.MenuNote>
-          <Styles.ConfirmActions>{signInButton('Sign in with Google', asHome)}</Styles.ConfirmActions>
+          <Styles.ConfirmActions>{textButton('Sign in with Google', signIn, asHome)}</Styles.ConfirmActions>
         </>
       )}
-      {status.sync === 'waiting' && (
-        <>
-          <Styles.MenuNote ref={status.signInUrl ? undefined : asHome} tabIndex={-1}>
-            Finish signing in on the Google page.
+      {status.sync === 'waiting' &&
+        (signInUrl ? (
+          <>
+            <Styles.MenuNote role="status">You didn't finish signing in.</Styles.MenuNote>
+            <Styles.WrappingActions>
+              {textButton('Continue on Google', () => goToGoogle(async () => signInUrl), asHome)}
+              {textButton('Start again', signIn)}
+            </Styles.WrappingActions>
+          </>
+        ) : (
+          // The return from Google is being dealt with: there is nothing to press.
+          <Styles.MenuNote ref={asHome} tabIndex={-1} role="status">
+            Signing in…
           </Styles.MenuNote>
-          {status.signInUrl && (
-            <>
-              <Styles.MenuLink ref={asHome} href={status.signInUrl} target="_blank" rel="noopener noreferrer">
-                Open the Google page
-              </Styles.MenuLink>
-              <Styles.ConfirmActions>{signInButton('Start again')}</Styles.ConfirmActions>
-            </>
-          )}
-        </>
-      )}
+        ))}
       {status.sync === 'choose' && status.choice && (
         <Styles.Question ref={reveal} tabIndex={-1} role="group" aria-labelledby={questionId} aria-describedby={`${localId} ${driveId}`}>
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
@@ -298,15 +356,15 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
         <>
           <Styles.MenuNote>Your Google sign-in expired. Sign in again to keep syncing.</Styles.MenuNote>
           <Styles.WrappingActions>
-            {signInButton('Sign in with Google', asHome)}
+            {textButton('Sign in with Google', signIn, asHome)}
             {signOutButton}
           </Styles.WrappingActions>
         </>
       )}
       {status.otherDoji && SIGNED_IN.includes(status.sync) && <Styles.MenuNote>{OTHER_DOJI[status.otherDoji]}</Styles.MenuNote>}
       {problem && (
-        <Styles.MenuNote role="alert" $danger>
-          Could not reach Google Drive. Try again.
+        <Styles.MenuNote ref={problem === 'action' ? undefined : intoView} role="alert" $danger>
+          {PROBLEMS[problem]}
         </Styles.MenuNote>
       )}
     </Styles.GooglePart>

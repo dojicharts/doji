@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ThemeProvider } from 'styled-components'
 import { todayIso } from '../shared/dates'
 import { symbolsOf } from '../shared/listItems'
 import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, LineLook, SavedFilter, SymbolInfo } from '../shared/types'
+import type { GoogleStatus } from './api/client'
 import { ChartArea } from './components/ChartArea'
 import { DrawingsList } from './components/DrawingsList'
 import { EarningsCalendar } from './components/EarningsCalendar'
@@ -23,6 +24,7 @@ import { NotesPanel } from './components/NotesPanel'
 import { PositionPanel } from './components/PositionPanel'
 import { SymbolSearch } from './components/SymbolSearch'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { SignedInToast } from './components/SignedInToast'
 import { TimeframePicker } from './components/TimeframePicker'
 import { TopBar } from './components/TopBar'
 import { UnreadableState } from './components/UnreadableState'
@@ -44,6 +46,7 @@ import { onlyFlagged } from './domain/flags'
 import { nextSort, sortItems } from './domain/watchlistSort'
 import { adjustLinesForSplits } from './domain/splits'
 import { askToNotify, useAlerts } from './hooks/useAlerts'
+import { useArrival } from './hooks/useArrival'
 import { useCompanyProfile } from './hooks/useCompanyProfile'
 import { shownNotice, useDriveQuestion } from './hooks/useDriveQuestion'
 import { useEarnings } from './hooks/useEarnings'
@@ -72,6 +75,7 @@ type WorkspaceProps = {
   replaced: number
   refresh: () => void
   dismissNews: () => void
+  saveNow: () => Promise<boolean>
 }
 
 const NO_BARS: Bar[] = []
@@ -90,7 +94,7 @@ const NEW_FILTER: Omit<SavedFilter, 'id'> = { name: '', scope: 'list', condition
 
 type FilterDraft = { filter: SavedFilter; editing: boolean }
 
-const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismissNews }: WorkspaceProps) => {
+const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismissNews, saveNow }: WorkspaceProps) => {
   const [tool, setTool] = useState<Tool>('cursor')
   const [searchMode, setSearchMode] = useState<SearchMode>(null)
   const [searchText, setSearchText] = useState('')
@@ -165,6 +169,14 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
   }, [replaced, forgetDrawings])
 
   const drive = useDriveQuestion(replaced, dismissNews)
+  const arrival = useArrival()
+  const toldBySettings = useCallback(
+    (told: GoogleStatus) => {
+      drive.told(told)
+      arrival.told(told)
+    },
+    [drive.told, arrival.told],
+  )
 
   useEffect(() => {
     const bars = history?.info.symbol === state.symbol ? history.bars : []
@@ -240,7 +252,8 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
           indicators={state.indicators}
           notice={shownNotice(notice, unsaved, drive.notice, fxNotice)}
           driveAsking={drive.asking}
-          onDriveStatus={drive.told}
+          onDriveStatus={toldBySettings}
+          onSaveNow={saveNow}
           onOpenSearch={() => openSearch('')}
           onTimeframe={(timeframe) => dispatch({ type: 'setTimeframe', timeframe })}
           onTheme={(theme) => dispatch({ type: 'setTheme', theme })}
@@ -331,7 +344,9 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
             </Styles.Pane>
           )}
         </Styles.Panes>
-        <AlertToasts fired={fired} onDismiss={dismiss} />
+        <AlertToasts fired={fired} onDismiss={dismiss}>
+          {arrival.email && <SignedInToast email={arrival.email} onDismiss={arrival.dismiss} />}
+        </AlertToasts>
         {replay.status !== 'off' && (
           <ReplayBar
             replay={replay}
@@ -473,7 +488,7 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
 }
 
 export const App = () => {
-  const { state, dispatch, loadFailed, problem, repair, repairing, repairFailed, notice, unsaved, retry, replaced, refresh, dismissNews } =
+  const { state, dispatch, loadFailed, problem, repair, repairing, repairFailed, notice, unsaved, retry, replaced, refresh, dismissNews, saveNow } =
     useAppState()
 
   if (problem) {
@@ -514,6 +529,7 @@ export const App = () => {
         replaced={replaced}
         refresh={refresh}
         dismissNews={dismissNews}
+        saveNow={saveNow}
       />
     </ThemeProvider>
   )
