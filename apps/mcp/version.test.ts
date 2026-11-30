@@ -9,7 +9,8 @@ const ROOT = resolve(import.meta.dirname, '../..')
 // Nothing listens here, so the program can never reach a doji that is running.
 const NO_DOJI = 'http://127.0.0.1:9'
 
-test('Should tell AI apps the version in package.json', async () => {
+// The second path is the one registered before the program moved to apps/mcp.
+test.each(['apps/mcp/index.ts', 'mcp/index.ts'])('Should tell AI apps the version in package.json when they start %s', async (entry) => {
   const { version } = JSON.parse(await readFile(resolve(ROOT, 'package.json'), 'utf8')) as { version: string }
   const client = new Client({ name: 'version-test', version: '1' })
   // The SDK hands the program only a few variables: without these, what tsx writes would outlive the test run.
@@ -18,7 +19,7 @@ test('Should tell AI apps the version in package.json', async () => {
     await client.connect(
       new StdioClientTransport({
         command: resolve(ROOT, 'node_modules/.bin/tsx'),
-        args: [resolve(ROOT, 'apps/mcp/index.ts')],
+        args: [resolve(ROOT, entry)],
         env: { DOJI_URL: NO_DOJI, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
       }),
     )

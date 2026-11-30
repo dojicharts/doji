@@ -110,7 +110,7 @@ test('Should keep the program for AI apps talking to doji only through its API',
 })
 
 test('Should keep the app free of imports from the program for AI apps', async () => {
-  expect(await importersOf('packages/ui', ['apps/mcp'])).toEqual([])
+  expect(await importersOf('packages/ui', ['apps/mcp', 'mcp'])).toEqual([])
 })
 
 test('Should keep the core free of Node, of packages and of the rest of doji but the shared code', async () => {
