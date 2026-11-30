@@ -13,11 +13,11 @@ import { createNodeSecrets } from './node/secrets'
 import { openNodeSocket } from './node/socket'
 import { createNodeYahooSession } from './node/yahooSession'
 import { createRequestListener } from './requestListener'
-import { HOST, offlineFrom, serverPort, testHooksOn } from './serverEnv'
+import { HOST, dataDirFrom, offlineFrom, serverPort, testHooksOn } from './serverEnv'
 
 const PORT = serverPort(process.env)
 const REQUEST_TIMEOUT_MS = 8000
-const dataDir = resolve(process.env.DOJI_DATA_DIR ?? 'data')
+const dataDir = dataDirFrom(process.env)
 const distDir = resolve('dist')
 
 const doji = createDoji(

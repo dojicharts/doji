@@ -1,5 +1,6 @@
+import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
-import { offlineFrom, serverPort, testHooksOn } from './serverEnv'
+import { dataDirFrom, offlineFrom, serverPort, testHooksOn } from './serverEnv'
 
 test('Should turn the test hooks on only with DOJI_TEST_HOOKS set to 1', () => {
   expect(testHooksOn({ DOJI_TEST_HOOKS: '1' })).toBe(true)
@@ -12,6 +13,19 @@ test('Should use the port in PORT and 4780 when it is missing or empty', () => {
   expect(serverPort({})).toBe(4780)
   expect(serverPort({ PORT: '4790' })).toBe(4790)
   expect(serverPort({ PORT: '' })).toBe(4780)
+})
+
+test('Should keep the data in data/, or in the folder in DOJI_DATA_DIR', () => {
+  expect(dataDirFrom({})).toBe(resolve('data'))
+  expect(dataDirFrom({ DOJI_DATA_DIR: 'otra/carpeta' })).toBe(resolve('otra/carpeta'))
+  expect(dataDirFrom({ DOJI_DATA_DIR: resolve('/otra/carpeta') })).toBe(resolve('/otra/carpeta'))
+  // An empty one has always meant the folder doji runs from, and files may be there already.
+  expect(dataDirFrom({ DOJI_DATA_DIR: '' })).toBe(resolve(''))
+})
+
+test('Should not move the data of the repo to where the system keeps that of the apps', () => {
+  const system = { HOME: '/home/ana', USERPROFILE: 'C:\\Users\\ana', APPDATA: '/appdata', XDG_DATA_HOME: '/xdg' }
+  expect(dataDirFrom(system)).toBe(resolve('data'))
 })
 
 test('Should ask everyone unless DOJI_OFFLINE is set to something', () => {
