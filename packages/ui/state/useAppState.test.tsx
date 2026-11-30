@@ -1,23 +1,30 @@
 import { act, renderHook } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { type AppState, DEFAULT_STATE } from '../../shared/types'
+import { type AppState, DEFAULT_STATE, type StateProblem } from '../../shared/types'
 import type { SaveResult } from './stateSync'
 import { useAppState } from './useAppState'
 
-type Reply = 'ok' | 'conflict' | 'failed'
+type Reply = 'ok' | 'conflict' | 'failed' | 'unreadable'
 
 const makeApi = (initial: AppState = DEFAULT_STATE) => {
-  const box = { server: initial, reply: 'ok' as Reply, loadFails: false }
+  const box = { server: initial, reply: 'ok' as Reply, loadFails: false, problem: null as StateProblem | null, repairFails: null as string | null }
   const puts: { state: AppState; keepalive: boolean }[] = []
   const api = {
     getState: vi.fn(async () => {
       if (box.loadFails) throw new Error('sin servidor')
+      if (box.problem) throw Object.assign(new Error('unreadable_state'), { code: 'unreadable_state', problem: box.problem })
       return box.server
+    }),
+    repairState: vi.fn(async (_id: string): Promise<unknown> => {
+      if (box.repairFails) throw Object.assign(new Error(box.repairFails), { code: box.repairFails })
+      box.problem = null
+      return { ok: true }
     }),
     putState: vi.fn(async (sent: AppState, keepalive = false): Promise<SaveResult> => {
       puts.push({ state: sent, keepalive })
       if (box.reply === 'failed') return { kind: 'failed' }
+      if (box.reply === 'unreadable') return { kind: 'failed', unreadable: true }
       if (box.reply === 'conflict') return { kind: 'conflict' }
       box.server = { ...sent, rev: sent.rev + 1 }
       return { kind: 'saved', rev: box.server.rev }
@@ -474,4 +481,191 @@ test('Should keep the notice of a change not saved when asked to put news aside'
   await wait(300)
   act(() => result.current.dismissNews())
   expect(result.current.notice).toBe('Could not save your changes')
+})
+
+const PROBLEM: StateProblem = { id: 'p1', kind: 'parts', parts: ['lines'] }
+const UNREADABLE = 'Nothing is saved: doji cannot read state.json.'
+
+const opened = async (problem: StateProblem = PROBLEM) => {
+  const setup = makeApi()
+  setup.box.problem = problem
+  return mount(setup)
+}
+
+test('Should say what is wrong instead of opening settings that cannot be read', async () => {
+  const { result, puts } = await opened()
+  expect(result.current.problem).toEqual(PROBLEM)
+  expect(result.current.state).toBeNull()
+  expect(result.current.loadFailed).toBe(false)
+  await wait(20_000)
+  expect(puts).toEqual([])
+})
+
+test('Should look every five seconds and open by itself once the settings can be read', async () => {
+  const { result, api, box } = await opened()
+  const asked = api.getState.mock.calls.length
+  await wait(5000)
+  expect(api.getState.mock.calls.length).toBe(asked + 1)
+  box.problem = { id: 'p2', kind: 'json', parts: [] }
+  await wait(5000)
+  expect(result.current.problem).toEqual(box.problem)
+  box.problem = null
+  await wait(5000)
+  expect(result.current.problem).toBeNull()
+  expect(result.current.state).toEqual(DEFAULT_STATE)
+})
+
+test('Should leave what is wrong on screen while doji does not answer', async () => {
+  const { result, box } = await opened()
+  box.loadFails = true
+  await wait(5000)
+  expect(result.current.problem).toEqual(PROBLEM)
+  expect(result.current.loadFailed).toBe(false)
+})
+
+test('Should not look at settings that cannot be read while nothing is visible', async () => {
+  const { api } = await opened()
+  const asked = api.getState.mock.calls.length
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  await wait(10_000)
+  expect(api.getState.mock.calls.length).toBe(asked)
+})
+
+test('Should say what is wrong when retrying finds settings that cannot be read', async () => {
+  const setup = makeApi()
+  setup.box.loadFails = true
+  const { result, box } = await mount(setup)
+  box.loadFails = false
+  box.problem = PROBLEM
+  await act(async () => result.current.retry())
+  expect([result.current.problem, result.current.loadFailed]).toEqual([PROBLEM, false])
+})
+
+test('Should tell doji to go on about the problem on screen, and open', async () => {
+  const { result, api } = await opened()
+  await act(async () => result.current.repair())
+  expect(api.repairState.mock.calls).toEqual([['p1']])
+  expect(result.current.problem).toBeNull()
+  expect(result.current.state).toEqual(DEFAULT_STATE)
+})
+
+test('Should show the new problem when the settings changed since the one shown', async () => {
+  const { result, box } = await opened()
+  box.repairFails = 'conflict'
+  box.problem = { id: 'p2', kind: 'json', parts: [] }
+  await act(async () => result.current.repair())
+  expect(result.current.problem?.id).toBe('p2')
+  expect(result.current.repairFailed).toBe(false)
+})
+
+test('Should say when going on did not work, until the problem changes', async () => {
+  const { result, box } = await opened()
+  box.repairFails = 'internal'
+  await act(async () => result.current.repair())
+  expect(result.current.repairFailed).toBe(true)
+  expect(result.current.problem).toEqual(PROBLEM)
+  await wait(5000)
+  expect(result.current.repairFailed).toBe(true)
+  box.problem = { id: 'p2', kind: 'json', parts: [] }
+  await wait(5000)
+  expect(result.current.repairFailed).toBe(false)
+})
+
+test('Should say it is going on while it does, and ask only once', async () => {
+  const setup = makeApi()
+  let answer = () => undefined as void
+  setup.api.repairState.mockImplementation(() => new Promise<void>((done) => (answer = done)))
+  setup.box.problem = PROBLEM
+  const { result, api, box } = await mount(setup)
+  act(() => void result.current.repair())
+  expect(result.current.repairing).toBe(true)
+  act(() => void result.current.repair())
+  expect(api.repairState).toHaveBeenCalledTimes(1)
+  box.problem = null
+  await act(async () => answer())
+  expect([result.current.repairing, result.current.problem]).toEqual([false, null])
+})
+
+test('Should not undo a change made once open with a look asked for before', async () => {
+  const { result, api, box } = await opened()
+  let late = (_state: AppState) => undefined as void
+  api.getState.mockImplementationOnce(() => new Promise<AppState>((done) => (late = done)))
+  await wait(5000)
+  box.problem = null
+  await wait(5000)
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await act(async () => late(DEFAULT_STATE))
+  expect(result.current.state?.theme).toBe('light')
+})
+
+test('Should say in an open page that nothing is saved while the settings cannot be read, until they can', async () => {
+  const { result, box } = await mount()
+  box.problem = PROBLEM
+  await wait(5000)
+  expect([result.current.notice, result.current.unsaved]).toEqual([UNREADABLE, true])
+  expect(result.current.problem).toBeNull()
+  act(() => result.current.dismissNews())
+  expect(result.current.notice).toBe(UNREADABLE)
+  box.problem = null
+  await wait(5000)
+  expect(result.current.notice).toBeNull()
+})
+
+test('Should leave another notice alone when a look at the settings works', async () => {
+  const { result, box } = await mount()
+  box.reply = 'conflict'
+  box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  await wait(5000)
+  expect(result.current.notice).toBe('The settings changed in another tab and were reloaded')
+})
+
+test('Should say that nothing is saved when a save finds settings that cannot be read, until one works', async () => {
+  const { result, box } = await mount()
+  box.reply = 'unreadable'
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect([result.current.notice, result.current.unsaved]).toEqual([UNREADABLE, true])
+  box.reply = 'ok'
+  await wait(5000)
+  expect(result.current.notice).toBeNull()
+  expect(box.server.theme).toBe('light')
+})
+
+test('Should say that nothing is saved when the settings cannot be read after a refused save', async () => {
+  const { result, box } = await mount()
+  box.reply = 'conflict'
+  box.problem = PROBLEM
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect([result.current.notice, result.current.unsaved]).toEqual([UNREADABLE, true])
+})
+
+// As after starting over, once doji restarts before anything else is saved.
+test('Should show settings whose revisions started again', async () => {
+  const setup = makeApi()
+  setup.box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
+  const { result, box, puts } = await mount(setup)
+  box.server = DEFAULT_STATE
+  await wait(5000)
+  expect(result.current.state).toEqual(DEFAULT_STATE)
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect(puts.map((put) => [put.state.symbol, put.state.rev])).toEqual([[DEFAULT_STATE.symbol, 1]])
+})
+
+test('Should keep a change over an answer asked for before the revisions started again', async () => {
+  const setup = makeApi()
+  setup.box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
+  const { result, box, api } = await mount(setup)
+  let late = (_state: AppState) => undefined as void
+  api.getState.mockImplementationOnce(() => new Promise<AppState>((done) => (late = done)))
+  await wait(5000)
+  box.server = DEFAULT_STATE
+  await wait(5000)
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  await act(async () => late(DEFAULT_STATE))
+  expect(result.current.state?.theme).toBe('light')
 })

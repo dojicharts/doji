@@ -81,3 +81,11 @@ test('Should pass on any other failure with its status', async () => {
     'doji answered 502 (unavailable).',
   )
 })
+
+test('Should say to open doji when it cannot read its settings', async () => {
+  const body = { error: 'unreadable_state', problem: { id: 'p1', kind: 'json', parts: [] } }
+  const api = createDojiApi({ baseUrl: BASE, fetch: vi.fn(async () => new Response(JSON.stringify(body), { status: 500 })) })
+  const text = 'doji cannot read its settings (state.json). Open doji to see what is wrong.'
+  await expect(api.getState()).rejects.toThrow(text)
+  await expect(api.saveState(DEFAULT_STATE)).rejects.toThrow(text)
+})

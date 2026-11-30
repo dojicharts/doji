@@ -2877,6 +2877,31 @@ await step('una petición mal formada no tumba el servidor', async () => {
   check(ok.status === 200, 'el servidor dejó de responder')
 })
 
+await step('con un state.json que no puede leer, doji lo dice sin escribir nada y se abre solo cuando vuelve a leerse', async () => {
+  // In a tab of its own: the console of this one is not watched, and the refused reads show up there.
+  const tab = await context.newPage()
+  try {
+    const writes: string[] = []
+    tab.on('request', (request) => {
+      if (request.url().includes('/api/state') && request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`)
+    })
+    const unreadable = { error: 'unreadable_state', problem: { id: 'smoke', kind: 'parts', parts: ['lines'] } }
+    await tab.route('**/api/state', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify(unreadable) }))
+    await tab.goto(url)
+    await tab.getByText('doji cannot read its settings, so it has changed nothing.').waitFor({ timeout: 10_000 })
+    await tab.getByText('doji cannot read all of these parts of state.json: lines.').waitFor({ timeout: 5000 })
+    await tab.getByRole('button', { name: 'Open without what it cannot read' }).waitFor({ timeout: 5000 })
+    await tab.screenshot({ path: join(outDir, 'state-json-ilegible.png') })
+    // Long enough for it to look again.
+    await tab.waitForTimeout(6000)
+    check(writes.length === 0, `escribió sin que nadie lo pidiera: ${writes.join(', ')}`)
+    await tab.unroute('**/api/state')
+    await tab.locator('canvas').first().waitFor({ timeout: 15_000 })
+  } finally {
+    await tab.close()
+  }
+})
+
 await browser.close()
 fakeTelegram.close()
 

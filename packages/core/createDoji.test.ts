@@ -238,3 +238,39 @@ test('Should pass the prices of the live socket on to whoever joins the hub, and
   expect(heard).toMatchObject([[{ symbol: 'AAPL', price: 353.215 }]])
   expect(errors).toEqual([['Could not read a live price from Yahoo:', expect.any(SyntaxError)]])
 })
+
+test('Should refuse settings it cannot read, say what is wrong, and go on only when told to', async () => {
+  const { ask, ports, names } = makeDoji()
+  await ask('PUT', '/api/state', { ...DEFAULT_STATE, symbol: 'KO', notes: { KO: 'n' } })
+  const odd = ((await ports.files.readText('state.json')) ?? '').replace('"theme": "doji"', '"theme": "neon"')
+  await ports.files.write('state.json', odd, { flushed: true })
+  const refused = { status: 500, body: { error: 'unreadable_state', problem: { kind: 'parts', parts: ['theme'] } } }
+  const read = (await ask('GET', '/api/state')) as { body: { problem: { id: string } } }
+  expect(read).toMatchObject(refused)
+  expect(await ask('PUT', '/api/state', { ...DEFAULT_STATE, rev: 2 })).toMatchObject(refused)
+  expect(await ask('PATCH', '/api/state', { rev: 2, changes: { theme: 'light' } })).toMatchObject(refused)
+  expect(await ports.files.readText('state.json')).toBe(odd)
+  expect(names()).toEqual(['state.json'])
+  expect(await ask('PUT', '/api/state/repair', { problem: 'another' })).toMatchObject({ status: 409 })
+  expect(await ask('PUT', '/api/state/repair', { problem: read.body.problem.id })).toEqual({ status: 200, body: { ok: true } })
+  expect(await ask('GET', '/api/state')).toMatchObject({ status: 200, body: { symbol: 'KO', theme: 'doji', notes: { KO: 'n' } } })
+  const copy = names().find((name) => name.startsWith('state.json.bak-')) ?? ''
+  expect(await ports.files.readText(copy)).toBe(odd)
+})
+
+test('Should watch the alerts of the settings it is told to open without a part it cannot read', async () => {
+  const { ask, ports, doji, advance, asked } = makeDoji()
+  const line = { id: 'h', kind: 'hline', pane: 'price', timeframe: 'D', value: 60, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true }
+  await ask('PUT', '/api/state', { ...DEFAULT_STATE, lines: { KO: [line] } })
+  doji.start()
+  await settled()
+  const file = JSON.parse((await ports.files.readText('state.json')) ?? '') as Record<string, unknown>
+  await ports.files.write('state.json', JSON.stringify({ ...file, theme: 'neon', lines: { PEP: [line] } }), { flushed: true })
+  const read = (await ask('GET', '/api/state')) as { body: { problem: { id: string } } }
+  await ask('PUT', '/api/state/repair', { problem: read.body.problem.id })
+  asked.length = 0
+  advance(30_000)
+  await settled()
+  expect(asked.some(({ url }) => url.includes('PEP'))).toBe(true)
+  expect(asked.some(({ url }) => url.includes('symbols=KO'))).toBe(false)
+})

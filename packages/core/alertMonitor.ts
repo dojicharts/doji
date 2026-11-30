@@ -4,7 +4,7 @@ import { afterFiring, expiredAlert, withoutAlert } from '../shared/drawings'
 import { type IndicatorHit, createIndicatorWatcher, indicatorLabel, sessionDayOf, withLivePrice } from '../shared/indicatorAlerts'
 import { tradesEveryDay } from '../shared/symbols'
 import type { AlertEvent, AppState, Drawing, LiveTick, Quote } from '../shared/types'
-import type { SaveOutcome, StateStore } from './stateStore'
+import { type SaveOutcome, type StateStore, isUnreadableState } from './stateStore'
 import { createReturnGuard } from './yahooReturn'
 
 type MonitorDeps = {
@@ -48,7 +48,8 @@ const dayOf = (date: Date): string => `${date.getFullYear()}-${twoDigits(date.ge
 
 type Outcome = { hits: FiredAlert[]; indicatorHits: IndicatorHit[]; events: AlertEvent[]; today: string }
 
-type Recorded = { state: AppState | null; events: AlertEvent[] }
+// `unwritable`: the settings file cannot be read, so nothing can be written down in it.
+type Recorded = { state: AppState | null; events: AlertEvent[]; unwritable?: true }
 
 const firedOn = (hit: FiredAlert, symbol: string, drawing: Drawing, today: string): boolean =>
   hit.symbol === symbol && hit.drawingId === drawing.id && alertLevels(drawing, today, tradesEveryDay(symbol)).some((level) => level === hit.level)
@@ -118,6 +119,9 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
   let joining = false
   const kept = new Map<string, { at: number; daily: DailyCloses | null }>()
   let state: AppState | null = null
+  // Whether the settings have been read in full or told by a save, and how many times they have been told.
+  let known = false
+  let told = 0
   let watched = ''
   let leave: (() => void) | null = null
   let stopPolling: (() => void) | null = null
@@ -163,8 +167,9 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
         const next = afterOutcome(fresh, standing)
         const outcome = await deps.save(next, fresh.rev)
         if (outcome.ok) return { state: { ...next, rev: outcome.rev }, events: due }
-      } catch {
-        continue
+      } catch (error) {
+        // Trying again at once changes nothing about a file that cannot be read.
+        if (isUnreadableState(error)) return { state: null, events: due, unwritable: true }
       }
     }
     return { state: null, events: due }
@@ -206,8 +211,15 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
         }
       })
       const events = [...lineEvents, ...indicatorEvents]
-      const { state: saved, events: due } = await record({ hits, indicatorHits, events, today })
+      const outcome = { hits, indicatorHits, events, today }
+      const { state: saved, events: due, unwritable } = await record(outcome)
       if (saved) stateSaved(saved)
+      else if (unwritable && state) {
+        // Kept in memory, so that it is told once and not at each crossing. The file still says otherwise, and has the
+        // last word once it can be read.
+        known = false
+        watch(afterOutcome(state, standingIn(state, outcome)))
+      }
       if (due.length === 0) return []
       deps.announce(due)
       return due
@@ -247,15 +259,7 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
     joining = false
   }
 
-  const poll = (): void => {
-    const symbols = state ? watchedSymbols(state) : []
-    if (symbols.length === 0) return
-    enqueue(() => deps.quotes(symbols))
-      .then(checkQuotes)
-      .catch(() => undefined)
-  }
-
-  const stateSaved = (next: AppState): void => {
+  const watch = (next: AppState): void => {
     const before = state ? watchedSymbols(state) : []
     guard.startedWatching(watchedSymbols(next).filter((symbol) => !before.includes(symbol)))
     guard.saved(state, next)
@@ -263,9 +267,37 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
     subscribe()
   }
 
+  const stateSaved = (next: AppState): void => {
+    known = true
+    told += 1
+    watch(next)
+  }
+
+  // A save that comes while the file is read tells newer settings than the ones read.
+  const load = async (): Promise<void> => {
+    const before = told
+    try {
+      const read = await deps.read()
+      if (told === before) stateSaved(read)
+    } catch (error) {
+      if (!isUnreadableState(error)) throw error
+      // The alerts in what can be read of the file go on being watched until it is read in full.
+      if (error.readable && !state) watch(error.readable)
+    }
+  }
+
+  const poll = (): void => {
+    if (!known) load().catch(() => undefined)
+    const symbols = state ? watchedSymbols(state) : []
+    if (symbols.length === 0) return
+    enqueue(() => deps.quotes(symbols))
+      .then(checkQuotes)
+      .catch(() => undefined)
+  }
+
   const start = async (): Promise<void> => {
-    stateSaved(await deps.read())
     stopPolling = deps.every(poll, POLL_MS)
+    await load()
   }
 
   const stop = (): void => {

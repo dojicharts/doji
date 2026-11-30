@@ -58,3 +58,45 @@ test('Should keep dialogs and menus on their own surface so they stand out from 
   renderWithTheme(<SearchStyles.Dialog data-testid="dialog" />)
   expect(styleOf('dialog').backgroundColor).toBe('rgb(30, 34, 45)')
 })
+
+// What the style sheets say of an element in one of its states.
+const ruleFor = (testId: string, state: string): CSSStyleDeclaration | undefined => {
+  const classes = screen.getByTestId(testId).className.split(' ')
+  return Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules) as CSSStyleRule[])
+    .filter((rule) => classes.some((name) => rule.selectorText?.includes(`.${name}${state}`)))
+    .map((rule) => rule.style)
+    .at(-1)
+}
+
+test('Should draw the ring of the keyboard around an action button, outside its own colour', () => {
+  renderWithTheme(<Styles.ActionButton data-testid="action" />)
+  expect(ruleFor('action', ':focus-visible')?.getPropertyValue('outline-offset')).toBe('2px')
+})
+
+test('Should dim an action button while it works', () => {
+  renderWithTheme(<Styles.ActionButton data-testid="busy" aria-disabled />)
+  expect(styleOf('busy').opacity).toBe('0.5')
+  expect(styleOf('busy').cursor).toBe('default')
+})
+
+test('Should tell a failure in the colour of danger', () => {
+  renderWithTheme(
+    <>
+      <Styles.MessageText data-testid="plain" />
+      <Styles.MessageText data-testid="failure" $danger />
+    </>,
+  )
+  expect(styleOf('failure').color).toBe('rgb(242, 54, 69)')
+  expect(styleOf('plain').color).not.toBe(styleOf('failure').color)
+})
+
+test('Should scroll a message that does not fit the window, without squeezing what it holds', () => {
+  renderWithTheme(
+    <Styles.ScrollingMessage data-testid="message">
+      <Styles.ActionButton data-testid="inside" />
+    </Styles.ScrollingMessage>,
+  )
+  expect(styleOf('message').overflow).toBe('auto')
+  expect(styleOf('inside').flexShrink).toBe('0')
+})

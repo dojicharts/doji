@@ -16,7 +16,7 @@ import { resolveSymbols } from './resolveSymbols'
 import type { ProfileSource } from './provider/profile'
 import { type Telegram, type TelegramErrorKind, isTelegramError } from './telegram'
 import { type DataProvider, isProviderError } from './provider/yahoo'
-import type { SaveBy, SaveOutcome, StateStore } from './stateStore'
+import { type LocalStateFile, type SaveBy, type SaveOutcome, type StateStore, isUnreadableState } from './stateStore'
 import type { WatchMetrics } from './watchMetrics'
 
 export type ApiRequest = { method: string; path: string; query: URLSearchParams; body: unknown }
@@ -26,7 +26,8 @@ export type ApiResult = { status: number; body: unknown } | { status: 200; image
 type ApiDeps = {
   history: HistoryCache
   provider: DataProvider
-  state: StateStore
+  // Without `repair` there is no file to go on with.
+  state: StateStore & Partial<Pick<LocalStateFile, 'repair'>>
   logos: LogoStore
   earnings: EarningsSource
   telegram: Telegram
@@ -81,6 +82,8 @@ const GOOGLE_STATUS: Record<GoogleErrorKind, number> = {
 }
 
 const failureFor = (error: unknown): ApiResult => {
+  // Not a 409, which a page takes for a newer save to read. Only what is wrong is told, never the settings.
+  if (isUnreadableState(error)) return { status: 500, body: { error: 'unreadable_state', problem: error.problem } }
   if (isTelegramError(error)) return fail(TELEGRAM_STATUS[error.kind], error.kind)
   if (isGoogleError(error)) return fail(GOOGLE_STATUS[error.kind], error.kind)
   if (!isProviderError(error)) return fail(500, 'internal')
@@ -289,6 +292,13 @@ export const createApi = (deps: ApiDeps): Route => {
     'PUT /api/state': async ({ body }) => {
       if (!isWholeState(body)) return fail(400, 'invalid_state')
       return savedAnswer(await receive(deps.state.save(normalizeState(body), body.rev, writerOf(body))))
+    },
+    // PUT, since only the body of a PUT or a PATCH is read.
+    'PUT /api/state/repair': async ({ body }) => {
+      if (!deps.state.repair) return fail(404, 'not_found')
+      const problem = (body as { problem?: unknown } | null)?.problem
+      if (typeof problem !== 'string') return fail(400, 'invalid_problem')
+      return (await deps.state.repair(problem)) ? ok({ ok: true }) : fail(409, 'conflict')
     },
     // Changes go over the settings as the saves received before them leave them, so that none of those is undone.
     'PATCH /api/state': async ({ body }) => {

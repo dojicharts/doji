@@ -21,9 +21,11 @@ type ApiDeps = { baseUrl: string; fetch?: FetchLike }
 const CONFLICT = 409
 const NOT_FOUND = 404
 
-const errorCodeOf = async (response: Response): Promise<string> => {
+const failureOf = async (response: Response): Promise<Error> => {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null
-  return typeof body?.error === 'string' ? body.error : 'no detail'
+  const code = typeof body?.error === 'string' ? body.error : 'no detail'
+  if (code === 'unreadable_state') return new Error('doji cannot read its settings (state.json). Open doji to see what is wrong.')
+  return new Error(`doji answered ${response.status} (${code}).`)
 }
 
 export const isMissingSymbol = (error: unknown): boolean =>
@@ -41,7 +43,7 @@ export const createDojiApi = ({ baseUrl, fetch = globalThis.fetch }: ApiDeps): D
   const read = async <T>(path: string, missing?: string): Promise<T> => {
     const response = await send(path)
     if (response.status === NOT_FOUND && missing) throw Object.assign(new Error(missing), { missing: true })
-    if (!response.ok) throw new Error(`doji answered ${response.status} (${await errorCodeOf(response)}).`)
+    if (!response.ok) throw await failureOf(response)
     return (await response.json()) as T
   }
 
@@ -52,7 +54,7 @@ export const createDojiApi = ({ baseUrl, fetch = globalThis.fetch }: ApiDeps): D
       body: JSON.stringify(state),
     })
     if (response.status === CONFLICT) return 'conflict'
-    if (!response.ok) throw new Error(`doji answered ${response.status} (${await errorCodeOf(response)}).`)
+    if (!response.ok) throw await failureOf(response)
     return 'saved'
   }
 

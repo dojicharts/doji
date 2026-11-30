@@ -1,8 +1,9 @@
 import { mergeOver } from '../shared/mergeState'
 import { holdsLists, normalizeState } from '../shared/normalizeState'
-import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, isWhole, knownOf, unknownOf } from '../shared/stateDoc'
+import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, knownOf, unknownOf, unreadFields } from '../shared/stateDoc'
 import { isRecord } from '../shared/stateShape'
-import type { AppState } from '../shared/types'
+import type { AppState, StateProblem } from '../shared/types'
+import { md5Hex } from './hash'
 import type { Files } from './ports'
 import { newId } from './random'
 
@@ -13,22 +14,45 @@ export type SaveOutcome = { ok: true; rev: number; lineage?: string; superseded?
 // The page a save comes from, and which of that page's sends it is.
 export type SaveBy = { page: string; seq: number }
 
+// The file is not read as settings, and is left as it is. `readable` is what can be read of it, when it has watchlists.
+export type UnreadableState = Error & { problem: StateProblem; readable: AppState | null }
+
+const UNREADABLE_NAME = 'UnreadableState'
+
+export const unreadableState = (problem: StateProblem, readable: AppState | null): UnreadableState =>
+  Object.assign(new Error('unreadable_state'), { problem, readable, name: UNREADABLE_NAME })
+
+export const isUnreadableState = (error: unknown): error is UnreadableState => error instanceof Error && error.name === UNREADABLE_NAME
+
+// Reading and writing reject with an UnreadableState over a file that cannot be read.
 export type StateStore = {
   read: () => Promise<AppState>
   save: (state: AppState, baseRev: number, by?: SaveBy) => Promise<SaveOutcome>
 }
 
 export type LocalStateFile = StateStore & {
-  // Writes settings brought from elsewhere over these, which are copied first.
-  replace: (doc: StateDoc, baseRev: number) => Promise<SaveOutcome>
+  // Writes settings brought from elsewhere over these, which are copied first. Also over a file with nothing that can
+  // be read, but not over one that can be read in part. With the id of a lost file, only over that one.
+  replace: (doc: StateDoc, baseRev: number, lostId?: string) => Promise<SaveOutcome>
   // Keeps settings from elsewhere, as they came, among the copies of what was replaced.
   keepCopy: (text: string) => Promise<void>
   // Null when there is no file, or none that can be read as settings.
   changedAt: () => Promise<number | null>
   // The settings, as read and as the file states them, the time they changed and their lineage as they stand together,
-  // with no save in between. Time and lineage are null while there are no settings. A file that cannot be read in full
-  // is first copied aside and written again with what can be read, under another lineage.
-  snapshot: () => Promise<{ state: AppState; doc: StateDoc; changedAt: number | null; lineage: string | null }>
+  // with no save in between. Time and lineage are null while there are no settings. `lost` says that there is a file,
+  // with nothing in it that can be read, and `lostId` which.
+  snapshot: () => Promise<{
+    state: AppState
+    doc: StateDoc
+    changedAt: number | null
+    lineage: string | null
+    lost: boolean
+    lostId?: string
+  }>
+  // Goes on without what cannot be read, as the person who was shown that problem asked: the file is copied aside, and
+  // then written again with what can be read, under another lineage, or removed when that is nothing. False when the
+  // file has another problem by now, which they have not seen.
+  repair: (id: string) => Promise<boolean>
 }
 
 // The saves a page has written in a row, with nobody else's in between: the revision the first was based on, and the
@@ -68,6 +92,33 @@ const objectIn = (text: string | null): Record<string, unknown> | null => {
   }
 }
 
+// What a file's text says, with the defaults wherever it says nothing.
+const stateIn = (text: string | null): AppState => {
+  try {
+    return normalizeState(text === null ? null : JSON.parse(text))
+  } catch {
+    return normalizeState(null)
+  }
+}
+
+// Null for a file that can be read in full.
+const problemIn = (text: string): StateProblem | null => {
+  // Only made for a file with a problem: every read comes through here.
+  const found = (kind: StateProblem['kind'], parts: string[] = []): StateProblem => ({ id: md5Hex(text), kind, parts })
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return found('json')
+  }
+  if (!holdsLists(raw)) return found('lists')
+  const parts = unreadFields(raw)
+  return parts.length > 0 ? found('parts', parts) : null
+}
+
+const refusal = (problem: StateProblem, text: string): UnreadableState =>
+  unreadableState(problem, problem.kind === 'parts' ? stateIn(text) : null)
+
 // What a write leaves in the file, apart from what the file keeps about itself.
 type Content = { holds: number; fields: Record<string, unknown> }
 
@@ -102,6 +153,12 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
   const replacedPattern = new RegExp(`^${asRegExpText(backupPrefix)}\\d{4}-\\d{2}-\\d{2}-\\d{6}(-\\d+)?$`)
   let queue: Promise<unknown> = Promise.resolve()
   let run: Run | null = null
+  // The revision of the defaults after a start over, while no file has been written since. Counting from 1 again would
+  // pass through revisions pages were already given, which would then take the defaults for old news, or save over them.
+  let startedOver: number | null = null
+
+  const stateOf = (text: string | null): AppState =>
+    text === null && startedOver !== null ? { ...stateIn(null), rev: startedOver } : stateIn(text)
 
   const readText = (): Promise<string | null> => files.readText(file)
 
@@ -111,17 +168,12 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
       () => false,
     )
 
-  const parse = async (text: string | null): Promise<AppState> => {
-    if (text === null) return normalizeState(null)
-    try {
-      return normalizeState(JSON.parse(text))
-    } catch {
-      await files.copy(file, `${file}.corrupt-${now().getTime()}`).catch(() => undefined)
-      return normalizeState(null)
-    }
+  const read = async (): Promise<AppState> => {
+    const text = await readText()
+    const problem = text === null ? null : problemIn(text)
+    if (text !== null && problem) throw refusal(problem, text)
+    return stateOf(text)
   }
-
-  const read = async (): Promise<AppState> => parse(await readText())
 
   // The next copy made at the same second takes a higher number, so it never looks older than the ones before it.
   const replacedName = async (stem: string): Promise<string> => {
@@ -175,17 +227,21 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
 
   // Each state a page sends holds all it sent before. So its newest save may go over its own earlier ones, whatever
   // became of them, and an older one that comes late has nothing to add.
+  // `writesOver` says over which problems of the file this write may go: whatever cannot be read of it is not in what
+  // is written. With `only`, it writes over the file with that problem and no other.
   const persist = async (
     write: (file: Record<string, unknown> | null) => Content,
     baseRev: number,
     replacing: boolean,
-    by?: SaveBy,
+    writesOver: (problem: StateProblem) => boolean,
+    { by, only }: { by?: SaveBy; only?: string } = {},
   ): Promise<SaveOutcome> => {
     const text = await readText()
+    const problem = text === null ? null : problemIn(text)
+    if (only !== undefined && problem?.id !== only) return { ok: false, reason: 'conflict' }
+    if (text !== null && problem && !writesOver(problem)) throw refusal(problem, text)
     const raw = objectIn(text)
-    // Part of it cannot be read, so what is written over it lacks that part.
-    const damaged = raw !== null && !isWhole(raw)
-    const current = await parse(text)
+    const current = stateOf(text)
     const own = runOf(by, baseRev, current.rev)
     if (by && own && by.seq <= own.seq) return { ok: true, rev: current.rev, superseded: true }
     if (baseRev !== current.rev && !own) return { ok: false, reason: 'conflict' }
@@ -196,12 +252,13 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
     const rev = replacing ? Math.max(current.rev + 1, moment.getTime()) : current.rev + 1
     // The lineage names these settings through every write over them. Those written where there were none, or over a
     // part that could not be read, start another, which tells them apart from the ones lost.
-    const lineage = text !== null && holdsSettings(text) && !damaged ? keptIn(text, 'lineage') : newId()
+    const lineage = text !== null && !problem ? keptIn(text, 'lineage') : newId()
     const { holds, fields } = write(raw)
-    if (damaged) await backUpAside(moment)
+    if (problem) await backUpAside(moment)
     else if (text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
     const written = JSON.stringify({ ...fields, rev, savedOn: today, lineage, doji: { holds } }, null, 2)
     await files.write(file, written, { flushed: true })
+    startedOver = null
     run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
     return { ok: true, rev, lineage }
   }
@@ -228,29 +285,46 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
 
   const changedAt = async (): Promise<number | null> => (await onFile()).changedAt
 
-  // A damaged file is written again at once, so that its new lineage says it is no longer what was last synced.
-  const mended = async (): ReturnType<typeof onFile> => {
-    const seen = await onFile()
-    const raw = objectIn(seen.text)
-    if (seen.changedAt === null || raw === null || isWhole(raw)) return seen
-    const { rev } = await parse(seen.text)
-    await persist((current) => brought(docOf(current), current), rev, true)
-    return onFile()
-  }
-
   const snapshot = () =>
     queued(async () => {
-      const { text, changedAt } = await mended()
+      const { text, changedAt } = await onFile()
+      const problem = text === null ? null : problemIn(text)
+      if (text !== null && problem?.kind === 'parts') throw refusal(problem, text)
       const lineage = text === null || changedAt === null ? null : keptIn(text, 'lineage')
-      return { state: await parse(text), doc: docOf(objectIn(text)), changedAt, lineage }
+      const lost = problem ? { lost: true, lostId: problem.id } : { lost: false }
+      return { state: stateOf(text), doc: docOf(objectIn(text)), changedAt, lineage, ...lost }
+    })
+
+  const repair = (id: string): Promise<boolean> =>
+    queued(async () => {
+      const text = await readText()
+      const problem = text === null ? null : problemIn(text)
+      if (text === null || !problem) return true
+      if (problem.id !== id) return false
+      if (problem.kind === 'parts') {
+        const asked = (now: StateProblem) => now.id === id
+        await persist((raw) => brought(docOf(raw), raw), stateIn(text).rev, true, asked)
+      } else {
+        const moment = now()
+        await backUpAside(moment)
+        // From here on this is a computer without settings, whose defaults go nowhere.
+        await files.remove(file)
+        startedOver = Math.max(stateIn(text).rev + 1, moment.getTime())
+        run = null
+      }
+      return true
     })
 
   return {
     read,
-    save: (state, baseRev, by) => queued(() => persist((file) => saved(state, file), baseRev, false, by)),
-    replace: (doc, baseRev) => queued(() => persist((file) => brought(doc, file), baseRev, true)),
+    save: (state, baseRev, by) => queued(() => persist((file) => saved(state, file), baseRev, false, () => false, { by })),
+    replace: (doc, baseRev, lostId) =>
+      queued(() =>
+        persist((file) => brought(doc, file), baseRev, true, (problem) => problem.kind !== 'parts', { only: lostId }),
+      ),
     keepCopy,
     changedAt,
     snapshot,
+    repair,
   }
 }

@@ -28,7 +28,7 @@ import { createYahooSummary } from './provider/yahooSummary'
 import { createQuoteCache } from './quoteCache'
 import { newId, randomBytes } from './random'
 import { createApi } from './routes'
-import { type StateStore, createStateStore } from './stateStore'
+import { type LocalStateFile, type StateStore, createStateStore } from './stateStore'
 import { createTelegram } from './telegram'
 import { createWatchMetrics } from './watchMetrics'
 
@@ -162,12 +162,20 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
     newId,
   })
 
-  const watchedState: StateStore = {
+  const watchedState: StateStore & Pick<LocalStateFile, 'repair'> = {
     read: async () => {
       googleSync.freshen()
       return trackedState.read()
     },
     save: followSaves(trackedState.save, (state) => alertMonitor.stateSaved(state)),
+    repair: async (id) => {
+      const repaired = await stateStore.repair(id)
+      if (repaired) {
+        alertMonitor.stateSaved(await stateStore.read())
+        googleSync.localChanged()
+      }
+      return repaired
+    },
   }
 
   const summary = createYahooSummary({

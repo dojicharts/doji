@@ -257,6 +257,68 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(row('KO Inc.').textContent).toContain(formatPrice(FINNHUB_PRICE, 'KO'))
   })
 
+  // Looks at doji at once, as when the page comes back into view.
+  const look = () => fireEvent(document, new Event('visibilitychange'))
+
+  // doji with settings kept, and its file then changed by hand into text it cannot read.
+  const spoiled = async (change: (text: string) => string) => {
+    const test = await prepare(list('KO'))
+    const { files } = test.platform.ports
+    const whole = (await files.readText('state.json')) ?? ''
+    const text = change(whole)
+    await files.write('state.json', text, { flushed: true })
+    test.show()
+    return { ...test, files, whole, text }
+  }
+
+  test('Should say what it cannot read of the settings, and open by itself once the file is right', async () => {
+    const { files, whole, text } = await spoiled((kept) => kept.replace('"theme": "doji"', '"theme": "neon"'))
+    expect((await screen.findByRole('alert')).textContent).toBe('doji cannot read its settings, so it has changed nothing.')
+    expect(screen.getByText('doji cannot read all of these parts of state.json: theme.')).toBeTruthy()
+    expect(screen.queryByText('chart of KO · 0 alerts')).toBeNull()
+    expect(await files.readText('state.json')).toBe(text)
+    await files.write('state.json', whole, { flushed: true })
+    look()
+    expect(await screen.findByText('chart of KO · 0 alerts')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('Should start over from settings it cannot read when told to, keeping the file', async () => {
+    const { files, text, platform, user } = await spoiled(() => '{ oops')
+    expect(await screen.findByText('state.json is not valid JSON.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(await screen.findByText('chart of AAPL · 0 alerts')).toBeTruthy()
+    const copy = platform.names().find((name) => name.startsWith('state.json.bak-')) ?? ''
+    expect(await files.readText(copy)).toBe(text)
+  })
+
+  test('Should say in an open page that nothing is saved while the file cannot be read', async () => {
+    const { platform } = await setup(list('KO'))
+    const { files } = platform.ports
+    await screen.findByText('chart of KO · 0 alerts')
+    const whole = (await files.readText('state.json')) ?? ''
+    await files.write('state.json', '{ oops', { flushed: true })
+    look()
+    expect(await screen.findByText('Nothing is saved: doji cannot read state.json.')).toBeTruthy()
+    await files.write('state.json', whole, { flushed: true })
+    look()
+    await waitFor(() => expect(screen.queryByText('Nothing is saved: doji cannot read state.json.')).toBeNull())
+  })
+
+  test('Should show an open page the settings doji has once another page starts over', async () => {
+    const { platform, ask } = await setup(list('KO'))
+    await screen.findByText('chart of KO · 0 alerts')
+    await platform.ports.files.write('state.json', '{ oops', { flushed: true })
+    look()
+    await screen.findByText('Nothing is saved: doji cannot read state.json.')
+    // What the button of the other page asks for.
+    const { body } = (await ask('GET', '/api/state')) as { body: { problem: { id: string } } }
+    expect(await ask('PUT', '/api/state/repair', { problem: body.problem.id })).toMatchObject({ status: 200 })
+    look()
+    expect(await screen.findByText('chart of AAPL · 0 alerts')).toBeTruthy()
+    expect(screen.queryByText('Nothing is saved: doji cannot read state.json.')).toBeNull()
+  })
+
   test('Should leave doji once the interface is closed', async () => {
     const { doji, view } = await setup()
     await waitFor(() => expect(doji.hub.size()).toBeGreaterThan(0))

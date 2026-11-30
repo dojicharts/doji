@@ -25,6 +25,7 @@ import { SymbolSearch } from './components/SymbolSearch'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { TimeframePicker } from './components/TimeframePicker'
 import { TopBar } from './components/TopBar'
+import { UnreadableState } from './components/UnreadableState'
 import { Watchlist } from './components/Watchlist'
 import { earningsDay } from './domain/companyProfile'
 import { configFileName, serializeConfig } from './domain/configFile'
@@ -472,7 +473,17 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
 }
 
 export const App = () => {
-  const { state, dispatch, loadFailed, notice, unsaved, retry, replaced, refresh, dismissNews } = useAppState()
+  const { state, dispatch, loadFailed, problem, repair, repairing, repairFailed, notice, unsaved, retry, replaced, refresh, dismissNews } =
+    useAppState()
+
+  if (problem) {
+    return (
+      <ThemeProvider theme={themes.doji}>
+        <GlobalStyle />
+        <UnreadableState problem={problem} busy={repairing} failed={repairFailed} onRepair={repair} />
+      </ThemeProvider>
+    )
+  }
 
   if (loadFailed) {
     return (

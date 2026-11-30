@@ -156,6 +156,7 @@ test.each([
   [{ ...SIGNED_IN, lastSyncAt: null }, 'Not synced yet'],
   [{ ...SIGNED_IN, sync: 'offline' as const }, 'Offline. Your changes stay on this computer and doji will try again.'],
   [{ ...SIGNED_IN, sync: 'failed' as const }, 'Google Drive is not answering. doji will try again.'],
+  [{ ...SIGNED_IN, sync: 'held' as const }, 'Not syncing: doji cannot read state.json.'],
 ])('Should say how the sync stands (%#)', async (status, text) => {
   mount(status)
   expect(await screen.findByText(text)).toBeTruthy()
@@ -314,6 +315,7 @@ test.each([
   ['older', SIGNED_IN, OLDER],
   ['newer', CHOOSE, NEWER],
   ['older', { ...SIGNED_IN, sync: 'offline' as const }, OLDER],
+  ['newer', { ...SIGNED_IN, sync: 'held' as const }, NEWER],
 ] as const)('Should say that another computer has a %s doji (%#)', async (otherDoji, status, text) => {
   mount({ ...status, otherDoji })
   expect(await screen.findByText(text)).toBeTruthy()

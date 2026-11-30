@@ -5,12 +5,12 @@ import { dirname, join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { normalizeState } from '../shared/normalizeState'
 import { completeFields, docOf, driveFileText, unknownOf } from '../shared/stateDoc'
-import { type AppState, DEFAULT_STATE, type HorizontalLine } from '../shared/types'
+import { type AppState, DEFAULT_STATE, type HorizontalLine, type StateProblem } from '../shared/types'
 import { createAlertMonitor } from './alertMonitor'
 import { type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { Drive, DriveFile } from './googleDrive'
 import { createNodeFiles } from '../../apps/server/node/files'
-import { type SaveOutcome, createStateStore } from './stateStore'
+import { type LocalStateFile, type SaveOutcome, createStateStore, unreadableState } from './stateStore'
 import { callbackPage, createGoogleSync, decideSync, driveTextOf, hashOf, summaryOf, trackSaves } from './googleSync'
 
 const NOW = Date.parse('2026-11-27T12:00:00.000Z')
@@ -153,7 +153,7 @@ const fakeAuth = (google: Google, clock: { at: number }) => {
 
 const computer = (google: Google, initial: AppState | null = null, saved: unknown = null, version = '0.1.0') => {
   const clock = { at: NOW }
-  const local = { state: initial, changedAt: initial ? NOW - MINUTE : (null as number | null), refusals: 0, keepFails: false, keeping: undefined as Promise<void> | undefined, reportedTime: undefined as number | undefined, replacing: undefined as Promise<void> | undefined, lineage: initial ? '' : (null as string | null), lineages: 0 }
+  const local = { state: initial, changedAt: initial ? NOW - MINUTE : (null as number | null), refusals: 0, keepFails: false, keeping: undefined as Promise<void> | undefined, reportedTime: undefined as number | undefined, replacing: undefined as Promise<void> | undefined, lineage: initial ? '' : (null as string | null), lineages: 0, problem: null as StateProblem | null }
   const kept: string[] = []
   const copies: AppState[] = []
   const replaced: AppState[] = []
@@ -185,14 +185,21 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
         () => gate.wait(),
       ),
     local: {
-      read,
+      read: async () => {
+        if (local.problem) throw unreadableState(local.problem, null)
+        return read()
+      },
       changedAt: async () => local.reportedTime ?? local.changedAt,
-      snapshot: async () => ({
-        state: await read(),
-        doc: docOf(local.state),
-        changedAt: local.changedAt,
-        lineage: local.changedAt === null ? null : local.lineage,
-      }),
+      snapshot: async () => {
+        if (local.problem) throw unreadableState(local.problem, null)
+        return {
+          state: await read(),
+          doc: docOf(local.state),
+          changedAt: local.changedAt,
+          lineage: local.changedAt === null ? null : local.lineage,
+          lost: false,
+        }
+      },
       keepCopy: async (text) => {
         if (local.keepFails) throw new Error('disk full')
         await local.keeping
@@ -448,7 +455,7 @@ test('Should do nothing without a Google client', async () => {
       replace: async () => ({ ok: true, rev: 2 }),
       keepCopy: async () => undefined,
       changedAt: async () => NOW,
-      snapshot: async () => ({ state: DEFAULT_STATE, doc: docOf(DEFAULT_STATE), changedAt: NOW, lineage: '' }),
+      snapshot: async () => ({ state: DEFAULT_STATE, doc: docOf(DEFAULT_STATE), changedAt: NOW, lineage: '', lost: false }),
     },
     store: { load: async () => ({ email: 'ana@example.com', refreshToken: 'r' }), save: async () => undefined, clear: async () => undefined },
     base: { load: async () => null, save: async () => undefined, clear: async () => undefined },
@@ -2338,6 +2345,8 @@ const onDisk = async (google: Google) => {
   const clock = { at: NOW }
   const record = { saved: null as unknown, refuses: false }
   const synced = { saved: null as unknown }
+  // Runs before each request to Drive answers.
+  const gate = { wait: async () => undefined as void }
   // Starting doji again keeps nothing but the three files.
   const start = () => {
     const store = createStateStore(createNodeFiles(dir), () => new Date(clock.at))
@@ -2345,7 +2354,7 @@ const onDisk = async (google: Google) => {
     const sync = createGoogleSync({
       client: CLIENT,
       auth,
-      makeDrive: (token) => google.drive(token, async () => undefined),
+      makeDrive: (token) => google.drive(token, () => gate.wait()),
       local: store,
       store: {
         load: async () => record.saved,
@@ -2379,7 +2388,7 @@ const onDisk = async (google: Google) => {
   await first.sync.signIn()
   await first.sync.finishSignIn(new URLSearchParams({ code: 'c1', state: 's1' }))
   await first.sync.syncNow()
-  return { file, clock, record, synced, restart: start, ...first }
+  return { file, clock, record, synced, gate, restart: start, ...first }
 }
 
 test.each([
@@ -4056,17 +4065,32 @@ test('Should merge over a real file after a restart, from the copy kept beside i
   expect(await again.sync.status()).toMatchObject({ sync: 'idle', replaced: 'merge' })
 })
 
+// What the person does with the button: go on with what can be read of the file.
+const repair = async (store: LocalStateFile): Promise<void> => {
+  const problem = await store.read().then(
+    () => null,
+    (error: unknown) => (error as { problem: { id: string } }).problem,
+  )
+  expect(await store.repair(problem?.id ?? '')).toBe(true)
+}
+
 test.each([
   ['unreadable drawings', (raw: Record<string, unknown>) => ({ ...raw, lines: 'oops' })],
   ['no drawings left', ({ lines: _lines, ...raw }: Record<string, unknown>) => raw],
-])('Should ask, and leave Drive alone, over a settings file edited by hand with %s', async (_name, damage) => {
+])('Should hold a settings file edited by hand with %s, and ask once told to open without it', async (_name, damage) => {
   const google = fakeGoogle()
   const lines = normalizeState({ lines: { KO: [{ kind: 'hline', id: 'h', pane: 'price', value: 60 }] } }).lines
   const theirs = driveTextOf(stateWith('KO', { lines }))
   google.put(theirs, NOW - MINUTE)
   const pc = await onDisk(google)
-  await writeFile(pc.file, JSON.stringify(damage(JSON.parse(await readFile(pc.file, 'utf8')) as Record<string, unknown>)))
+  const edited = JSON.stringify(damage(JSON.parse(await readFile(pc.file, 'utf8')) as Record<string, unknown>))
+  await writeFile(pc.file, edited)
   pc.clock.at += 2 * MINUTE
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held', choice: null })
+  expect(await readFile(pc.file, 'utf8')).toBe(edited)
+  expect(google.uploads).toEqual([])
+  await repair(pc.store)
   await pc.sync.syncNow()
   expect(await pc.sync.status()).toMatchObject({ sync: 'choose', choice: { local: { drawings: 0 }, drive: { drawings: 1 } } })
   expect(google.uploads).toEqual([])
@@ -4084,7 +4108,7 @@ const withAlertAsText = (text: string): string => text.replace(/"alert": ?true/,
 test.each([
   ['doji signed', false],
   ['an earlier doji left unsigned', true],
-])('Should ask, and leave Drive alone, over an alert written by hand as text in the settings file %s', async (_name, upgraded) => {
+])('Should hold an alert written by hand as text in the settings file %s, and ask once told to go on', async (_name, upgraded) => {
   const google = fakeGoogle()
   const theirs = driveTextOf(stateWith('KO', { lines: armedLine }))
   google.put(theirs, NOW - MINUTE)
@@ -4102,6 +4126,11 @@ test.each([
   await writeFile(first.file, edited)
   const pc = upgraded ? { ...first, ...first.restart() } : first
   pc.clock.at += 2 * MINUTE
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held' })
+  expect(await readFile(pc.file, 'utf8')).toBe(edited)
+  expect(google.uploads).toEqual([])
+  await repair(pc.store)
   await pc.sync.syncNow()
   expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
   expect(google.uploads).toEqual([])
@@ -4122,4 +4151,262 @@ test('Should ask before taking a copy of Drive with an alert written as text, an
   expect(pc.replaced).toEqual([])
   await choose(pc, 'drive')
   expect(pc.kept).toEqual([text])
+})
+
+type OddEdit = { lost: boolean; edit: (raw: Record<string, unknown>) => string }
+
+const lostAs = (edit: OddEdit['edit']): OddEdit => ({ lost: true, edit })
+
+const partialAs = (edit: (raw: Record<string, unknown>) => unknown): OddEdit => ({ lost: false, edit: (raw) => JSON.stringify(edit(raw)) })
+
+const oddEdits: [string, OddEdit][] = [
+  ['text that is not JSON', lostAs(() => '{ oops')],
+  ['an empty object', lostAs(() => '{}')],
+  ['no watchlist', lostAs((raw) => JSON.stringify({ ...raw, watchlists: [] }))],
+  ['drawings it cannot read', partialAs((raw) => ({ ...raw, lines: 'oops' }))],
+  ['a setting gone', partialAs(({ notes: _notes, ...raw }) => raw)],
+  ['a theme it does not know', partialAs((raw) => ({ ...raw, theme: 'neon' }))],
+  [
+    'a list without its symbols',
+    partialAs((raw) => ({ ...raw, watchlists: (raw.watchlists as Record<string, unknown>[]).map(({ items: _items, ...list }) => list) })),
+  ],
+]
+
+const driveStates: [string, (google: Google) => void][] = [
+  ['no file', (google) => void google.files.splice(0)],
+  ['a copy it cannot read', (google) => google.put('garbage', NOW)],
+  ['the copy last synced', () => undefined],
+]
+
+const oddCases = oddEdits.flatMap(([file, odd]) =>
+  driveStates.flatMap(([drive, leave]) =>
+    ['a sync', 'a save'].map((by) => [file, drive, by, odd, leave] as const),
+  ),
+)
+
+const copyTexts = async (file: string): Promise<string[]> => {
+  const copies = (await readdir(dirname(file))).filter((name) => name.includes('.bak-'))
+  return Promise.all(copies.map((name) => readFile(join(dirname(file), name), 'utf8')))
+}
+
+// A computer in step with a copy of Drive, whose settings file a hand then changes.
+const spoiled = async (edit: OddEdit['edit']) => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO', { lines: armedLine, notes: { KO: 'n' } })), NOW - MINUTE)
+  const pc = await onDisk(google)
+  const shown = await pc.saves.read()
+  const whole = await readFile(pc.file, 'utf8')
+  const text = edit(JSON.parse(whole) as Record<string, unknown>)
+  await writeFile(pc.file, text)
+  pc.clock.at += 2 * MINUTE
+  return { google, pc, shown, text, whole }
+}
+
+test.each(oddCases)('Should upload nothing from a file with %s, with Drive holding %s, on %s', async (_file, drive, by, odd, leave) => {
+  const { google, pc, shown, text } = await spoiled(odd.edit)
+  leave(google)
+  const left = google.raw()
+  const restored = odd.lost && drive === 'the copy last synced'
+  if (by === 'a save') {
+    const sent = pc.saves.save({ ...shown, symbol: 'MSFT' }, shown.rev)
+    // A copy brought back first turns the page's save into an old one.
+    if (restored) expect(await sent).toEqual({ ok: false, reason: 'conflict' })
+    else await expect(sent).rejects.toMatchObject({ problem: expect.any(Object) })
+  } else await pc.sync.syncNow()
+  expect(google.uploads).toEqual([])
+  expect(google.raw()).toBe(left)
+  if (restored) {
+    expect(await pc.store.read()).toMatchObject({ symbol: 'KO', lines: armedLine, notes: { KO: 'n' } })
+    expect(await pc.sync.status()).toMatchObject({ sync: 'idle', replaced: 'restored' })
+    expect(await copyTexts(pc.file)).toContain(text)
+  } else {
+    expect(await pc.sync.status()).toMatchObject({ sync: 'held', choice: null })
+    expect(await readFile(pc.file, 'utf8')).toBe(text)
+  }
+})
+
+test.each(oddEdits)('Should go on by itself, with the same lineage and no question, once a file with %s is corrected by hand', async (_name, odd) => {
+  const { google, pc, whole } = await spoiled(odd.edit)
+  const away = google.files.splice(0)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held' })
+  google.files.push(...away)
+  // Corrected, with a change made along the way, which goes to Drive as any other.
+  await writeFile(pc.file, JSON.stringify({ ...(JSON.parse(whole) as object), symbol: 'MSFT' }))
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect((await pc.store.snapshot()).lineage).toBe((JSON.parse(whole) as { lineage: string }).lineage)
+  expect(google.stored()).toBe(driveTextOf(stateWith('MSFT', { lines: armedLine, notes: { KO: 'n' } })))
+})
+
+test('Should leave the sync record as it was while it holds a file with nothing to bring', async () => {
+  const { google, pc } = await spoiled(() => '{ oops')
+  google.files.splice(0)
+  const record = JSON.stringify(pc.record.saved)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held' })
+  // Only where the file in Drive is may have changed.
+  expect({ ...(pc.record.saved as object), fileId: undefined }).toEqual({ ...(JSON.parse(record) as object), fileId: undefined })
+})
+
+test('Should drop a question once the file it was asked about cannot be read', async () => {
+  const { google, pc } = await spoiled(() => JSON.stringify(stateWith('MSFT')))
+  google.put(driveTextOf(stateWith('NVDA')), NOW)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
+  await writeFile(pc.file, '{ oops')
+  google.put('garbage', NOW)
+  pc.clock.at += 2 * MINUTE
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held', choice: null })
+  expect(google.uploads).toEqual([])
+})
+
+test('Should drop a question once the file turns out to be only partly readable', async () => {
+  const { google, pc } = await spoiled(() => JSON.stringify(stateWith('MSFT')))
+  google.put(driveTextOf(stateWith('NVDA')), NOW)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'choose' })
+  await writeFile(pc.file, JSON.stringify({ ...stateWith('MSFT'), lines: 'oops' }))
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held', choice: null })
+  expect(google.uploads).toEqual([])
+})
+
+test('Should arm no retry for a file it holds, and look again when asked', async () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
+  const pc = computer(google)
+  await pc.signIn()
+  google.box.down = 'unavailable'
+  await pc.sync.syncNow()
+  expect(pc.delays()).toContain(30_000)
+  google.box.down = null
+  pc.local.problem = { id: 'p', kind: 'parts', parts: ['lines'] }
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held' })
+  expect(pc.delays()).toEqual([5 * MINUTE])
+  pc.local.problem = null
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+})
+
+test('Should bring back the copy of Drive over a file with nothing to read, though it equals what little is read', async () => {
+  const google = fakeGoogle()
+  const theirs = driveTextOf(DEFAULT_STATE)
+  google.put(theirs, NOW - MINUTE)
+  const pc = await onDisk(google)
+  const text = '{"version":1,"watchlists":[]}'
+  await writeFile(pc.file, text)
+  pc.clock.at += 2 * MINUTE
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', replaced: 'restored' })
+  expect(JSON.parse(await readFile(pc.file, 'utf8'))).toMatchObject({ watchlists: DEFAULT_STATE.watchlists })
+  expect(await copyTexts(pc.file)).toContain(text)
+  expect(google.uploads).toEqual([])
+})
+
+test('Should upload what it opens without once told to, when Drive has no copy', async () => {
+  const { google, pc } = await spoiled((raw) => JSON.stringify({ ...raw, lines: 'oops' }))
+  google.files.splice(0)
+  await pc.sync.syncNow()
+  expect(google.uploads).toEqual([])
+  await repair(pc.store)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.stored()).toBe(driveTextOf(stateWith('KO', { notes: { KO: 'n' } })))
+})
+
+test.each([
+  ['no file', (google: Google) => void google.files.splice(0)],
+  ['a copy it cannot read', (google: Google) => google.put('garbage', NOW)],
+])('Should upload no defaults after starting over, with Drive holding %s', async (_name, leave) => {
+  const { google, pc } = await spoiled(() => '{ oops')
+  leave(google)
+  const left = google.raw()
+  await pc.sync.syncNow()
+  await repair(pc.store)
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
+  expect(google.uploads).toEqual([])
+  expect(google.raw()).toBe(left)
+})
+
+test.each(oddEdits.filter(([, odd]) => odd.lost))('Should leave alone a file with %s that is corrected while the copy of Drive is on its way', async (_name, odd) => {
+  const { google, pc, whole } = await spoiled(odd.edit)
+  google.put(driveTextOf(stateWith('NVDA')), NOW)
+  const corrected = JSON.stringify({ ...(JSON.parse(whole) as object), symbol: 'MSFT' })
+  let asked = 0
+  // The second request is the download, which comes after the file has been looked at.
+  pc.gate.wait = async () => {
+    asked += 1
+    if (asked === 2) await writeFile(pc.file, corrected)
+  }
+  await pc.sync.syncNow()
+  expect(await readFile(pc.file, 'utf8')).toBe(corrected)
+  expect((await pc.sync.status()).replaced).not.toBe('restored')
+  expect(google.uploads).toEqual([])
+})
+
+test.each([
+  ['no file', (google: Google) => void google.files.splice(0)],
+  ['a copy it cannot read', (google: Google) => google.put('garbage', NOW)],
+])('Should look at Drive once a minute, not at each refused save, over a lost file with Drive holding %s', async (_name, leave) => {
+  const { google, pc, shown } = await spoiled(() => '{ oops')
+  leave(google)
+  let requests = 0
+  pc.gate.wait = async () => {
+    requests += 1
+  }
+  const save = () => expect(pc.saves.save(shown, shown.rev)).rejects.toThrow()
+  await save()
+  const oneLook = requests
+  expect(oneLook).toBeGreaterThan(0)
+  // Two minutes of a page that tries again every five seconds.
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    pc.clock.at += 5_000
+    await save()
+  }
+  expect(requests).toBeLessThanOrEqual(3 * oneLook)
+  // A copy that turns up is still brought back.
+  google.files.splice(0)
+  google.files.push({ id: 'file-9', folderId: 'folder-1', text: '', changedAt: NOW, trashed: false })
+  google.put(driveTextOf(stateWith('NVDA')), NOW)
+  pc.clock.at += 2 * MINUTE
+  await pc.saves.save(shown, shown.rev)
+  expect(await pc.store.read()).toMatchObject({ symbol: 'NVDA' })
+})
+
+test('Should look at Drive before the first save over a file that has just turned out lost', async () => {
+  const { google, pc, shown } = await spoiled((raw) => JSON.stringify(raw))
+  await pc.sync.syncNow()
+  await writeFile(pc.file, '{ oops')
+  google.put(driveTextOf(stateWith('NVDA')), NOW)
+  // Drive was looked at a moment ago.
+  expect(await pc.saves.save(shown, shown.rev)).toEqual({ ok: false, reason: 'conflict' })
+  expect(await pc.store.read()).toMatchObject({ symbol: 'NVDA' })
+})
+
+test.each(oddEdits)('Should say that a file with %s is what keeps it from syncing while Google cannot be reached', async (_name, odd) => {
+  const { google, pc, text } = await spoiled(odd.edit)
+  google.box.down = 'offline'
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held', choice: null })
+  expect(await readFile(pc.file, 'utf8')).toBe(text)
+  google.box.down = null
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject(odd.lost ? { sync: 'idle', replaced: 'restored' } : { sync: 'held' })
+  expect(google.uploads).toEqual([])
+})
+
+test('Should try again, though it holds, when Google could not be reached over a file with nothing to read', async () => {
+  const google = fakeGoogle()
+  google.put(driveTextOf(stateWith('KO')), NOW - MINUTE)
+  const pc = computer(google)
+  await pc.signIn()
+  pc.local.problem = { id: 'l', kind: 'json', parts: [] }
+  google.box.down = 'unavailable'
+  await pc.sync.syncNow()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'held' })
+  expect(pc.delays()).toContain(30_000)
 })

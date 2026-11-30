@@ -20,7 +20,7 @@ const OTHER_DOJI = {
   older: 'Another of your computers has an older doji. Update it: until then it can drop what it does not know.',
 }
 
-const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline', 'failed']
+const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline', 'failed', 'held']
 
 // What a person does to a menu on moving or using it.
 const HANDS = ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']
@@ -58,6 +58,7 @@ const syncLine = ({ sync, lastSyncAt }: GoogleStatus): ReactNode => {
   if (sync === 'syncing') return 'Syncing…'
   if (sync === 'offline') return 'Offline. Your changes stay on this computer and doji will try again.'
   if (sync === 'failed') return 'Google Drive is not answering. doji will try again.'
+  if (sync === 'held') return 'Not syncing: doji cannot read state.json.'
   if (!lastSyncAt) return 'Not synced yet'
   // The time moves on with the looks doji takes on its own, which are not to be read out.
   return (
@@ -281,7 +282,7 @@ export const GooglePanel = ({ api: given, openPage = openInNewTab, asking, told 
           <Styles.MenuNote>The other copy is kept as a backup.</Styles.MenuNote>
         </Styles.Question>
       )}
-      {(status.sync === 'idle' || status.sync === 'syncing' || status.sync === 'offline' || status.sync === 'failed') && (
+      {(status.sync === 'idle' || status.sync === 'syncing' || status.sync === 'offline' || status.sync === 'failed' || status.sync === 'held') && (
         <>
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
           <Styles.MenuNote role="status">{syncLine(syncing ? { ...status, sync: 'syncing' } : status)}</Styles.MenuNote>

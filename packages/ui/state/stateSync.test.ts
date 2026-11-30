@@ -17,7 +17,7 @@ const makeSync = () => {
       new Promise<SaveResult>((resolve) => puts.push({ state: sent, keepalive, bases, link, resolve })),
     onSaved: () => events.push('saved'),
     onConflict: () => events.push('conflict'),
-    onFailed: () => events.push('failed'),
+    onFailed: (unreadable) => events.push(unreadable ? 'unreadable' : 'failed'),
     setTimer: (run, ms) => {
       const timer = { run, ms, cancelled: false }
       timers.push(timer)
@@ -339,4 +339,17 @@ test('Should save again at once after a fresh state, whatever was overtaken befo
   fire()
   expect(puts[2].state).toMatchObject({ symbol: 'NVDA', rev: 9 })
   expect(puts[2].bases).toEqual([fresh])
+})
+
+test('Should say that a save failed over settings doji cannot read, and try it again', async () => {
+  const { sync, puts, events, fire, answer, pendingTimer } = makeSync()
+  sync.loaded(state('AAPL'))
+  sync.changed(state('KO'))
+  fire()
+  await answer(0, { kind: 'failed', unreadable: true })
+  expect(events).toEqual(['unreadable'])
+  expect(pendingTimer()?.ms).toBe(5000)
+  fire()
+  expect(puts[1].state.symbol).toBe('KO')
+  expect(sync.hasUnsaved()).toBe(true)
 })
