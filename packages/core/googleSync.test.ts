@@ -807,6 +807,109 @@ test('Should say when Google is not answering and try again', async () => {
   expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
 })
 
+// Holds the requests to Drive from the given one on, counting from now, until `open` is called.
+const holdDrive = (pc: ReturnType<typeof computer>, from = 1) => {
+  let open: () => void = () => undefined
+  const shut = new Promise<void>((done) => (open = done))
+  let calls = 0
+  pc.gate.wait = () => ((calls += 1) >= from ? shut : Promise.resolve())
+  return async () => {
+    open()
+    await idle()
+  }
+}
+
+test('Should not say it is syncing while a look moves nothing', async () => {
+  const { pc } = await synced()
+  const open = holdDrive(pc)
+  await pc.fire(5 * MINUTE)
+  pc.clock.at = NOW + MINUTE
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+  await open()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+})
+
+test('Should go on saying it is offline while it tries again', async () => {
+  const { google, pc } = await synced()
+  google.box.down = 'offline'
+  await pc.sync.syncNow()
+  const open = holdDrive(pc)
+  await pc.fire(30_000)
+  expect(await pc.sync.status()).toMatchObject({ sync: 'offline' })
+  await open()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'offline' })
+})
+
+test.each([
+  ['an upload', (pc: ReturnType<typeof computer>) => pc.edit('MSFT', NOW + MINUTE)],
+  ['a download', (_pc: ReturnType<typeof computer>, google: Google) => google.put(driveTextOf(stateWith('NVDA')), NOW + MINUTE)],
+])('Should say it is syncing once %s has taken a second', async (_name, change) => {
+  const { google, pc } = await synced()
+  change(pc, google)
+  // The first request looks at the file, and the second one moves the settings.
+  const open = holdDrive(pc, 2)
+  await pc.fire(5 * MINUTE)
+  pc.clock.at = NOW + 999
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+  pc.clock.at = NOW + 1_000
+  expect(await pc.sync.status()).toMatchObject({ sync: 'syncing' })
+  await open()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+})
+
+test('Should count the second of a download together with the upload that follows it', async () => {
+  const { google, pc } = await synced()
+  // Both sides changed, so this look brings Drive's copy and sends back the two together.
+  google.put(driveTextOf(stateWith('KO', { notes: { KO: 'from the other computer' } })), NOW + MINUTE)
+  pc.edit('MSFT', NOW + MINUTE)
+  const opens: (() => void)[] = []
+  pc.gate.wait = () => new Promise<void>((done) => opens.push(done))
+  await pc.fire(3_000)
+  // The look at the file, then the download, and the upload is the third request.
+  opens[0]()
+  await idle()
+  pc.clock.at = NOW + 600
+  opens[1]()
+  await idle()
+  expect(opens).toHaveLength(3)
+  pc.clock.at = NOW + 1_000
+  expect(await pc.sync.status()).toMatchObject({ sync: 'syncing' })
+  opens[2]()
+  await idle()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+})
+
+test('Should stop saying it is syncing when a slow upload fails', async () => {
+  const { google, pc } = await synced()
+  pc.edit('MSFT', NOW + MINUTE)
+  const open = holdDrive(pc, 2)
+  await pc.fire(3_000)
+  pc.clock.at = NOW + MINUTE
+  google.box.down = 'offline'
+  await open()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'offline' })
+})
+
+test('Should say it is syncing from the moment someone asks for a sync', async () => {
+  const { pc } = await synced()
+  const open = holdDrive(pc)
+  const asked = pc.sync.syncNow()
+  await idle()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'syncing' })
+  await open()
+  expect(await asked).toMatchObject({ sync: 'idle' })
+})
+
+test('Should say it is syncing from the moment the question is answered', async () => {
+  const { pc } = await differing()
+  const open = holdDrive(pc)
+  const answered = choose(pc, 'local')
+  await idle()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'syncing' })
+  await open()
+  expect(await answered).toMatchObject({ sync: 'idle' })
+})
+
 test('Should get a new access token only when the last one is about to expire', async () => {
   const { google, pc } = await synced()
   pc.clock.at = NOW + 59 * MINUTE - 1
