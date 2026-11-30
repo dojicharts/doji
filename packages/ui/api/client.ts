@@ -4,7 +4,7 @@ import { MAX_METRICS_SYMBOLS } from '../../shared/limits'
 import { type CalendarAnswer, askInBatches } from '../../shared/earningsCalendarBatches'
 import { changesSinceAny } from '../../shared/stateChanges'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
-import type { AlertEvent, AppState, CompanyProfile, Earnings, History, LiveTick, NewsItem, Quote, SymbolInfo } from '../../shared/types'
+import type { AlertEvent, AppState, CompanyProfile, Earnings, History, LiveTick, NewsItem, Quote, StateProblem, SymbolInfo } from '../../shared/types'
 import type { SaveLink, SaveResult } from '../state/stateSync'
 
 // A request in the terms of doji's API. The body is JSON text.
@@ -30,9 +30,13 @@ export type Connection = {
   openAlerts: OpenAlerts
 }
 
-export type ApiError = Error & { code: string }
+// `problem` says what doji cannot read of its settings, when that is why it refuses.
+export type ApiError = Error & { code: string; problem?: StateProblem }
 
-const apiError = (code: string): ApiError => Object.assign(new Error(code), { code })
+const apiError = (code: string, problem?: StateProblem): ApiError =>
+  Object.assign(new Error(code), { code, ...(problem ? { problem } : {}) })
+
+const UNREADABLE = 'unreadable_state'
 
 export const isApiError = (error: unknown): error is ApiError =>
   error instanceof Error && typeof (error as { code?: unknown }).code === 'string'
@@ -58,12 +62,12 @@ export type GoogleSummary = { lists: number; symbols: number; drawings: number; 
 export type GoogleStatus = {
   configured: boolean
   email: string | null
-  sync: 'signedOut' | 'waiting' | 'idle' | 'syncing' | 'offline' | 'failed' | 'expired' | 'choose'
+  sync: 'signedOut' | 'waiting' | 'idle' | 'syncing' | 'offline' | 'failed' | 'expired' | 'choose' | 'held'
   signInUrl: string | null
   lastSyncAt: string | null
   choice: { id: string; local: GoogleSummary; drive: GoogleSummary } | null
   replacedRev: number | null
-  replaced: 'copy' | 'merge' | null
+  replaced: 'copy' | 'merge' | 'restored' | null
   otherDoji: 'newer' | 'older' | null
 }
 
@@ -78,6 +82,10 @@ export type GoogleApi = {
 const RELOAD_NOTICES = {
   copy: { seen: 'Your settings were replaced by the copy in Google Drive.', refused: 'Replaced by Google Drive. Last change not saved.' },
   merge: { seen: 'Your settings were merged with the changes in Google Drive.', refused: 'Merged with Google Drive. Last change not saved.' },
+  restored: {
+    seen: 'Unreadable settings were replaced by the copy in Google Drive.',
+    refused: 'Restored from Google Drive. Last change not saved.',
+  },
 }
 
 // Why the settings now at `rev` differ from those last seen at `since`, when Google Drive changed them in between.
@@ -102,6 +110,9 @@ export type DojiClient = {
   getState: () => Promise<AppState>
   // Never rejects: the result tells what became of the save.
   putState: (state: AppState, keepalive?: boolean, bases?: AppState[], link?: SaveLink) => Promise<SaveResult>
+  // Has doji go on without what it cannot read of its settings, as asked about that problem. Rejects with the code
+  // conflict when there is another by now.
+  repairState: (problem: string) => Promise<unknown>
   getHistory: (symbol: string) => Promise<History>
   getKeptHistory: (symbol: string) => Promise<History>
   getQuotes: (symbols: string[]) => Promise<Quote[]>
@@ -153,8 +164,8 @@ export const createDojiClient = (connection: Connection): DojiClient => {
   const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const answer = await send({ method, path, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     if (!isOk(answer.status)) {
-      const code = (answer.body as { error?: unknown } | null)?.error
-      throw apiError(typeof code === 'string' ? code : 'unavailable')
+      const { error: code, problem } = (answer.body ?? {}) as { error?: unknown; problem?: StateProblem }
+      throw apiError(typeof code === 'string' ? code : 'unavailable', code === UNREADABLE ? problem : undefined)
     }
     return answer.body as T
   }
@@ -165,6 +176,7 @@ export const createDojiClient = (connection: Connection): DojiClient => {
     try {
       const answer = await connection.send({ path: '/api/state', ...saveRequest(state, keepalive, bases, connection.leavingBytes, link) })
       if (answer.status === 409) return { kind: 'conflict' }
+      if ((answer.body as { error?: unknown } | null)?.error === UNREADABLE) return { kind: 'failed', unreadable: true }
       const rev = (answer.body as { rev?: unknown } | null)?.rev
       if (!isOk(answer.status) || typeof rev !== 'number' || !Number.isInteger(rev)) return { kind: 'failed' }
       return { kind: 'saved', rev }
@@ -176,6 +188,7 @@ export const createDojiClient = (connection: Connection): DojiClient => {
   return {
     getState: () => get('/api/state'),
     putState,
+    repairState: (problem) => request('PUT', '/api/state/repair', { problem }),
     getHistory: (symbol) => get(`/api/history?symbol=${encodeURIComponent(symbol)}`),
     getKeptHistory: (symbol) => get(`/api/history?symbol=${encodeURIComponent(symbol)}&cached=1`),
     getQuotes: (symbols) => get(`/api/quotes?symbols=${symbols.map(encodeURIComponent).join(',')}`),

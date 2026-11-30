@@ -51,7 +51,7 @@ Todo se guarda en la carpeta `data/`, que no se versiona:
 | Archivo | Qué guarda |
 |---|---|
 | `data/state.json` | Tu configuración: listas, dibujos, alertas, notas y posiciones. Es lo que hay que copiar para tener una copia de seguridad. |
-| `data/state.json.bak-*` | Copias automáticas: una por día, de los últimos siete días, y aparte las diez últimas copias que doji descarta al sincronizar con Google Drive. |
+| `data/state.json.bak-*` | Copias automáticas: una por día, de los últimos siete días, y aparte las diez últimas con la hora: las que doji descarta al sincronizar con Google Drive y las de un `state.json` que no podía leer. |
 | `data/telegram.json`, `data/backup.json` | Las claves de Telegram y las de las fuentes de reserva. Ni se exportan ni se suben a Google Drive. |
 | `data/google.json` | Tu sesión de Google, si guardas la configuración en Drive. Solo se envía a Google y nunca se sube. |
 | `data/google-synced.json` | Las dos últimas copias de Drive, para mezclar los cambios de varios ordenadores. Nunca se sube. |

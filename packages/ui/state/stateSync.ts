@@ -1,6 +1,7 @@
 import type { AppState } from '../../shared/types'
 
-export type SaveResult = { kind: 'saved'; rev: number } | { kind: 'conflict' } | { kind: 'failed' }
+// `unreadable`: nothing is saved while doji cannot read its settings.
+export type SaveResult = { kind: 'saved'; rev: number } | { kind: 'conflict' } | { kind: 'failed'; unreadable?: true }
 
 // The page a save comes from, and which of that page's sends it is.
 export type SaveLink = { page: string; seq: number }
@@ -18,7 +19,7 @@ type SyncDeps = {
   put: (state: AppState, keepalive: boolean, bases: AppState[], link: SaveLink) => Promise<SaveResult>
   onSaved: () => void
   onConflict: () => void
-  onFailed: () => void
+  onFailed: (unreadable: boolean) => void
   setTimer: (run: () => void, ms: number) => unknown
   clearTimer: (timer: unknown) => void
   delayMs: number
@@ -66,7 +67,7 @@ export const createStateSync = (deps: SyncDeps): StateSync => {
       return
     }
     if (result.kind === 'failed') {
-      deps.onFailed()
+      deps.onFailed(result.unreadable === true)
       schedule(deps.retryMs)
       return
     }

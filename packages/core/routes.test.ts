@@ -1,13 +1,13 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { expect, test } from 'vitest'
-import { type AppState, type CompanyProfile, DEFAULT_STATE, type History } from '../shared/types'
+import { type AppState, type CompanyProfile, DEFAULT_STATE, type History, type StateProblem } from '../shared/types'
 import { type DataProvider, providerError } from './provider/yahoo'
 import { BACKUP_SOURCES, type BackupSourceId } from '../shared/backupSources'
 import { googleError } from './googleAuth'
 import type { GoogleStatus, GoogleSync } from './googleSync'
 import { type ApiResult, createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
-import type { SaveOutcome, StateStore } from './stateStore'
+import { type LocalStateFile, type SaveOutcome, type StateStore, unreadableState } from './stateStore'
 import { type Telegram, isTelegramError, telegramError as telegramFailure } from './telegram'
 
 const EMPTY_PROFILE: CompanyProfile = {
@@ -52,7 +52,7 @@ type Overrides = {
   search?: DataProvider['search']
   quotes?: DataProvider['quotes']
   google?: GoogleSync
-  state?: StateStore
+  state?: StateStore & Partial<Pick<LocalStateFile, 'repair'>>
 }
 
 const makeApi = (over: Overrides = {}) => {
@@ -856,4 +856,52 @@ test('Should still answer a read of the state after a save that failed', async (
   fail()
   expect(await saving).toEqual({ status: 500, body: { error: 'internal' } })
   expect(await reading).toEqual({ status: 200, body: DEFAULT_STATE })
+})
+
+const PROBLEM: StateProblem = { id: 'p1', kind: 'parts', parts: ['lines'] }
+
+const unreadable = (repair?: LocalStateFile['repair']): StateStore & Partial<Pick<LocalStateFile, 'repair'>> => {
+  const refuse = async (): Promise<never> => {
+    throw unreadableState(PROBLEM, { ...DEFAULT_STATE, notes: { KO: 'private' } })
+  }
+  return { read: refuse, save: refuse, ...(repair ? { repair } : {}) }
+}
+
+test.each<[string, unknown]>([
+  ['GET', null],
+  ['PUT', { ...DEFAULT_STATE, rev: 1 }],
+  ['PATCH', { rev: 1, changes: { theme: 'light' } }],
+])('Should answer a %s of settings it cannot read with what is wrong, and nothing of them', async (method, body) => {
+  const { call } = makeApi({ state: unreadable() })
+  expect(await call(method, '/api/state', body)).toEqual({ status: 500, body: { error: 'unreadable_state', problem: PROBLEM } })
+})
+
+test('Should go on with settings it cannot read when told which problem it is about', async () => {
+  const asked: string[] = []
+  const repair = async (id: string) => {
+    asked.push(id)
+    return id === 'p1'
+  }
+  const { call } = makeApi({ state: unreadable(repair) })
+  expect(await call('PUT', '/api/state/repair', { problem: 'p1' })).toEqual({ status: 200, body: { ok: true } })
+  expect(await call('PUT', '/api/state/repair', { problem: 'p0' })).toEqual({ status: 409, body: { error: 'conflict' } })
+  expect(asked).toEqual(['p1', 'p0'])
+})
+
+test.each([null, {}, { problem: 1 }, 'p1'])('Should refuse to go on when the answer is %j', async (body) => {
+  const asked: string[] = []
+  const { call } = makeApi({ state: unreadable(async (id) => asked.push(id) > 0) })
+  expect(await call('PUT', '/api/state/repair', body)).toEqual({ status: 400, body: { error: 'invalid_problem' } })
+  expect(asked).toEqual([])
+})
+
+test('Should offer no way to go on over a store that has none, and say when it fails', async () => {
+  const none = makeApi({ state: unreadable() })
+  expect(await none.call('PUT', '/api/state/repair', { problem: 'p1' })).toEqual({ status: 404, body: { error: 'not_found' } })
+  const failing = makeApi({
+    state: unreadable(async () => {
+      throw new Error('disk full')
+    }),
+  })
+  expect(await failing.call('PUT', '/api/state/repair', { problem: 'p1' })).toEqual({ status: 500, body: { error: 'internal' } })
 })

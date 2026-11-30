@@ -3,7 +3,7 @@ import { type AppState, DEFAULT_STATE, type TrendLine } from '../../shared/types
 import { googleReloadNotice as reloadNotice } from './client'
 import { createHttpClient } from './httpClient'
 
-const { getHistory, getKeptHistory, getWatchMetrics, putState, resolveSymbols, google: googleApi } = createHttpClient()
+const { getState, getHistory, getKeptHistory, getWatchMetrics, putState, repairState, resolveSymbols, google: googleApi } = createHttpClient()
 
 const googleReloadNotice = (rev: number, since: number, refused: boolean) => reloadNotice(googleApi, rev, since, refused)
 
@@ -218,4 +218,38 @@ test.each([
 test('Should say nothing about a reload when it cannot ask', async () => {
   vi.stubGlobal('fetch', reply(404, { error: 'not_found' }))
   expect(await googleReloadNotice(8, 7, true)).toBeNull()
+})
+
+const PROBLEM = { id: 'p1', kind: 'parts', parts: ['lines'] }
+
+test('Should say with an error what doji cannot read of its settings', async () => {
+  vi.stubGlobal('fetch', reply(500, { error: 'unreadable_state', problem: PROBLEM }))
+  await expect(getState()).rejects.toMatchObject({ code: 'unreadable_state', problem: PROBLEM })
+  vi.stubGlobal('fetch', reply(500, { error: 'internal', problem: PROBLEM }))
+  expect(await getState().catch((error: object) => 'problem' in error)).toBe(false)
+})
+
+test('Should tell apart a save that failed over settings doji cannot read', async () => {
+  vi.stubGlobal('fetch', reply(500, { error: 'unreadable_state', problem: PROBLEM }))
+  expect(await putState(DEFAULT_STATE)).toEqual({ kind: 'failed', unreadable: true })
+  vi.stubGlobal('fetch', reply(500, { error: 'internal' }))
+  expect(await putState(DEFAULT_STATE)).toStrictEqual({ kind: 'failed' })
+})
+
+test('Should tell doji to go on, about the problem it showed', async () => {
+  const fetchMock = reply(200, { ok: true })
+  vi.stubGlobal('fetch', fetchMock)
+  await repairState('p1')
+  const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+  expect([path, init.method, init.body]).toEqual(['/api/state/repair', 'PUT', '{"problem":"p1"}'])
+  vi.stubGlobal('fetch', reply(409, { error: 'conflict' }))
+  await expect(repairState('p1')).rejects.toMatchObject({ code: 'conflict' })
+})
+
+test.each([
+  [false, 'Unreadable settings were replaced by the copy in Google Drive.'],
+  [true, 'Restored from Google Drive. Last change not saved.'],
+])('Should say that Drive brought back settings that could not be read (refused: %s)', async (refused, text) => {
+  vi.stubGlobal('fetch', reply(200, { replacedRev: 8, replaced: 'restored' }))
+  expect(await googleReloadNotice(8, 7, refused)).toBe(text)
 })

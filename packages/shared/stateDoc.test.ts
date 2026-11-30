@@ -10,6 +10,7 @@ import {
   madeOf,
   otherDojiOf,
   sameContent,
+  unreadFields,
   withUnknownFrom,
   withoutStrays,
   writerOf,
@@ -244,4 +245,128 @@ test.each([
   ['an earlier format', { format: STATE_FORMAT - 1, version: '2.0.0' }, 'older'],
 ] as const)('Should compare a writer with this doji: %s', (_name, writer, expected) => {
   expect(otherDojiOf(writer, '0.9.0')).toBe(expected)
+})
+
+test.each<[string, (file: Record<string, unknown>) => unknown, string[]]>([
+  ['nothing when all of it is read', (file) => file, []],
+  ['one setting', (file) => ({ ...file, lines: 'x' }), ['lines']],
+  ['a setting that is gone', ({ notes: _notes, ...file }) => file, ['notes']],
+  ['several settings, as the file names them', (file) => ({ ...file, theme: 'neon', shareHoldings: 'yes' }), ['theme', 'shareHoldings']],
+  ['the setting around a value it cannot read', (file) => ({ ...file, indicators: { sma: 'x' } }), ['indicators']],
+  ['the lists, and with them the one on screen', (file) => ({ ...file, watchlists: [] }), ['watchlists', 'activeWatchlistId']],
+  ['nothing of a field it does not know', (file) => ({ ...file, future: { a: 1 } }), []],
+  ['nothing of newer content', (file) => ({ ...file, lines: 'x', doji: { holds: STATE_FORMAT + 1 } }), []],
+])('Should name %s among what it cannot read', (_name, damage, names) => {
+  const file = JSON.parse(JSON.stringify(damage(rich()))) as unknown
+  expect(unreadFields(file).sort()).toEqual([...names].sort())
+  expect(isWhole(file)).toBe(names.length === 0)
+})
+
+test.each([null, [], 'text', 5])('Should name nothing in %j, which holds no settings at all', (raw) => {
+  expect(unreadFields(raw)).toEqual([])
+  expect(isWhole(raw)).toBe(false)
+})
+
+const listItem = (file: Fields) => (firstList(file).items as Fields[])[0]
+const tickerItem = (file: Fields) => (file.ticker as { items: Fields[] }).items[0]
+const firstFilter = (file: Fields) => (file.filters as Fields[])[0]
+
+// What doji writes in every entry: a signed file without one of these was changed by hand, and reading it would put the
+// default in its place.
+test.each<[string, (file: Fields) => unknown, string]>([
+  ['the symbols of a list', firstList, 'items'],
+  ['the name of a list', firstList, 'name'],
+  ['the name of a symbol', listItem, 'name'],
+  ['the exchange of a symbol', listItem, 'exchange'],
+  ['the time frame of a drawing', drawing('h'), 'timeframe'],
+  ['the colour of a drawing', drawing('h'), 'color'],
+  ['the width of a drawing', drawing('h'), 'width'],
+  ['the day a drawing was priced', drawing('h'), 'pricedAt'],
+  ['whether a trend line goes on', drawing('t'), 'extendRight'],
+  ['the kind of a rectangle', drawing('r'), 'kind'],
+  ['the colour of an average', average, 'color'],
+  ['the width of an average', average, 'width'],
+  ['which symbols a filter looks at', firstFilter, 'scope'],
+  ['whether an indicator alert is on', indicatorAlert, 'armed'],
+  ['the name of a symbol of the tape', tickerItem, 'name'],
+  ['the text of an alert in the history', firstEvent, 'text'],
+])('Should tell that a signed file lacks %s, which an unsigned one may', (_name, record, field) => {
+  const file = rich()
+  delete (record(file) as Fields)[field]
+  expect(isWhole(file)).toBe(false)
+  expect(unreadFields(file)).toHaveLength(1)
+  const { doji: _stamp, ...unsigned } = file
+  // A rectangle without its kind is read as a trend line, and says nothing of going on.
+  expect(isWhole(unsigned)).toBe(true)
+})
+
+// The fields doji writes in the barest entry of each kind. Files signed with this format are held to have them all.
+test('Should bump STATE_FORMAT when an entry gains a field that is always written', () => {
+  const point = { date: '2026-11-02', value: 1 }
+  const at = { pane: 'price', p1: point, p2: point }
+  const least = normalizeState({
+    watchlists: [{ id: 'a', items: [{ symbol: 'KO' }, { kind: 'section', id: 's', title: 'T' }] }],
+    lines: {
+      KO: [
+        { id: 't', ...at },
+        { kind: 'hline', id: 'h', pane: 'price', value: 1 },
+        { kind: 'vline', id: 'v', pane: 'price', date: '2026-11-02' },
+        { kind: 'zone', id: 'z', pane: 'price', top: 2, bottom: 1 },
+        { kind: 'note', id: 'n', pane: 'price', p1: point, text: 'n' },
+        { kind: 'channel', id: 'c', ...at, offset: 1 },
+        { kind: 'rect', id: 'r', ...at },
+        { kind: 'position', id: 'p', ...at, side: 'long', stop: 1, target: 2 },
+      ],
+    },
+    indicators: { sma: [{ id: 'm', length: 50 }] },
+    filters: [{ id: 'f', name: 'F', conditions: [{ field: 'rsi', op: 'below', value: 1 }] }],
+    holdings: { KO: { quantity: 1, price: 1 } },
+    indicatorAlerts: { KO: [{ id: 'i', kind: 'rsi', value: 1 }] },
+    lineLooks: { hline: { color: '#FFFFFF', width: 1 } },
+    ticker: { items: [{ symbol: 'KO' }] },
+    alertHistory: [{ id: 'e', symbol: 'KO', level: 1, price: 1, direction: 'up', at: '2026-11-27T10:00:00.000Z' }],
+    watchlistSort: { column: 'rsi', direction: 'asc' },
+  })
+  const fields = (entry: object): string => Object.keys(entry).sort().join(' ')
+  const [list] = least.watchlists
+  const instruction =
+    'An entry of the saved state gained or lost a field that is always written: bump STATE_FORMAT in packages/shared/stateDoc.ts, or the files signed with this format will be refused as lacking it, and update this list'
+  const drawn = 'color id kind pane pricedAt timeframe width'
+  expect(
+    {
+      list: fields(list),
+      items: list.items.map(fields),
+      drawings: least.lines.KO.map(fields),
+      sma: fields(least.indicators.sma[0]),
+      filter: [fields(least.filters[0]), fields(least.filters[0].conditions[0])],
+      holding: fields(least.holdings.KO),
+      indicatorAlert: fields(least.indicatorAlerts.KO[0]),
+      look: fields(least.lineLooks.hline as object),
+      tickerItem: fields(least.ticker.items[0]),
+      event: fields(least.alertHistory[0]),
+      sort: fields(least.watchlistSort as object),
+    },
+    instruction,
+  ).toEqual({
+    list: 'id items name',
+    items: ['exchange name symbol', 'id kind title'],
+    drawings: [
+      'color extendRight id p1 p2 pane pricedAt timeframe width',
+      `${drawn} value`.split(' ').sort().join(' '),
+      `${drawn} date`.split(' ').sort().join(' '),
+      `${drawn} top bottom`.split(' ').sort().join(' '),
+      `${drawn} p1 text`.split(' ').sort().join(' '),
+      `${drawn} p1 p2 offset`.split(' ').sort().join(' '),
+      `${drawn} p1 p2`.split(' ').sort().join(' '),
+      `${drawn} p1 p2 side stop target`.split(' ').sort().join(' '),
+    ],
+    sma: 'color id length width',
+    filter: ['conditions id name scope', 'field op value'],
+    holding: 'price quantity',
+    indicatorAlert: 'armed id kind value',
+    look: 'color width',
+    tickerItem: 'name symbol',
+    event: 'at direction id level price symbol text',
+    sort: 'column direction',
+  })
 })

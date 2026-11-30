@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppState } from '../../shared/types'
-import { googleReloadNotice } from '../api/client'
+import type { AppState, StateProblem } from '../../shared/types'
+import { type DojiClient, googleReloadNotice, isApiError } from '../api/client'
 import { useDoji } from '../api/DojiContext'
 import { type Action, appReducer } from './appReducer'
 import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
@@ -11,6 +11,7 @@ type Notice = { text: string; unsaved: boolean }
 type StateApi = {
   getState: () => Promise<AppState>
   putState: (state: AppState, keepalive?: boolean, bases?: AppState[], link?: SaveLink) => Promise<SaveResult>
+  repairState: DojiClient['repairState']
   whyReloaded?: (rev: number, since: number, refused: boolean) => Promise<string | null>
 }
 
@@ -18,6 +19,8 @@ const SAVE_DELAY_MS = 300
 const CHECK_MS = 5000
 const RETRY_DELAY_MS = 5000
 const SAVE_FAILED: Notice = { text: 'Could not save your changes', unsaved: true }
+// Told in an open page, which stays usable. Not worded as something to reload: that would lose what is unsaved.
+const UNREADABLE: Notice = { text: 'Nothing is saved: doji cannot read state.json.', unsaved: true }
 // Told when a save is refused, which reloads the settings.
 const RELOADED: Notice = { text: 'The settings changed in another tab and were reloaded', unsaved: true }
 const SEEN_REV_KEY = 'doji.seenRev'
@@ -40,6 +43,9 @@ const rememberSeenRev = (rev: number): void => {
   }
 }
 
+// What doji says it cannot read of its settings, when that is why it refused.
+const problemOf = (error: unknown): StateProblem | null => (isApiError(error) ? (error.problem ?? null) : null)
+
 // With nothing seen before, or revisions that started again, only the settings on screen themselves can be news.
 const unseenSince = (seen: number | null, rev: number): number => (seen !== null && seen <= rev ? seen : rev - 1)
 
@@ -49,6 +55,7 @@ export const useAppState = (api?: StateApi) => {
     () => ({
       getState: doji.getState,
       putState: doji.putState,
+      repairState: doji.repairState,
       whyReloaded: (rev, since, refused) => googleReloadNotice(doji.google, rev, since, refused),
     }),
     [doji],
@@ -56,6 +63,9 @@ export const useAppState = (api?: StateApi) => {
   const usedApi = api ?? fromClient
   const [state, setState] = useState<AppState | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [problem, setProblem] = useState<StateProblem | null>(null)
+  const [repairing, setRepairing] = useState(false)
+  const [repairFailed, setRepairFailed] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [replaced, setReplaced] = useState(0)
   const apiRef = useRef(usedApi)
@@ -68,12 +78,21 @@ export const useAppState = (api?: StateApi) => {
     let latest = 0
     // Reloads up to this one have nothing left to tell that only informs.
     let hushed = 0
+    // What keeps doji from opening, while it does.
+    let blocked: StateProblem | null = null
+    const block = (found: StateProblem | null): void => {
+      // A going on that failed says nothing about another problem.
+      if (found?.id !== blocked?.id) setRepairFailed(false)
+      blocked = found
+      setProblem(found)
+    }
     const apply = (loaded: AppState, message: Notice | null): void => {
       baselineRef.current = loaded
       sync.loaded(loaded)
       setState(loaded)
       setNotice(message)
       setLoadFailed(false)
+      block(null)
       setReplaced((count) => count + 1)
       rememberSeenRev(loaded.rev)
       latest += 1
@@ -99,45 +118,93 @@ export const useAppState = (api?: StateApi) => {
           apply(loaded, RELOADED)
           explain(loaded, seen, true)
         })
-        .catch(() => setNotice(SAVE_FAILED))
+        .catch((error: unknown) => setNotice(problemOf(error) ? UNREADABLE : SAVE_FAILED))
     }
     const sync = createStateSync({
       put: (sent, keepalive, bases, link) => apiRef.current.putState(sent, keepalive, bases, link),
       onSaved: () => report(null),
       onConflict: reload,
-      onFailed: () => report(SAVE_FAILED),
+      onFailed: (unreadable) => report(unreadable ? UNREADABLE : SAVE_FAILED),
       setTimer: (run, ms) => setTimeout(run, ms),
       clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
       delayMs: SAVE_DELAY_MS,
       retryMs: RETRY_DELAY_MS,
     })
+    const open = (loaded: AppState): void => {
+      apply(loaded, null)
+      explain(loaded, seenBefore, false)
+    }
     const load = (): void => {
       apiRef.current
         .getState()
-        .then((loaded) => {
-          apply(loaded, null)
-          explain(loaded, seenBefore, false)
+        .then(open)
+        .catch((error: unknown) => {
+          const found = problemOf(error)
+          if (found) block(found)
+          else setLoadFailed(true)
         })
-        .catch(() => setLoadFailed(true))
+    }
+    // Looks again while doji cannot open. An answer that comes once it has opened is dropped, and one that never comes
+    // leaves the screen as it is.
+    const lookAgain = async (): Promise<void> => {
+      if (!blocked) return
+      await apiRef.current.getState().then(
+        (loaded) => {
+          if (blocked) open(loaded)
+        },
+        (error: unknown) => {
+          const found = problemOf(error)
+          if (blocked && found) block(found)
+        },
+      )
+    }
+    let going = false
+    const repair = async (): Promise<void> => {
+      const asked = blocked
+      if (!asked || going) return
+      going = true
+      setRepairing(true)
+      setRepairFailed(false)
+      try {
+        await apiRef.current.repairState(asked.id)
+        await lookAgain()
+      } catch (error) {
+        // The settings are no longer what was shown: this shows what they are now.
+        if (isApiError(error) && error.code === 'conflict') await lookAgain()
+        else setRepairFailed(true)
+      } finally {
+        going = false
+        setRepairing(false)
+      }
     }
     const refreshIfChanged = (): void => {
       if (document.visibilityState !== 'visible' || baselineRef.current === null || sync.hasUnsaved()) return
+      const asked = sync.rev()
       apiRef.current
         .getState()
         .then((fresh) => {
+          setNotice((current) => (current === UNREADABLE ? null : current))
           const seen = sync.rev()
-          if (fresh.rev <= seen || sync.hasUnsaved()) return
+          // An answer with less than was seen on asking is not a late one: the revisions started again.
+          const restarted = seen === asked && fresh.rev < asked
+          if ((fresh.rev <= seen && !restarted) || sync.hasUnsaved()) return
           apply(fresh, null)
           explain(fresh, seen, false)
         })
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          if (problemOf(error)) report(UNREADABLE)
+        })
+    }
+    const look = (): void => {
+      refreshIfChanged()
+      if (document.visibilityState === 'visible') lookAgain().catch(() => undefined)
     }
     // Puts aside what only informs: a notice on screen, or one still on its way.
     const dismissNews = (): void => {
       hushed = latest
       setNotice((current) => (current?.unsaved ? current : null))
     }
-    return { sync, load, refreshIfChanged, dismissNews }
+    return { sync, load, repair, look, refreshIfChanged, dismissNews }
   })
 
   useEffect(() => {
@@ -147,12 +214,12 @@ export const useAppState = (api?: StateApi) => {
   useEffect(() => {
     tools.load()
     window.addEventListener('pagehide', tools.sync.flush)
-    document.addEventListener('visibilitychange', tools.refreshIfChanged)
-    const check = setInterval(tools.refreshIfChanged, CHECK_MS)
+    document.addEventListener('visibilitychange', tools.look)
+    const check = setInterval(tools.look, CHECK_MS)
     return () => {
       clearInterval(check)
       window.removeEventListener('pagehide', tools.sync.flush)
-      document.removeEventListener('visibilitychange', tools.refreshIfChanged)
+      document.removeEventListener('visibilitychange', tools.look)
       tools.sync.dispose()
     }
   }, [tools])
@@ -174,6 +241,10 @@ export const useAppState = (api?: StateApi) => {
     state,
     dispatch,
     loadFailed,
+    problem,
+    repair: tools.repair,
+    repairing,
+    repairFailed,
     notice: notice?.text ?? null,
     unsaved: notice?.unsaved ?? false,
     retry,

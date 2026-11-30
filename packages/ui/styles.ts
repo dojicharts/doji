@@ -75,12 +75,42 @@ export const Message = styled.div`
   font-size: 14px;
 `
 
+// A message that may not fit the window, which has no scroll of its own.
+export const ScrollingMessage = styled(Message)`
+  justify-content: safe center;
+  overflow: auto;
+  padding: 16px 0;
+
+  & > * {
+    flex-shrink: 0;
+  }
+`
+
+export const MessageText = styled.p<{ $danger?: boolean }>`
+  max-width: 460px;
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  line-height: 1.5;
+  color: ${(props) => (props.$danger ? props.theme.ui.down : 'inherit')};
+`
+
 export const ActionButton = styled.button`
   height: 32px;
   padding: 0 14px;
   border-radius: 6px;
   background: ${(props) => props.theme.ui.accent};
   color: ${(props) => props.theme.ui.onAccent};
+
+  /* The ring has the button's own colour: inside it, nobody would see it. */
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: default;
+  }
 `
 
 export const FullScreen = styled.div`

@@ -7,7 +7,8 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 ## Sin publicar
 
 - Con Google Drive y todos tus ordenadores actualizados, doji intenta juntar lo que cambias en cada uno (por ejemplo, una nota en uno y una bandera en otro) en vez de quedarse con una sola copia entera.
-- Un ordenador sin configuración ya no sube nada a Drive hasta que cambias algo en él, y si doji no puede leer entera la configuración de un ordenador, pregunta antes de sustituir con ella la que está guardada en Drive.
+- Un ordenador sin configuración ya no sube nada a Drive hasta que cambias algo en él.
+- Si doji no puede leer entera tu configuración (por ejemplo, tras editarla a mano), ya no la toma por la de fábrica, ni la cambia ni la sube a Drive: te dice qué falla y espera a que la corrijas o le pidas seguir sin eso, guardando antes una copia; solo si no se lee nada de ella y en Drive hay una copia buena, la recupera sin preguntar.
 - El aviso de que Drive ha cambiado tu configuración ya no se pierde al reiniciar doji, y "Settings" puede avisarte de que otro de tus ordenadores usa un doji más nuevo o más antiguo.
 - Si Yahoo falla, además de Twelve Data ahora puedes poner en "Settings" tu clave gratuita de Alpha Vantage, para ver precios diarios recientes en el gráfico, y la de Finnhub, para el último precio de las acciones de EE. UU. en tus listas (las alertas siguen esperando a Yahoo).
 - Tu IA ya no da por hecho que todo viene de Yahoo: el resumen de un gráfico dice de dónde sale cada dato y, al revisar una lista, qué acciones vienen de una fuente de reserva.

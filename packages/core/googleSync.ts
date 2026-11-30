@@ -23,7 +23,7 @@ import type { GoogleClient } from './googleClient'
 import type { Drive, DriveFile } from './googleDrive'
 import { md5Hex } from './hash'
 import { newId } from './random'
-import type { LocalStateFile, StateStore } from './stateStore'
+import { type LocalStateFile, type StateStore, isUnreadableState } from './stateStore'
 
 export type SyncAction = 'none' | 'upload' | 'download' | 'merge' | 'choose'
 
@@ -36,7 +36,8 @@ type SyncSides = {
 
 export type GoogleSummary = { lists: number; symbols: number; drawings: number; changedAt: string | null }
 
-export type GoogleSyncState = 'signedOut' | 'waiting' | 'idle' | 'syncing' | 'offline' | 'failed' | 'expired' | 'choose'
+// `held`: the settings file cannot be read, so nothing is synced.
+export type GoogleSyncState = 'signedOut' | 'waiting' | 'idle' | 'syncing' | 'offline' | 'failed' | 'expired' | 'choose' | 'held'
 
 export type GoogleStatus = {
   configured: boolean
@@ -46,15 +47,15 @@ export type GoogleStatus = {
   lastSyncAt: string | null
   // The id names the two copies described, so that an answer can say which question it is about.
   choice: { id: string; local: GoogleSummary; drive: GoogleSummary } | null
-  // The revision at which Drive last changed the settings here, and whether it changed them for its copy or added to
-  // them what had changed there.
+  // The revision at which Drive last changed the settings here, and whether it changed them for its copy, added to them
+  // what had changed there, or brought its copy back over settings that could not be read.
   replacedRev: number | null
   replaced: Replaced | null
   // Another computer writes Drive's copy with a doji of another version.
   otherDoji: OtherDoji | null
 }
 
-export type Replaced = 'copy' | 'merge'
+export type Replaced = 'copy' | 'merge' | 'restored'
 
 export type GoogleKeep = 'local' | 'drive'
 
@@ -377,7 +378,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let access: AccessToken | null = null
   let question: Question | null = null
   let answer: ({ keep: GoogleKeep } & Pick<Question, 'hash' | 'lineage' | 'copy'>) | null = null
-  let phase: 'idle' | 'offline' | 'failed' = 'idle'
+  let phase: 'idle' | 'offline' | 'failed' | 'held' = 'idle'
   // Told even if the record cannot be written.
   let lastReplaced: { rev: number; how: Replaced } | null = null
   let finishing = 0
@@ -389,6 +390,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let checkedAt = 0
   let attemptedAt = 0
   let failedFast = false
+  // The lost file the last look had nothing to bring over.
+  let nothingFor: string | undefined
   let stalledAt = 0
   // Settings being replaced with those of a sync. Signing in or out lets that finish, so nothing changes once it is done.
   let applying: Promise<unknown> = Promise.resolve()
@@ -434,6 +437,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     access = null
     question = null
     answer = null
+    nothingFor = undefined
     phase = 'idle'
     retryDelay = 0
   }
@@ -543,6 +547,17 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return true
   }
 
+  // Nothing is compared, uploaded or brought while the file here cannot be read. The looks doji takes anyway find out
+  // when it can, so none is armed to try again.
+  const hold = (): void => {
+    question = null
+    answer = null
+    retryDelay = 0
+    failedFast = false
+    phase = 'held'
+    cancel('retry')
+  }
+
   // With no settings here and none to bring, nothing is synced, and there is nothing to compare the next change with.
   const nothingHere = async (mine: number): Promise<boolean> => {
     await finish(mine, { syncedHash: undefined, syncedAs: undefined, localHash: undefined, lineage: NO_SETTINGS })
@@ -550,10 +565,10 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   }
 
   // With no `how`, nothing doji reads changes, and there is nothing to tell.
-  const replaceLocal = (mine: number, doc: StateDoc, baseRev: number, how: Replaced | null) => {
+  const replaceLocal = (mine: number, doc: StateDoc, baseRev: number, how: Replaced | null, lostId?: string) => {
     const done = (async () => {
       if (mine !== generation) return null
-      const outcome = await deps.local.replace(doc, baseRev)
+      const outcome = await deps.local.replace(doc, baseRev, lostId)
       if (!outcome.ok) {
         localChanged()
         return null
@@ -569,11 +584,13 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return done
   }
 
-  // Takes Drive's copy as it is.
-  const apply = async (mine: number, copy: DriveCopy, hash: string, baseRev: number): Promise<boolean> => {
+  // Takes Drive's copy as it is. Over a lost file, only if it is still the one looked at: it may be corrected while the
+  // copy is on its way.
+  const apply = async (mine: number, copy: DriveCopy, hash: string, baseRev: number, lostId?: string): Promise<boolean> => {
     // What cannot be read of it is lost at the next upload, so it is kept here first.
     if (!copy.whole) await deps.local.keepCopy(copy.text)
-    const outcome = await replaceLocal(mine, copy.doc, baseRev, 'copy')
+    const how = lostId === undefined ? 'copy' : 'restored'
+    const outcome = await replaceLocal(mine, copy.doc, baseRev, how, lostId)
     if (!outcome) return false
     await keepSynced(mine, { hash, text: copy.text })
     await settle(mine, { ...inStep(hash, copy.made, hashOfDoc(copy.doc)), lineage: outcome.lineage })
@@ -585,12 +602,23 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     const drive = deps.makeDrive(tokenFor(mine))
     const place = await locate(drive, mine, account)
     const seen = await deps.local.snapshot()
+    nothingFor = undefined
     const { state: current, changedAt, lineage } = seen
     const hash = hashOf(driveTextOf(current))
     const here: Uploading = { hash, changedAt: changedAt ?? deps.now(), lineage }
     const { file } = place
     const synced = speaksFor(account.lineage, lineage) ? syncedOf(account) : null
-    const action = decideSync({ local: { exists: changedAt !== null, hash }, remote: file, synced })
+    // What little is read of a lost file is no copy of anything: a copy of Drive that equals it is brought over it too.
+    const side = { exists: changedAt !== null, hash: seen.lost ? '' : hash }
+    const action = decideSync({ local: side, remote: file, synced })
+    // With nothing to bring over a lost file, there is nothing to do but hold: what the last sync recorded stays, for the
+    // file to be compared with once it is corrected.
+    const nothingToBring = async (): Promise<boolean> => {
+      if (!seen.lost) return nothingHere(mine)
+      nothingFor = seen.lostId
+      hold()
+      return true
+    }
     const copies = await loadCopies()
     // Settings written where there were none come from no copy kept here.
     const line = synced && account.lineage !== NO_SETTINGS ? lineOf(copies, synced.remote) : null
@@ -600,7 +628,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       const latest = copies ? driveCopyFrom(copies.current.text) : null
       return latest ? withUnknownFrom(going, latest.doc) : going
     }
-    if (!file) return action === 'none' ? nothingHere(mine) : upload(drive, mine, place, alone(), here, line)
+    if (!file) return action === 'none' ? nothingToBring() : upload(drive, mine, place, alone(), here, line)
     if (action === 'none') {
       const identical = file.hash === hash
       if (identical && lineage !== null) await keepSynced(mine, { hash, text: driveTextOf(current) })
@@ -627,9 +655,9 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       return reconcile(mine, account, tries - 1)
     }
     const theirs = driveCopyFrom(text)
-    if (!theirs) return changedAt === null ? nothingHere(mine) : upload(drive, mine, place, alone(), here, line)
+    if (!theirs) return changedAt === null ? nothingToBring() : upload(drive, mine, place, alone(), here, line)
     if (synced && file.hash !== synced.remote) await noteWriter(mine, theirs.writer)
-    if (changedAt === null || answered?.keep === 'drive') return apply(mine, theirs, file.hash, current.rev)
+    if (changedAt === null || answered?.keep === 'drive') return apply(mine, theirs, file.hash, current.rev, seen.lostId)
     // A copy that cannot be read in full is not merged: what it lacks would pass for removed.
     if (synced && (theirs.whole || file.hash === synced.remote)) {
       const base = baseOf(theirs, file.hash, synced, { doc: seen.doc, hash }, line)
@@ -686,11 +714,21 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       await remember(mine, { refreshToken: undefined })
       return
     }
-    phase = isGoogleError(error) && error.kind === 'offline' ? 'offline' : 'failed'
+    if (isUnreadableState(error)) return hold()
     const unreached = isGoogleError(error) && (error.kind === 'offline' || error.kind === 'unavailable')
     const quick = deps.now() - attemptedAt < QUICK_FAIL_MS
     failedFast = unreached && quick
     if (unreached && !quick) stalledAt = deps.now()
+    // Whatever went wrong with Drive, a file that cannot be read is what keeps this computer from syncing. It tries
+    // again all the same, for a file with nothing to read to get Drive's copy back.
+    const unreadable = await deps.local.read().then(() => false, isUnreadableState)
+    if (mine !== generation) return
+    if (unreadable) {
+      question = null
+      answer = null
+    }
+    const offline = isGoogleError(error) && error.kind === 'offline'
+    phase = unreadable ? 'held' : offline ? 'offline' : 'failed'
     retryDelay = retryDelay ? Math.min(retryDelay * 2, RETRY_MAX_MS) : RETRY_MIN_MS
     arm('retry', retryDelay, background)
   }
@@ -772,8 +810,11 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     if (!deps.client) return
     const mine = generation
     // With no settings here, Drive is looked at however recent the last look, so that its copy comes back before this
-    // save writes over the defaults.
-    const missing = await deps.local.changedAt().then((at) => at === null, () => false)
+    // save writes over the defaults. A save over a file with nothing to read is refused instead, and tried again and
+    // again: once a look has had nothing to bring over that file, its saves wait their turn like the others.
+    const none = await deps.local.changedAt().then((at) => at === null, () => false)
+    const lostId = none ? await deps.local.snapshot().then((seen) => seen.lostId, () => undefined) : undefined
+    const missing = none && (lostId === undefined || lostId !== nothingFor)
     if (missing) checkedAt = 0
     // Once Drive has not answered in time, saves stop waiting for it for a minute.
     if (!stale() || deps.now() - stalledAt < FRESH_MS || !(await load())?.refreshToken) return

@@ -262,6 +262,10 @@ export type AppState = {
   listHidden: boolean
 }
 
+// Why the settings file cannot be read. `id` names the text the problem is in, so that an answer says which one it is
+// about. `parts` are the settings that cannot be read, when there are watchlists that can.
+export type StateProblem = { id: string; kind: 'json' | 'lists' | 'parts'; parts: string[] }
+
 export const DEFAULT_STATE: AppState = {
   version: 1,
   rev: 1,

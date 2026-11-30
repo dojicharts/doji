@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { type AlertEvent, type AppState, DEFAULT_STATE, type Drawing, type LiveTick, type Quote } from '../shared/types'
 import { type DailyCloses, createAlertMonitor, followSaves } from './alertMonitor'
-import type { SaveOutcome } from './stateStore'
+import { type SaveOutcome, unreadableState } from './stateStore'
 
 const level = (id: string, value: number, over: Partial<Drawing> = {}): Drawing =>
   ({ id, kind: 'hline', pane: 'price', timeframe: 'D', value, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true, ...over }) as Drawing
@@ -36,12 +36,23 @@ const harness = (
     announced: [] as AlertEvent[],
     poll: null as (() => void) | null,
     quotesAsked: [] as string[][],
+    // What reading or saving the state fails with, while it does.
+    broken: null as Error | null,
+    reads: 0,
+    held: null as Promise<void> | null,
   }
   let counter = 0
   const monitor = createAlertMonitor({
-    read: async () => box.state,
+    read: async () => {
+      box.reads += 1
+      const state = box.state
+      await box.held
+      if (box.broken) throw box.broken
+      return state
+    },
     save: async (state, baseRev): Promise<SaveOutcome> => {
       box.saves += 1
+      if (box.broken) throw box.broken
       if (over.replacedBy && box.saves === 1) {
         box.state = over.replacedBy
         return { ok: false, reason: 'conflict' }
@@ -736,4 +747,123 @@ test('Should keep hearing the live channel after a backup gives a time far in th
   await poll(backupQuote(98, NOW * 1000))
   await ticked(99, NOW + 1_000)
   expect(fired()).toEqual([[99, 'down']])
+})
+
+const partial = (readable: AppState) => unreadableState({ id: 'p', kind: 'parts', parts: ['notes'] }, readable)
+
+const lost = () => unreadableState({ id: 'l', kind: 'json', parts: [] }, null)
+
+const looks = async (monitor: ReturnType<typeof harness>['monitor']) => {
+  await new Promise<void>((done) => setTimeout(done, 0))
+  await monitor.settled()
+}
+
+test('Should watch the alerts in the readable part of settings it cannot read in full', async () => {
+  const readable = stateWith({ KO: [level('k', 100)] })
+  const { box, monitor } = harness(stateWith({}))
+  box.broken = partial(readable)
+  await monitor.start()
+  expect(box.joined).toEqual([['KO']])
+  box.send?.([tick('KO', 99)])
+  box.send?.([tick('KO', 101)])
+  await monitor.settled()
+  expect(box.announced.map((alert) => [alert.symbol, alert.price])).toEqual([['KO', 101]])
+})
+
+test.each([
+  ['nothing of them can be read', lost()],
+  ['only part of them can be read', partial(stateWith({ PEP: [level('p', 50)] }))],
+  ['they cannot be read at all', new Error('busy')],
+])('Should watch the settings within a poll of their being right, started while %s', async (_name, broken) => {
+  const { box, monitor } = harness(stateWith({ KO: [level('k', 100)] }))
+  box.broken = broken
+  await monitor.start().catch(() => undefined)
+  box.poll?.()
+  await looks(monitor)
+  expect(box.joined.flat()).not.toContain('KO')
+  box.broken = null
+  box.poll?.()
+  await looks(monitor)
+  expect(box.joined.at(-1)).toEqual(['KO'])
+  const reads = box.reads
+  box.poll?.()
+  await looks(monitor)
+  expect(box.reads).toBe(reads)
+})
+
+test('Should stop reading again once a save has told what the settings are', async () => {
+  const { box, monitor } = harness(stateWith({}))
+  box.broken = lost()
+  await monitor.start()
+  monitor.stateSaved(stateWith({ AAPL: [level('a', 300)] }, 6))
+  const reads = box.reads
+  box.poll?.()
+  await looks(monitor)
+  expect(box.reads).toBe(reads)
+  expect(box.joined).toEqual([['AAPL']])
+})
+
+test('Should keep what a save left over a read still under way', async () => {
+  const { box, monitor } = harness(stateWith({ KO: [level('k', 100)] }))
+  let open = () => undefined as void
+  box.held = new Promise<void>((done) => (open = done))
+  const starting = monitor.start()
+  monitor.stateSaved(stateWith({ AAPL: [level('a', 300)] }, 6))
+  open()
+  await starting
+  expect(box.joined).toEqual([['AAPL']])
+})
+
+// A price that goes back and forth over the level.
+const crossing = async ({ box, monitor }: ReturnType<typeof harness>, times = 10) => {
+  for (let turn = 0; turn < times; turn += 1) {
+    box.send?.([{ ...tick('KO', turn % 2 === 0 ? 99 : 101), time: turn + 1 }])
+    await monitor.settled()
+  }
+}
+
+test.each([
+  ['started on them', true, {}],
+  ['spoiled while running', false, {}],
+  ['spoiled while running, with an alert that repeats', false, { alertRepeat: true }],
+] as const)('Should tell once of an alert it cannot write down, over settings %s', async (_name, before, over) => {
+  const armed = stateWith({ KO: [level('k', 100, over as Partial<Drawing>)] })
+  const made = harness(armed)
+  if (before) made.box.broken = partial(armed)
+  await made.monitor.start()
+  made.box.broken = partial(armed)
+  const reads = made.box.reads
+  await crossing(made)
+  expect(made.box.announced).toHaveLength(1)
+  // The file is read to record it, once and not at each crossing.
+  expect(made.box.reads - reads).toBe(1)
+})
+
+test('Should take the word of the file again once it can be read, after an alert it could not write down', async () => {
+  const armed = stateWith({ KO: [level('k', 100)] })
+  const made = harness(armed)
+  await made.monitor.start()
+  made.box.broken = partial(armed)
+  await crossing(made)
+  made.box.broken = null
+  made.box.poll?.()
+  await looks(made.monitor)
+  // The file still has the alert on.
+  await crossing(made, 2)
+  expect(made.box.announced).toHaveLength(2)
+  expect(made.box.state.lines.KO[0]).not.toHaveProperty('alert')
+})
+
+test('Should read the file once for an alert past its last day that it cannot take off', async () => {
+  const armed = stateWith({ KO: [level('k', 100), level('x', 500, { alertUntil: '2026-01-01' } as Partial<Drawing>)] })
+  const made = harness(armed)
+  await made.monitor.start()
+  made.box.broken = partial(armed)
+  const reads = made.box.reads
+  for (let turn = 0; turn < 5; turn += 1) {
+    made.box.send?.([{ ...tick('KO', 90 + turn), time: turn + 1 }])
+    await made.monitor.settled()
+  }
+  expect(made.box.reads - reads).toBe(1)
+  expect(made.box.announced).toEqual([])
 })

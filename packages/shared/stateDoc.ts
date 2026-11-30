@@ -158,10 +158,9 @@ const kept = (raw: unknown, read: unknown, shape: Shape, complete: boolean): boo
   }
   if (isRecord(read)) {
     if (!isRecord(raw)) return false
-    // No doji writes inside a setting what it cannot read: only the fields it does not know at the top may be there.
-    if (shape !== STATE_SHAPE && lost(raw, read)) return false
+    if (lost(raw, read)) return false
     return Object.entries(read).every(([name, value]) =>
-      Object.hasOwn(raw, name) ? kept(raw[name], value, fieldShape(shape, name), complete) : !(complete && shape.kind === 'fixed'),
+      Object.hasOwn(raw, name) ? kept(raw[name], value, fieldShape(shape, name), complete) : !complete,
     )
   }
   if (typeof raw === 'string' && typeof read === 'string') return raw.trim() === read.trim()
@@ -175,11 +174,21 @@ const renamed = (raw: Record<string, unknown>): Record<string, unknown> => {
   return { ...raw, ...(theme ? { theme } : {}), ...(single ? { watchlists: [{ items: raw[FORMER_FIELD] }] } : {}) }
 }
 
-// False when part of the file cannot be read, as after an edit by hand: what doji would write over it lacks that part.
-// A file stamped with this format states every setting as well. Newer content cannot be judged.
-export const isWhole = (raw: unknown): boolean => {
+// The settings of a file that cannot be read in full, as after an edit by hand: what doji would write over it lacks
+// them. A file stamped with this format states as well every setting, and every field of their entries that reading it
+// would otherwise fill in. Newer content cannot be judged. Only the settings are looked into: no doji writes inside one
+// what it cannot read, but fields it does not know may be there at the top.
+export const unreadFields = (raw: unknown): string[] => {
   const holds = holdsOf(raw)
-  if (holds > STATE_FORMAT) return true
-  if (!isRecord(raw)) return false
-  return kept(renamed(raw), knownOf(normalizeState(raw)), STATE_SHAPE, holds === STATE_FORMAT)
+  if (holds > STATE_FORMAT || !isRecord(raw)) return []
+  const stated = renamed(raw)
+  const complete = holds === STATE_FORMAT
+  return Object.entries(knownOf(normalizeState(raw)))
+    .filter(([name, read]) =>
+      Object.hasOwn(stated, name) ? !kept(stated[name], read, fieldShape(STATE_SHAPE, name), complete) : complete,
+    )
+    .map(([name]) => name)
 }
+
+// Whether all of a file can be read.
+export const isWhole = (raw: unknown): boolean => holdsOf(raw) > STATE_FORMAT || (isRecord(raw) && unreadFields(raw).length === 0)
