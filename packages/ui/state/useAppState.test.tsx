@@ -41,6 +41,9 @@ const mount = async (setup = makeApi()) => {
 
 const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
 
+const realSetImmediate = globalThis.setImmediate
+const nextTask = () => new Promise<void>((resolve) => realSetImmediate(() => resolve()))
+
 beforeEach(() => {
   localStorage.clear()
   vi.useFakeTimers()
@@ -249,6 +252,27 @@ test('Should ignore a check that answers with an older revision than the one jus
   act(() => result.current.dispatch({ type: 'setSymbol', symbol: 'MSFT' }))
   await wait(300)
   expect(box.server.symbol).toBe('MSFT')
+  expect(result.current.notice).toBe(null)
+})
+
+test('Should not save settings it only picked up when newer ones arrive before React is done with them', async () => {
+  const { result, api, puts } = await mount()
+  const answers: ((state: AppState) => void)[] = []
+  api.getState.mockImplementation(() => new Promise<AppState>((resolve) => answers.push(resolve)))
+  act(() => {
+    result.current.refresh()
+    result.current.refresh()
+  })
+  expect(answers).toHaveLength(2)
+  answers[0]({ ...DEFAULT_STATE, symbol: 'MSFT', rev: 2 })
+  await nextTask()
+  await nextTask()
+  answers[1]({ ...DEFAULT_STATE, symbol: 'NVDA', rev: 3 })
+  await nextTask()
+  await nextTask()
+  await wait(1_000)
+  expect(result.current.state?.symbol).toBe('NVDA')
+  expect(puts).toEqual([])
   expect(result.current.notice).toBe(null)
 })
 
