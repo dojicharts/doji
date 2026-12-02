@@ -41,7 +41,7 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators) => {
       shareHoldings={false}
       ticker={false}
       listHidden={false}
-      alerts={<div>Panel de alertas</div>}
+      alerts={<div tabIndex={-1}>Panel de alertas</div>}
       armedAlerts={2}
       {...handlers}
     />,
@@ -705,6 +705,34 @@ test('Should close the list of themes with Escape or a click elsewhere', async (
   await user.click(screen.getByRole('button', { name: 'Theme' }))
   await user.click(document.body)
   expect(screen.queryByRole('menu', { name: 'Theme' })).toBeNull()
+})
+
+test.each([
+  ['Settings', 'Settings', () => screen.getByRole('button', { name: 'Export settings' })],
+  ['Indicators', 'Indicators', () => screen.getByRole('checkbox', { name: 'RSI' })],
+  ['Chart', 'Chart', () => screen.getByRole('radio', { name: 'Candles' })],
+  ['Alerts', 'Alerts, 2 armed', () => screen.getByText('Panel de alertas')],
+] as const)('Should give the focus back to the %s button when Escape closes its menu', async (_name, label, inside) => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: label })
+  trigger.focus()
+  await user.keyboard('{Enter}')
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  inside().focus()
+  expect(document.activeElement).toBe(inside())
+  await user.keyboard('{Escape}')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(trigger)
+})
+
+test('Should leave the focus alone when Escape closes a menu the focus is not in', async () => {
+  const { user } = setup()
+  await openConfigMenu(user)
+  const save = screen.getByRole('button', { name: 'Save image' })
+  save.focus()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('button', { name: 'Export settings' })).toBeNull()
+  expect(document.activeElement).toBe(save)
 })
 
 test('Should open the earnings calendar from its button', async () => {

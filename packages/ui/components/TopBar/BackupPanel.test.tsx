@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../../shared/backupSources'
@@ -98,4 +98,81 @@ test('Should offer the three keys when the status cannot be read', async () => {
   renderWithTheme(<BackupPanel api={api} />)
   expect(await screen.findByLabelText('Finnhub key')).toBeTruthy()
   expect(screen.getAllByRole('button')).toHaveLength(3)
+})
+
+test('Should keep the keyboard on its source when a key is saved and when it is removed', async () => {
+  renderWithTheme(<BackupPanel api={fakeApi()} />)
+  const user = userEvent.setup()
+  const input = await screen.findByLabelText('Finnhub key')
+  input.focus()
+  await user.keyboard('abcdef0123456789{Enter}')
+  await waitFor(() => expect(input.isConnected).toBe(false))
+  const remove = await screen.findByRole('button', { name: 'Remove Finnhub key' })
+  expect(document.activeElement).toBe(remove)
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(remove.isConnected).toBe(false))
+  expect(document.activeElement).toBe(await screen.findByLabelText('Finnhub key'))
+})
+
+test('Should keep the keyboard on the save button while a key is being saved, and if it fails', async () => {
+  let fail: (error: Error) => void = () => undefined
+  const save = vi.fn(() => new Promise<BackupStatus>((_resolve, reject) => (fail = reject)))
+  renderWithTheme(<BackupPanel api={{ ...fakeApi(), save }} />)
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Finnhub key'), 'abcdef0123456789')
+  const button = screen.getByRole('button', { name: 'Save Finnhub key' })
+  button.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  expect(button.hasAttribute('disabled')).toBe(false)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(button)
+  await user.keyboard('{Enter}')
+  expect(save).toHaveBeenCalledTimes(1)
+  fail(new Error('network'))
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not save the key. Try again.')
+  expect(button.getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(button)
+})
+
+test('Should keep the keyboard on the remove button while a key is being removed, and if it fails', async () => {
+  let fail: (error: Error) => void = () => undefined
+  const remove = vi.fn(() => new Promise<BackupStatus>((_resolve, reject) => (fail = reject)))
+  renderWithTheme(<BackupPanel api={{ ...fakeApi('finnhub'), remove }} />)
+  const user = userEvent.setup()
+  const button = await screen.findByRole('button', { name: 'Remove Finnhub key' })
+  button.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+  expect(button.hasAttribute('disabled')).toBe(false)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(button)
+  await user.keyboard('{Enter}')
+  expect(remove).toHaveBeenCalledTimes(1)
+  fail(new Error('network'))
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not save the key. Try again.')
+  expect(button.getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(button)
+})
+
+test('Should leave the keyboard where it was moved to while a key was being saved', async () => {
+  let finish: () => void = () => undefined
+  const base = fakeApi()
+  const save = vi.fn(
+    (source: BackupSourceId, key: string) =>
+      new Promise<BackupStatus>((resolve) => {
+        finish = () => resolve(base.save(source, key))
+      }),
+  )
+  renderWithTheme(<BackupPanel api={{ ...base, save }} />)
+  const user = userEvent.setup()
+  const saving = await screen.findByLabelText('Alpha Vantage key')
+  saving.focus()
+  await user.keyboard('abcdef0123456789{Enter}')
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  const elsewhere = screen.getByLabelText('Twelve Data key')
+  elsewhere.focus()
+  finish()
+  await screen.findByRole('button', { name: 'Remove Alpha Vantage key' })
+  expect(document.activeElement).toBe(elsewhere)
 })

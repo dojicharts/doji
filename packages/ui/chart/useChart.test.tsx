@@ -15,15 +15,24 @@ const PANE_HEIGHT = 100
 const fakeChart = () => {
   let moved: (param: object) => void = () => undefined
   let drawn = 1
-  const panes: { moveTo: () => void; paneIndex: () => number; setStretchFactor: () => void; getHeight: () => number }[] = []
+  let heights: number[] = []
+  const panes: {
+    moveTo: () => void
+    paneIndex: () => number
+    setStretchFactor: () => void
+    getHeight: () => number
+    getHTMLElement: () => HTMLElement
+  }[] = []
   const paneAt = (index: number) => {
     while (panes.length <= index) {
       const own = panes.length
+      const element = document.createElement('div')
       panes.push({
         moveTo: () => undefined,
         paneIndex: () => own,
         setStretchFactor: () => undefined,
-        getHeight: () => (own < drawn ? PANE_HEIGHT : 0),
+        getHeight: () => (own < drawn ? (heights[own] ?? PANE_HEIGHT) : 0),
+        getHTMLElement: () => element,
       })
     }
     return panes[index]
@@ -66,7 +75,31 @@ const fakeChart = () => {
     draw: () => {
       drawn = panes.length
     },
+    resize: (next: number[]) => {
+      heights = next
+    },
+    element: (index: number) => panes[index].getHTMLElement(),
   }
+}
+
+type Watcher = { callback: () => void; targets: Set<Element> }
+
+const watchers: Watcher[] = []
+const observed = new Map<Element, number>()
+let frames: FrameRequestCallback[] = []
+
+const resized = (element: Element) => {
+  act(() => {
+    watchers.filter((watcher) => watcher.targets.has(element)).forEach((watcher) => watcher.callback())
+  })
+}
+
+const flushFrames = () => {
+  act(() => {
+    const queued = frames
+    frames = []
+    queued.forEach((frame) => frame(0))
+  })
 }
 
 const history: History = {
@@ -87,13 +120,31 @@ const indicators = {
 }
 
 beforeEach(() => {
+  watchers.length = 0
+  observed.clear()
+  frames = []
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe() {}
-      disconnect() {}
+      watcher: Watcher
+      constructor(callback: () => void) {
+        this.watcher = { callback, targets: new Set() }
+        watchers.push(this.watcher)
+      }
+      observe(element: Element) {
+        observed.set(element, (observed.get(element) ?? 0) + 1)
+        this.watcher.targets.add(element)
+      }
+      unobserve(element: Element) {
+        this.watcher.targets.delete(element)
+      }
+      disconnect() {
+        this.watcher.targets.clear()
+      }
     },
   )
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+  vi.stubGlobal('cancelAnimationFrame', () => undefined)
 })
 
 afterEach(() => {
@@ -116,4 +167,30 @@ test('Should keep the app on screen when the pointer moves over the chart before
   act(() => move())
   expect(result.current.rsiPaneTop).toBe(PANE_HEIGHT + 1)
   expect(result.current.macdPaneTop).toBe((PANE_HEIGHT + 1) * 2)
+})
+
+test('Should move the RSI and MACD legends with their panes as the line between two panes is dragged', () => {
+  const { chart, draw, resize, element } = fakeChart()
+  fake.create = () => chart
+  const container = document.createElement('div')
+  const views = createViewStore(null)
+  const { result } = renderHook(() => {
+    const value = useChart({ history, timeframe: 'D', theme: themes.midnight, settings: DEFAULT_STATE.chart, indicators, views })
+    value.containerRef.current = container
+    return value
+  })
+  draw()
+  flushFrames()
+  expect(result.current.rsiPaneTop).toBe(PANE_HEIGHT + 1)
+  expect(result.current.macdPaneTop).toBe((PANE_HEIGHT + 1) * 2)
+  resize([160, 40, 100])
+  resized(element(0))
+  expect(result.current.rsiPaneTop).toBe(161)
+  expect(result.current.macdPaneTop).toBe(202)
+  resize([160, 70, 70])
+  resized(element(2))
+  expect(result.current.macdPaneTop).toBe(232)
+  flushFrames()
+  resized(element(1))
+  expect([0, 1, 2].map((index) => observed.get(element(index)))).toEqual([1, 1, 1])
 })
