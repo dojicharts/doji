@@ -126,48 +126,26 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
 ## Fase 5: mantenerlo vivo
 
-1. [#67](https://github.com/dojicharts/doji/issues/67) Versiones 1.2.3 y un CHANGELOG.md
-2. [#68](https://github.com/dojicharts/doji/issues/68) Publicar una versión con una sola acción
-3. [#69](https://github.com/dojicharts/doji/issues/69) Avisar dentro de la app cuando Yahoo falla para todos
-4. [#70](https://github.com/dojicharts/doji/issues/70) Más fuentes de respaldo con clave gratuita
-5. [#71](https://github.com/dojicharts/doji/issues/71) Plantillas de incidencias y guía para colaborar
+1. [#68](https://github.com/dojicharts/doji/issues/68) Publicar una versión con una sola acción
+2. [#69](https://github.com/dojicharts/doji/issues/69) Avisar dentro de la app cuando Yahoo falla para todos
 
 ---
 
 ## Fallos conocidos
 
 1. [#33](https://github.com/dojicharts/doji/issues/33) Cada alerta llega dos veces a Telegram con dos ordenadores en marcha
-2. [#73](https://github.com/dojicharts/doji/issues/73) La prueba smoke falla a veces en el paso 39 por un píxel
-3. [#74](https://github.com/dojicharts/doji/issues/74) La leyenda de RSI o MACD se queda atrás al arrastrar el separador
-4. [#75](https://github.com/dojicharts/doji/issues/75) Una ráfaga de alertas puede hacer que una pestaña envíe guardados que nadie pidió
-5. [dojicharts.github.io#7](https://github.com/dojicharts/dojicharts.github.io/issues/7) Guía: corregir la frase sobre pestañas abiertas
+
 ## Mejoras de la sincronización con Drive
 
-La primera va antes que las demás: la PR #25 se mergeó sabiéndolo (decidido el 29/11/2026).
-
-1. [#34](https://github.com/dojicharts/doji/issues/34) Un ordenador nuevo puede sustituir sin preguntar la configuración de otro
-2. [#35](https://github.com/dojicharts/doji/issues/35) Mezclar los cambios campo a campo al sincronizar
-3. [#36](https://github.com/dojicharts/doji/issues/36) Avisar cuando los dispositivos tienen versiones de doji distintas
-4. [#37](https://github.com/dojicharts/doji/issues/37) «Cerrar sesión» solo en este ordenador y «Retirar el permiso» aparte
-5. [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3) Política de privacidad: «Sign out» ya no retira el permiso
-6. [#38](https://github.com/dojicharts/doji/issues/38) Guardar en disco el aviso de «tu configuración se sustituyó»
-7. [#39](https://github.com/dojicharts/doji/issues/39) Validar un state.json editado a mano antes de subirlo
-8. [#40](https://github.com/dojicharts/doji/issues/40) Sincronizar copias de más de 5 MB
-
-## Panel de Settings
-
-1. [#41](https://github.com/dojicharts/doji/issues/41) «Syncing…» parpadea cada minuto en Settings
-2. [#42](https://github.com/dojicharts/doji/issues/42) «Offline» no desaparece hasta reabrir Settings
-3. [#43](https://github.com/dojicharts/doji/issues/43) Las acciones de Google en Settings pierden el foco del teclado
+1. [#37](https://github.com/dojicharts/doji/issues/37) «Cerrar sesión» solo en este ordenador y «Retirar el permiso» aparte
+2. [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3) Política de privacidad: «Sign out» ya no retira el permiso
+3. [#40](https://github.com/dojicharts/doji/issues/40) Sincronizar copias de más de 5 MB
 
 ## Entrar con Google
 
 Cada una se dibuja y la aprueba el dueño antes de construirla.
 
-1. [#63](https://github.com/dojicharts/doji/issues/63) Diseñar «Sign in» en la pantalla principal
-2. [#64](https://github.com/dojicharts/doji/issues/64) Construir «Sign in» en la pantalla principal
-3. [#65](https://github.com/dojicharts/doji/issues/65) Diseñar la página de vuelta de Google
-4. [#66](https://github.com/dojicharts/doji/issues/66) Construir la página de vuelta de Google
+1. [#64](https://github.com/dojicharts/doji/issues/64) Construir «Sign in» en la pantalla principal
 
 ---
 
