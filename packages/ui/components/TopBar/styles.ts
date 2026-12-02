@@ -317,8 +317,8 @@ export const ConfirmBox = styled.div`
   border-top: 1px solid ${(props) => props.theme.ui.border};
 `
 
-// The Google Drive section as one element that is no box of its own: the menu still lays out what is in it.
-export const GooglePart = styled.div`
+// A section of Settings as one element that is no box of its own: the menu still lays out what is in it.
+export const PanelPart = styled.div`
   display: contents;
 `
 

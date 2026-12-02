@@ -300,7 +300,7 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
   const { signInUrl } = status
 
   return (
-    <Styles.GooglePart ref={panel}>
+    <Styles.PanelPart ref={panel}>
       <Styles.MenuSection>Google Drive</Styles.MenuSection>
       {status.sync === 'signedOut' && (
         <>
@@ -367,6 +367,6 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
           {PROBLEMS[problem]}
         </Styles.MenuNote>
       )}
-    </Styles.GooglePart>
+    </Styles.PanelPart>
   )
 }

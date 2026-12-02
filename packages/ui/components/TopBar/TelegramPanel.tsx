@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { type TelegramApi, type TelegramStatus, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
+import { useKeyboardHome } from './useKeyboardHome'
 
 type TelegramPanelProps = { api?: TelegramApi }
 
@@ -23,6 +24,7 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
   const [token, setToken] = useState('')
   const [note, setNote] = useState<Note>(null)
   const [busy, setBusy] = useState(false)
+  const { part, asHome, note: keepKeyboard } = useKeyboardHome(status)
 
   useEffect(() => {
     let active = true
@@ -44,7 +46,10 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
     setNote(null)
     try {
       const next = await work()
-      if (next) setStatus(next)
+      if (next) {
+        keepKeyboard()
+        setStatus(next)
+      }
       if (done) setNote({ text: done, problem: false })
     } catch (error) {
       setNote({ text: problemOf(error), problem: true })
@@ -55,6 +60,7 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
 
   const handleConnect = (event: FormEvent) => {
     event.preventDefault()
+    if (busy) return
     run(async () => {
       const next = await api.connect(token)
       setToken('')
@@ -67,12 +73,13 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
   if (!status) return null
 
   return (
-    <>
+    <Styles.PanelPart ref={part}>
       <Styles.MenuSection>Telegram alerts</Styles.MenuSection>
       {!status.connected && (
         <Styles.TelegramForm onSubmit={handleConnect}>
           <Styles.MenuNote>Get your price alerts on your phone, even with doji closed in the browser. Create a bot with @BotFather and paste its token.</Styles.MenuNote>
           <Styles.TokenInput
+            ref={asHome}
             type="password"
             aria-label="Bot token"
             placeholder="Bot token"
@@ -80,7 +87,7 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
             value={token}
             onChange={(event) => setToken(event.target.value)}
           />
-          <Styles.TextButton type="submit" disabled={busy || token.trim() === ''}>
+          <Styles.TextButton type="submit" disabled={token.trim() === ''} aria-disabled={busy}>
             Connect
           </Styles.TextButton>
         </Styles.TelegramForm>
@@ -89,10 +96,10 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
         <>
           <Styles.MenuNote>{`@${status.bot} connected. Open it in Telegram, send it any message, then press Link chat.`}</Styles.MenuNote>
           <Styles.ConfirmActions>
-            <Styles.TextButton type="button" disabled={busy} onClick={() => run(() => api.link())}>
+            <Styles.TextButton ref={asHome} type="button" aria-disabled={busy} onClick={() => !busy && run(() => api.link())}>
               Link chat
             </Styles.TextButton>
-            <Styles.TextButton type="button" $danger disabled={busy} onClick={disconnect}>
+            <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && disconnect()}>
               Disconnect
             </Styles.TextButton>
           </Styles.ConfirmActions>
@@ -103,9 +110,11 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
           <Styles.MenuNote>{`Alerts go to @${status.bot}.`}</Styles.MenuNote>
           <Styles.ConfirmActions>
             <Styles.TextButton
+              ref={asHome}
               type="button"
-              disabled={busy}
+              aria-disabled={busy}
               onClick={() =>
+                !busy &&
                 run(async () => {
                   await api.test()
                   return null
@@ -114,7 +123,7 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
             >
               Send test message
             </Styles.TextButton>
-            <Styles.TextButton type="button" $danger disabled={busy} onClick={disconnect}>
+            <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && disconnect()}>
               Disconnect
             </Styles.TextButton>
           </Styles.ConfirmActions>
@@ -125,6 +134,6 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
           {note.text}
         </Styles.MenuNote>
       )}
-    </>
+    </Styles.PanelPart>
   )
 }

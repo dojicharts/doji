@@ -3,6 +3,7 @@ import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../..
 import { type BackupApi, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import * as Styles from './styles'
+import { useKeyboardHome } from './useKeyboardHome'
 
 type BackupPanelProps = { api?: BackupApi }
 
@@ -35,6 +36,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
   const [key, setKey] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const { part, asHome, note } = useKeyboardHome(configured)
 
   const run = async (work: () => Promise<BackupStatus>) => {
     setBusy(true)
@@ -42,6 +44,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
     try {
       const status = await work()
       // Only its own part: the answer to another source's change may arrive later than this one.
+      note()
       setConfigured(status.sources.some((source) => source.id === id && source.configured))
       setKey('')
     } catch (error) {
@@ -53,16 +56,17 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
 
   const handleSave = (event: FormEvent) => {
     event.preventDefault()
+    if (busy) return
     run(() => api.save(id, key))
   }
 
   return (
-    <>
+    <Styles.PanelPart ref={part}>
       {configured ? (
         // Laid out as the offer is, so that the texts of both line up.
         <Styles.TelegramForm as="div">
           <Styles.MenuNote>{TEXTS[id].set}</Styles.MenuNote>
-          <Styles.LineButton type="button" $danger disabled={busy} onClick={() => run(() => api.remove(id))}>
+          <Styles.LineButton ref={asHome} type="button" $danger aria-disabled={busy} onClick={() => !busy && run(() => api.remove(id))}>
             Remove {name} key
           </Styles.LineButton>
         </Styles.TelegramForm>
@@ -70,6 +74,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
         <Styles.TelegramForm onSubmit={handleSave}>
           <Styles.MenuNote>{TEXTS[id].offer}</Styles.MenuNote>
           <Styles.TokenInput
+            ref={asHome}
             type="password"
             aria-label={`${name} key`}
             placeholder={`${name} key`}
@@ -77,7 +82,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
             value={key}
             onChange={(event) => setKey(event.target.value)}
           />
-          <Styles.TextButton type="submit" disabled={busy || key.trim() === ''}>
+          <Styles.TextButton type="submit" disabled={key.trim() === ''} aria-disabled={busy}>
             Save {name} key
           </Styles.TextButton>
         </Styles.TelegramForm>
@@ -87,7 +92,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
           {problem}
         </Styles.MenuNote>
       )}
-    </>
+    </Styles.PanelPart>
   )
 }
 

@@ -439,6 +439,7 @@ export const useChart = ({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<SeriesSet | null>(null)
+  const followRef = useRef<(() => void) | null>(null)
   const viewRef = useRef<View | null>(null)
   const scaleRef = useRef<ScaleMode>('normal')
   const [handles, setHandles] = useState<ChartHandles | null>(null)
@@ -541,8 +542,26 @@ export const useChart = ({
       measure()
       hover.set(param.point && param.logical !== undefined ? Math.round(param.logical) : null)
     }
-    const observer = new ResizeObserver(measure)
+    const watched = new Set<Element>()
+    const follow = () => {
+      const shown = new Set<Element>(chart.panes().flatMap((pane) => pane.getHTMLElement() ?? []))
+      watched.forEach((element) => {
+        if (!shown.has(element)) {
+          observer.unobserve(element)
+          watched.delete(element)
+        }
+      })
+      shown.forEach((element) => {
+        if (!watched.has(element)) {
+          observer.observe(element)
+          watched.add(element)
+        }
+      })
+      measure()
+    }
+    const observer = new ResizeObserver(follow)
     observer.observe(container)
+    followRef.current = follow
     chart.subscribeCrosshairMove(handleMove)
     chartRef.current = chart
     seriesRef.current = {
@@ -556,6 +575,7 @@ export const useChart = ({
       macd: null,
     }
     return () => {
+      followRef.current = null
       observer.disconnect()
       chart.unsubscribeCrosshairMove(handleMove)
       chart.remove()
@@ -657,7 +677,7 @@ export const useChart = ({
         : null,
     )
 
-    const frame = requestAnimationFrame(() => setTops(paneTops(chart, series)))
+    const frame = requestAnimationFrame(() => followRef.current?.())
     return () => cancelAnimationFrame(frame)
   }, [
     hover,

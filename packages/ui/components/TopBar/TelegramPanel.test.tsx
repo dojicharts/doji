@@ -61,3 +61,77 @@ test('Should send a test message and disconnect the bot', async () => {
   await waitFor(() => expect(screen.getByLabelText('Bot token')).toBeTruthy())
   expect(api.disconnect).toHaveBeenCalled()
 })
+
+const focusOn = async (label: string, role: 'button' | 'textbox' = 'button') => {
+  const element = role === 'button' ? await screen.findByRole('button', { name: label }) : await screen.findByLabelText(label)
+  element.focus()
+  return element
+}
+
+test.each([
+  ['connecting a bot', OFF, 'Bot token', 'Link chat'],
+  ['linking the chat', CONNECTED, 'Link chat', 'Send test message'],
+  ['disconnecting before the chat is linked', CONNECTED, 'Disconnect', 'Bot token'],
+  ['disconnecting', LINKED, 'Disconnect', 'Bot token'],
+] as const)('Should keep the keyboard in the panel after %s', async (_name, start, pressed, home) => {
+  renderWithTheme(<TelegramPanel api={fakeApi(start)} />)
+  const user = userEvent.setup()
+  if (pressed === 'Bot token') {
+    const input = await focusOn(pressed, 'textbox')
+    await user.keyboard('123:abc{Enter}')
+    await waitFor(() => expect(input.isConnected).toBe(false))
+  } else {
+    const element = await focusOn(pressed)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(element.isConnected).toBe(false))
+  }
+  const expected = home === 'Bot token' ? await screen.findByLabelText(home) : await screen.findByRole('button', { name: home })
+  expect(document.activeElement).toBe(expected)
+})
+
+test.each([
+  ['Send test message', LINKED, 'test'],
+  ['Link chat', CONNECTED, 'link'],
+  ['Connect', OFF, 'connect'],
+] as const)('Should keep the keyboard on %s while it is under way, and if it fails', async (name, start, method) => {
+  let fail: (error: Error) => void = () => undefined
+  const pending = vi.fn(() => new Promise<never>((_resolve, reject) => (fail = reject)))
+  const api = fakeApi(start, { [method]: pending })
+  renderWithTheme(<TelegramPanel api={api} />)
+  const user = userEvent.setup()
+  if (method === 'connect') {
+    await user.type(await screen.findByLabelText('Bot token'), '123:abc')
+  }
+  const button = await focusOn(name)
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(pending).toHaveBeenCalledTimes(1))
+  expect(button.hasAttribute('disabled')).toBe(false)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(button)
+  await user.keyboard('{Enter}')
+  expect(pending).toHaveBeenCalledTimes(1)
+  fail(failure('network'))
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not reach Telegram. Try again later.')
+  expect(button.getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(button)
+})
+
+test('Should leave the keyboard where it was moved to while an action was under way', async () => {
+  let finish: (status: TelegramStatus) => void = () => undefined
+  const disconnect = vi.fn(() => new Promise<TelegramStatus>((resolve) => (finish = resolve)))
+  renderWithTheme(
+    <>
+      <TelegramPanel api={fakeApi(LINKED, { disconnect })} />
+      <input aria-label="Elsewhere" />
+    </>,
+  )
+  const user = userEvent.setup()
+  await focusOn('Disconnect')
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(disconnect).toHaveBeenCalled())
+  const elsewhere = screen.getByLabelText('Elsewhere')
+  elsewhere.focus()
+  finish(OFF)
+  await screen.findByLabelText('Bot token')
+  expect(document.activeElement).toBe(elsewhere)
+})

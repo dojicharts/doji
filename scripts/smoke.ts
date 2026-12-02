@@ -217,6 +217,11 @@ const at = (box: Box, fx: number, fy: number): [number, number] => [box.x + box.
 
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 
+const keyboardOn = (name: string) => page.locator('button:focus', { hasText: name }).waitFor({ timeout: 8000 })
+
+const focusedOn = async (name: string) =>
+  check(await button(name).evaluate((element) => element === document.activeElement), `el teclado no está en «${name}»`)
+
 const TOOL_MENUS: Record<string, string> = {
   'Trend line': 'More line tools',
   'Horizontal line': 'More line tools',
@@ -473,6 +478,36 @@ await step('la leyenda sigue al cursor y vuelve a la última vela', async () => 
   check(seen.first !== seen.resting, 'la leyenda no cambió al pasar por una vela antigua')
   check(seen.second !== seen.first, 'la leyenda no cambió al pasar a otra vela')
   check(seen.back === seen.resting, `la leyenda no volvió a la última vela: ${seen.resting} → ${seen.back}`)
+})
+
+await step('la leyenda del RSI sigue a su panel al arrastrar la línea que lo separa del precio', async () => {
+  const label = page.getByText('RSI 14 close', { exact: true }).locator('../..')
+  const gapOf = async () => {
+    const { rsi } = await panes()
+    const shown = await label.boundingBox()
+    check(shown !== null, 'no se ve la leyenda del RSI')
+    return { rsi: rsi.y, gap: (shown as Box).y - rsi.y }
+  }
+  const drag = async (by: number) => {
+    const { price } = await panes()
+    const x = price.x + price.width * 0.5
+    const y = price.y + price.height + 0.5
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + by, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+  }
+  const before = await gapOf()
+  await drag(-60)
+  const moved = await gapOf()
+  await page.mouse.move(700, 10)
+  check(Math.abs(moved.rsi - before.rsi) > 20, 'la línea entre el precio y el RSI no se movió')
+  check(Math.abs(moved.gap - before.gap) <= 1, `la leyenda del RSI no siguió a su panel: ${before.gap} → ${moved.gap}`)
+  await drag(60)
+  const back = await gapOf()
+  await page.mouse.move(700, 10)
+  check(Math.abs(back.gap - before.gap) <= 1, `la leyenda del RSI no volvió con su panel: ${before.gap} → ${back.gap}`)
 })
 
 await step('doji abre con su propio tema: logo, icono de la pestaña, violeta y fondos cálidos', async () => {
@@ -1298,20 +1333,25 @@ await step('los atajos arman las herramientas y recorren la lista', async () => 
   check((await savedState()).symbol === 'AAPL', 'la flecha arriba se salió del principio de la lista')
 })
 
-await step('Telegram se conecta con la clave de un bot, enlaza el chat y manda un mensaje de prueba', async () => {
-  await button('Settings').click()
-  await page.getByLabel('Bot token').fill('123456789:AAbbCCddEEffGGhhIIjjKKllMMnnOOppQQ')
-  await button('Connect').click()
+await step('Telegram se conecta con la clave de un bot, enlaza el chat y manda un mensaje de prueba sin perder el teclado', async () => {
+  await button('Settings').press('Enter')
+  const token = page.getByLabel('Bot token')
+  await token.fill('123456789:AAbbCCddEEffGGhhIIjjKKllMMnnOOppQQ')
+  await token.press('Enter')
   await page.getByText(`@${FAKE_BOT} connected`, { exact: false }).waitFor({ timeout: 5000 })
-  await button('Link chat').click()
+  await keyboardOn('Link chat')
+  await button('Link chat').press('Enter')
   await page.getByText(`Alerts go to @${FAKE_BOT}.`).waitFor({ timeout: 5000 })
-  await button('Send test message').click()
+  await keyboardOn('Send test message')
+  await button('Send test message').press('Enter')
   await page.getByRole('status').filter({ hasText: 'Test message sent.' }).waitFor({ timeout: 5000 })
+  await keyboardOn('Send test message')
   check(
     telegramMessages.some((message) => message.chat === FAKE_CHAT && String(message.text).startsWith('doji is connected')),
     `el mensaje de prueba no llegó a Telegram: ${JSON.stringify(telegramMessages)}`,
   )
   await page.keyboard.press('Escape')
+  await focusedOn('Settings')
 })
 
 await step('una alerta la decide el servidor: avisa en pantalla y por Telegram y se desarma sola', async () => {
@@ -1468,10 +1508,13 @@ await step('una alerta que se repite salta como mucho una vez al día, caduca tr
 await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres veces seguidas y el gráfico lo dice', async () => {
   const before = (await savedState()).symbol
   await button('Settings').click()
-  await page.getByLabel('Twelve Data key').fill('abcdef0123456789')
-  await button('Save Twelve Data key').click()
+  const key = page.getByLabel('Twelve Data key')
+  await key.fill('abcdef0123456789')
+  await key.press('Enter')
   await page.getByText('Twelve Data steps in when Yahoo fails three times in a row.').waitFor({ timeout: 5000 })
+  await keyboardOn('Remove Twelve Data key')
   await page.keyboard.press('Escape')
+  await focusedOn('Settings')
   const yahoo = (down: boolean) =>
     fetch(`${url}/api/test/yahoo`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ down }) })
   await yahoo(true)
@@ -1495,8 +1538,8 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
   await page.reload()
   await waitForChart()
   await button('Settings').click()
-  await button('Remove Twelve Data key').click()
-  await page.getByLabel('Twelve Data key').waitFor({ timeout: 5000 })
+  await button('Remove Twelve Data key').press('Enter')
+  await page.locator('input:focus[aria-label="Twelve Data key"]').waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
 })
 
@@ -2614,7 +2657,6 @@ const askToSignIn = async (): Promise<URL> => {
 await step('las acciones de Google en Settings no pierden el teclado y «Offline» se quita solo', async () => {
   // The step signs in, so first it makes sure that doji would not go to the real Google.
   await askToSignIn()
-  const keyboardOn = (name: string) => page.locator('button:focus', { hasText: name }).waitFor({ timeout: 8000 })
   const sync = page.getByRole('status')
   await button('Settings').press('Enter')
   // The sign-in asked for above still waits. It goes on in this tab, which Google sends back to doji.

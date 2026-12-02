@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState, type ReactNode } from 'react'
+import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useRef, useState, type ReactNode } from 'react'
 import { MAX_SMAS, SMA_COLORS, SMA_MAX_LENGTH, SMA_MIN_LENGTH } from '../../../shared/limits'
 import { displaySymbol } from '../../../shared/symbols'
 import type {
@@ -198,11 +198,20 @@ export const TopBar = ({
   const alertsRef = useRef<HTMLDivElement>(null)
   const themeButtonRef = useRef<HTMLButtonElement>(null)
   const themeOptionsRef = useRef<(HTMLButtonElement | null)[]>([])
+  const openMenuRef = useRef<HTMLDivElement>(null)
+  const triggerRefs: Record<Exclude<MenuName, 'theme'>, RefObject<HTMLButtonElement | null>> = {
+    indicators: useRef<HTMLButtonElement>(null),
+    chart: useRef<HTMLButtonElement>(null),
+    config: useRef<HTMLButtonElement>(null),
+    alerts: useRef<HTMLButtonElement>(null),
+  }
 
   useEffect(() => {
     if (!openMenu) return undefined
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenMenu(null)
+      if (event.key !== 'Escape') return
+      if (openMenu !== 'theme' && openMenuRef.current?.contains(document.activeElement)) triggerRefs[openMenu].current?.focus()
+      setOpenMenu(null)
     }
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target as Node
@@ -294,11 +303,11 @@ export const TopBar = ({
       <Styles.Divider />
       <Styles.Menus ref={menuRef}>
       <Styles.MenuAnchor>
-        <Styles.Button type="button" aria-expanded={openMenu === 'indicators'} onClick={() => toggleMenu('indicators')}>
+        <Styles.Button ref={triggerRefs.indicators} type="button" aria-expanded={openMenu === 'indicators'} onClick={() => toggleMenu('indicators')}>
           Indicators
         </Styles.Button>
         {openMenu === 'indicators' && (
-          <Styles.Menu>
+          <Styles.Menu ref={openMenuRef}>
             <Styles.MenuRow>
               <input
                 type="checkbox"
@@ -443,11 +452,11 @@ export const TopBar = ({
         )}
       </Styles.MenuAnchor>
       <Styles.MenuAnchor>
-        <Styles.Button type="button" aria-expanded={openMenu === 'chart'} onClick={() => toggleMenu('chart')}>
+        <Styles.Button ref={triggerRefs.chart} type="button" aria-expanded={openMenu === 'chart'} onClick={() => toggleMenu('chart')}>
           Chart
         </Styles.Button>
         {openMenu === 'chart' && (
-          <Styles.Menu>
+          <Styles.Menu ref={openMenuRef}>
             <Styles.MenuSection $first>Type</Styles.MenuSection>
             {CHART_TYPES.map(([type, label]) => (
               <Styles.MenuRow key={type}>
@@ -484,11 +493,11 @@ export const TopBar = ({
         )}
       </Styles.MenuAnchor>
       <Styles.MenuAnchor>
-        <Styles.Button type="button" aria-expanded={openMenu === 'config'} onClick={() => toggleMenu('config')}>
+        <Styles.Button ref={triggerRefs.config} type="button" aria-expanded={openMenu === 'config'} onClick={() => toggleMenu('config')}>
           Settings
         </Styles.Button>
         {openMenu === 'config' && (
-          <Styles.Menu>
+          <Styles.Menu ref={openMenuRef}>
             <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} />
             {onShareHoldings && (
               <Styles.MenuRow>
@@ -534,6 +543,7 @@ export const TopBar = ({
       {alerts && (
         <Styles.MenuAnchor ref={alertsRef}>
           <Styles.Button
+            ref={triggerRefs.alerts}
             type="button"
             title="Alerts"
             aria-label={armedAlerts > 0 ? `Alerts, ${armedAlerts} armed` : 'Alerts'}
@@ -543,7 +553,11 @@ export const TopBar = ({
             <BellIcon />
             {armedAlerts > 0 && <Styles.Count>{armedAlerts}</Styles.Count>}
           </Styles.Button>
-          {openMenu === 'alerts' && <Styles.Menu $right>{alerts}</Styles.Menu>}
+          {openMenu === 'alerts' && (
+            <Styles.Menu $right ref={openMenuRef}>
+              {alerts}
+            </Styles.Menu>
+          )}
         </Styles.MenuAnchor>
       )}
       {onOpenCalendar && (
