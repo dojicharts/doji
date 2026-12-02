@@ -277,6 +277,13 @@ test('Should add a horizontal line priced after the latest split and say where i
   expect(box.state.rev).toBe(6)
 })
 
+test("Should price a line drawn on a backup's history as of its last day", async () => {
+  const { api, box } = fakeApi({ histories: { PEP: { source: 'Twelve Data', splits: [], pricedAt: '2026-11-20' } } })
+  const { call } = await connect(api)
+  await call('add_horizontal_line', { symbol: 'PEP', price: 98.5 })
+  expect(box.state.lines.PEP[0].pricedAt).toBe('2026-11-20')
+})
+
 test('Should try again on top of a change that was saved meanwhile and keep it', async () => {
   const { api, box } = fakeApi({ conflicts: 1 })
   const { call } = await connect(api)
@@ -578,6 +585,23 @@ test('Should change the look and the place of a drawing', async () => {
   expect(data).toEqual({ id: 't', symbol: 'KO', message: 'Changed. It shows in doji within a few seconds.' })
   expect(box.state.lines.KO[0]).toMatchObject({ id: 't', color: '#FFFFFF', lineStyle: 'dashed', text: 'R1' })
   expect(await call('update_drawing', { symbol: 'KO', drawing_id: 't', price: 3 })).toMatchObject({ failed: true })
+})
+
+const OLD_LEVEL: Drawing = { kind: 'hline', id: 'old', pane: 'price', timeframe: 'D', value: 100, color: '#2962FF', width: 2, pricedAt: '0000-01-01' }
+const onBackup = { PEP: { source: 'Twelve Data', splits: [], pricedAt: '2026-11-20' } }
+
+test("Should price a drawing the AI moves on a backup's history as of its last day", async () => {
+  const { api, box } = fakeApi({ state: { ...initial, lines: { PEP: [OLD_LEVEL] } }, histories: onBackup })
+  const { call } = await connect(api)
+  await call('update_drawing', { symbol: 'PEP', drawing_id: 'old', price: 50 })
+  expect(box.state.lines.PEP[0]).toMatchObject({ value: 50, pricedAt: '2026-11-20' })
+})
+
+test('Should leave the basis of a drawing the AI only restyles', async () => {
+  const { api, box } = fakeApi({ state: { ...initial, lines: { PEP: [OLD_LEVEL] } }, histories: onBackup })
+  const { call } = await connect(api)
+  await call('update_drawing', { symbol: 'PEP', drawing_id: 'old', color: '#FFFFFF' })
+  expect(box.state.lines.PEP[0]).toMatchObject({ value: 100, color: '#FFFFFF', pricedAt: '0000-01-01' })
 })
 
 test('Should delete a drawing the AI made and refuse one the user made', async () => {

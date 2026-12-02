@@ -58,7 +58,7 @@ test('Should keep the dates of the points', () => {
 })
 
 test('Should adjust a line drawn on the day of the split on data that did not know it yet', () => {
-  const drawnOnOldData = line({ pricedAt: splitBasis([{ date: '2014-06-09', numerator: 7, denominator: 1 }]) })
+  const drawnOnOldData = line({ pricedAt: splitBasis({ splits: [{ date: '2014-06-09', numerator: 7, denominator: 1 }] }) })
   const out = adjustLinesForSplits([drawnOnOldData], [{ date: '2014-06-09', numerator: 7, denominator: 1 }, split41])
   expect(out.changed).toBe(true)
   expect(out.lines[0].p1.value).toBe(100)
@@ -72,13 +72,28 @@ test('Should settle after one pass whatever the order of the splits', () => {
 })
 
 test('Should name the latest split as the basis of freshly priced lines', () => {
-  expect(splitBasis([split41, { date: '2014-06-09', numerator: 7, denominator: 1 }])).toBe('2020-08-31')
-  expect(splitBasis([])).toBe('0000-01-01')
+  expect(splitBasis({ splits: [split41, { date: '2014-06-09', numerator: 7, denominator: 1 }] })).toBe('2020-08-31')
+  expect(splitBasis({ splits: [] })).toBe('0000-01-01')
+})
+
+test('Should take as basis the day a backup is priced at when it is later than its splits', () => {
+  expect(splitBasis({ splits: [split41], pricedAt: '2026-11-20' })).toBe('2026-11-20')
+  expect(splitBasis({ splits: [split41], pricedAt: '2020-01-01' })).toBe('2020-08-31')
+})
+
+test('Should not move a line drawn on a backup when Yahoo brings back older splits', () => {
+  const drawn = line({ pricedAt: splitBasis({ splits: [], pricedAt: '2026-11-20' }) })
+  const older: Split[] = [{ date: '2014-06-09', numerator: 7, denominator: 1 }, split41]
+  expect(adjustLinesForSplits([drawn], older).changed).toBe(false)
+  const later: Split[] = [{ date: '2026-12-01', numerator: 2, denominator: 1 }]
+  const out = adjustLinesForSplits([drawn], later)
+  expect(out.changed).toBe(true)
+  expect(out.lines[0].p1.value).toBe(200)
 })
 
 test('Should not adjust a line priced on the current basis', () => {
   const splits = [{ date: '2014-06-09', numerator: 7, denominator: 1 }, split41]
-  expect(adjustLinesForSplits([line({ pricedAt: splitBasis(splits) })], splits).changed).toBe(false)
+  expect(adjustLinesForSplits([line({ pricedAt: splitBasis({ splits }) })], splits).changed).toBe(false)
 })
 
 const hline: HorizontalLine = {

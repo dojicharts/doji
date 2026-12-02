@@ -116,7 +116,7 @@ export const ChartView = ({
     levels,
     levelLook: { ...LEVEL_LOOK, color: theme.chart.levels },
     handleFill: theme.chart.bg,
-    priceBasis: splitBasis(history.splits),
+    priceBasis: splitBasis(history),
     locked,
   })
   useVolumeProfile({

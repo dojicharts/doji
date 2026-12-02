@@ -39,6 +39,7 @@ type UpdateRequest = {
   opacity?: number
   text?: string
   splits?: Split[]
+  pricedAt?: string
 }
 
 type DeleteRequest = { symbol: string; drawingId: string }
@@ -161,7 +162,8 @@ export const updateDrawing = (state: AppState, request: UpdateRequest): Edit<Dra
   if (error) return { ok: false, error }
   const placed = moved(target, request)
   if (typeof placed === 'string') return { ok: false, error: placed }
-  const extended = request.extendRight !== undefined && 'extendRight' in placed ? { ...placed, extendRight: request.extendRight } : placed
+  const rebased = placed !== target && request.pricedAt !== undefined ? ({ ...placed, pricedAt: request.pricedAt } as Drawing) : placed
+  const extended = request.extendRight !== undefined && 'extendRight' in rebased ? { ...rebased, extendRight: request.extendRight } : rebased
   const updated = retexted(restyled(extended, request), request.text)
   const lines = drawings.map((drawing) => (drawing === stored ? updated : drawing))
   return { ok: true, state: withDrawings(state, symbol, lines), detail: updated }

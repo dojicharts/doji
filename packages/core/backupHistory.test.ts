@@ -70,7 +70,9 @@ const recentBars = [bar('2026-11-19', 11), bar('2026-11-20', 12.01), bar('2026-1
 
 test('Should serve Yahoo while it answers', async () => {
   const { served, asked } = setup()
-  expect((await served.serve('AAPL', async () => historyOf())).source).toBeUndefined()
+  const answer = await served.serve('AAPL', async () => historyOf())
+  expect(answer.source).toBeUndefined()
+  expect(answer.pricedAt).toBeUndefined()
   expect(asked).toEqual([])
 })
 
@@ -235,11 +237,24 @@ test('Should not keep an answer that was on its way when told to forget', async 
   await second
 })
 
+test("Should say a backup's prices are as on its last day when nothing is saved", async () => {
+  const { served } = setup(['Twelve Data', { history: { bars: recentBars } }])
+  await twiceDown(served)
+  const answer = await served.serve('AAPL', down)
+  expect(answer).toMatchObject({ source: 'Twelve Data', splits: [], pricedAt: '2026-11-24' })
+})
+
 test('Should give a whole history the splits and dividends of the saved one', async () => {
   const { served } = setup(['Twelve Data', { history: { bars: recentBars, currency: 'USD' } }])
   await twiceDown(served)
   const answer = await served.serve('AAPL', async () => saved)
-  expect(answer).toMatchObject({ source: 'Twelve Data', stale: false, splits: saved.splits, dividends: saved.dividends })
+  expect(answer).toMatchObject({
+    source: 'Twelve Data',
+    stale: false,
+    splits: saved.splits,
+    dividends: saved.dividends,
+    pricedAt: '2026-11-24',
+  })
   expect(answer.bars).toEqual(recentBars)
   expect(answer.sourceFrom).toBeUndefined()
 })
@@ -258,6 +273,7 @@ test('Should carry a saved history on with the recent bars of a source', async (
     sourceFrom: '2026-11-20',
     fetchedAt: 'now',
     stale: false,
+    pricedAt: '2026-11-24',
   })
   expect(answer.tradedAt).toBeUndefined()
   expect(saved.bars).toHaveLength(3)
@@ -313,7 +329,7 @@ test('Should serve the recent bars alone when nothing is saved', async () => {
   const { served } = setup(['Alpha Vantage', { depth: 'recent', history: { bars: recentBars } }])
   await twiceDown(served)
   const answer = await served.serve('AAPL', down)
-  expect(answer).toMatchObject({ bars: recentBars, source: 'Alpha Vantage', stale: false, splits: [] })
+  expect(answer).toMatchObject({ bars: recentBars, source: 'Alpha Vantage', stale: false, splits: [], pricedAt: '2026-11-24' })
   expect(answer.sourceFrom).toBeUndefined()
 })
 
