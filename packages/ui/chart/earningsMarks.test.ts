@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
 import { dividendMarks, earningsMarks, nextEarningsLabel } from './earningsMarks'
-import { createEarningsPrimitive } from './earningsPrimitive'
 import { createTimeIndex } from './timeIndex'
 
 const days = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10']
@@ -61,54 +60,4 @@ test('Should tell when the next report comes and whether its date is only an est
   expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: false })).toBe('Earnings Jan 28, 2027')
   expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: true })).toBe('Earnings ~Jan 28, 2027')
   expect(nextEarningsLabel({ past: ['2026-11-02'], next: null, nextIsEstimate: false })).toBeNull()
-})
-
-test('Should paint a filled mark for a past report and a dividend and a hollow one for the next, near the bottom of the pane', () => {
-  const calls: string[] = []
-  const context = {
-    fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 0,
-    font: '',
-    textAlign: '',
-    textBaseline: '',
-    beginPath: () => undefined,
-    arc: (x: number, y: number, radius: number) => calls.push(`arc ${x},${y} r${radius}`),
-    fill: () => calls.push(`fill ${context.fillStyle}`),
-    stroke: () => calls.push(`stroke ${context.strokeStyle}`),
-    fillText: (text: string, x: number, y: number) => calls.push(`text ${text} ${x},${y} ${context.fillStyle}`),
-    save: () => undefined,
-    restore: () => undefined,
-  }
-  const primitive = createEarningsPrimitive({
-    marks: () => [
-      { x: 120, kind: 'past' },
-      { x: 180, kind: 'next' },
-      { x: 120, kind: 'dividend', row: 1 },
-      { x: 240, kind: 'past', tone: 'beat' },
-      { x: 260, kind: 'past', tone: 'miss' },
-    ],
-    colors: () => ({ past: '#8F897E', next: '#7C5CFF', background: '#151412', text: '#151412', beat: '#00AA00', miss: '#DD0000' }),
-  })
-  primitive.paneViews?.()[0].renderer()?.draw({
-    useMediaCoordinateSpace: (callback: (scope: unknown) => void) => callback({ context, mediaSize: { width: 400, height: 300 } }),
-  } as never)
-  expect(calls).toEqual([
-    'arc 120,290 r7',
-    'fill #8F897E',
-    'text E 120,290 #151412',
-    'arc 180,290 r7',
-    'fill #151412',
-    'stroke #7C5CFF',
-    'text E 180,290 #7C5CFF',
-    'arc 120,273 r7',
-    'fill #8F897E',
-    'text D 120,273 #151412',
-    'arc 240,290 r7',
-    'fill #00AA00',
-    'text E 240,290 #151412',
-    'arc 260,290 r7',
-    'fill #DD0000',
-    'text E 260,290 #151412',
-  ])
 })

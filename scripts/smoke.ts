@@ -10,6 +10,7 @@ import { sessionDayOf, tradesOnWeekends } from '../packages/shared/indicatorAler
 import { symbolsOf } from '../packages/shared/listItems'
 import { findOpenGaps } from '../packages/ui/domain/gaps'
 import type { AppState, Drawing, History, LiveTick, Quote, ThemeName, TrendLine } from '../packages/shared/types'
+import { weeksBackTo } from './calendarWeeks'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -1133,8 +1134,7 @@ await step('el calendario de resultados enseña la última presentación de una 
   )
   check(reports.length > 0, `no llegó ninguna fecha de resultados: ${JSON.stringify(answer)}`)
   const latest = reports.sort((a, b) => b.date.localeCompare(a.date))[0]
-  const today = new Date().toISOString().slice(0, 10)
-  const weeksBack = Math.round((Date.parse(mondayOf(today)) - Date.parse(mondayOf(latest.date))) / (7 * 86_400_000))
+  const weeksBack = weeksBackTo(latest.date)
   for (let week = 0; week < weeksBack; week += 1) await dialog.getByRole('button', { name: 'Previous week' }).click()
   const entry = dialog.getByRole('button', { name: new RegExp(`^${latest.symbol.replace(/[.^$]/g, '\\$&')},`) })
   await entry.first().waitFor({ timeout: 3000 })
