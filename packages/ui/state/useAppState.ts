@@ -70,6 +70,7 @@ export const useAppState = (api?: StateApi) => {
   const [replaced, setReplaced] = useState(0)
   const apiRef = useRef(usedApi)
   const baselineRef = useRef<AppState | null>(null)
+  const loadedRef = useRef(new WeakSet<AppState>())
 
   const [tools] = useState(() => {
     // Read once: a second load while the app is still opening must not count the first as already seen.
@@ -88,6 +89,7 @@ export const useAppState = (api?: StateApi) => {
     }
     const apply = (loaded: AppState, message: Notice | null): void => {
       baselineRef.current = loaded
+      loadedRef.current.add(loaded)
       sync.loaded(loaded)
       setState(loaded)
       setNotice(message)
@@ -225,7 +227,7 @@ export const useAppState = (api?: StateApi) => {
   }, [tools])
 
   useEffect(() => {
-    if (state && state !== baselineRef.current) tools.sync.changed(state)
+    if (state && !loadedRef.current.has(state)) tools.sync.changed(state)
   }, [tools, state])
 
   const dispatch = useCallback((action: Action) => {
