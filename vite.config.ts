@@ -1,7 +1,20 @@
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
+import type { ProxyOptions } from 'vite'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { HOST, serverPort } from './apps/server/serverEnv.ts'
+
+const toTheServer = (target: string): ProxyOptions => ({
+  target,
+  changeOrigin: true,
+  configure: (proxy) => {
+    proxy.on('proxyRes', (answer, _req, res) => {
+      answer.on('close', () => {
+        if (!answer.complete) res.destroy()
+      })
+    })
+  },
+})
 
 export default defineConfig({
   plugins: [react()],
@@ -13,7 +26,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     // The paths of doji's API have no extension. The page's files in packages/ui/api have one, and stay with Vite.
-    proxy: { '^/api/[^.?]*(\\?|$)': `http://${HOST}:${serverPort(process.env)}` },
+    proxy: { '^/api/[^.?]*(\\?|$)': toTheServer(`http://${HOST}:${serverPort(process.env)}`) },
   },
   test: {
     // The tests of every part, not only those below the root above.

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { type ServerResponse, createServer } from 'node:http'
 import type { AddressInfo, Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
@@ -103,6 +103,33 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+const startDevelopmentApp = async (doji: Server): Promise<{ page: string; stop: () => Promise<void> }> => {
+  vi.stubEnv('PORT', String(await listen(doji)))
+  vi.resetModules()
+  const { default: config } = await import('../../vite.config')
+  const cacheDir = await mkdtemp(join(tmpdir(), 'doji-vite-'))
+  const vite = await createViteServer({
+    ...config,
+    configFile: false,
+    cacheDir,
+    logLevel: 'silent',
+    // Nothing but serving: no watching, no reloading and no preparing of packages ahead.
+    server: { ...config.server, port: 0, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  })
+  const stop = async () => {
+    await vite.close()
+    await rm(cacheDir, { recursive: true, force: true })
+  }
+  try {
+    await vite.listen()
+  } catch (error) {
+    await stop()
+    throw error
+  }
+  return { page: `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}`, stop }
+}
+
 test('Should refuse to start when the default port is taken', async () => {
   const message = await devRefusal({}, taken(4780))
   expect(message).toContain('Port 4780 is already in use')
@@ -154,7 +181,7 @@ test('Should send the development app to the server on the port in PORT', async 
   vi.stubEnv('PORT', '4790')
   vi.resetModules()
   const { default: config } = await import('../../vite.config')
-  expect(Object.values(config.server?.proxy ?? {})).toEqual(['http://127.0.0.1:4790'])
+  expect(Object.values(config.server?.proxy ?? {})).toEqual([expect.objectContaining({ target: 'http://127.0.0.1:4790', changeOrigin: true })])
 })
 
 // Vite serves the page's files by their path from packages/ui, so those of packages/ui/api have URLs that begin like the
@@ -165,22 +192,9 @@ test('Should serve the page its own files in development and send doji only the 
     asked.push(req.url!)
     res.end()
   })
-  vi.stubEnv('PORT', String(await listen(doji)))
-  vi.resetModules()
-  const { default: config } = await import('../../vite.config')
-  const cacheDir = await mkdtemp(join(tmpdir(), 'doji-vite-'))
-  const vite = await createViteServer({
-    ...config,
-    configFile: false,
-    cacheDir,
-    logLevel: 'silent',
-    // Nothing but serving: no watching, no reloading and no preparing of packages ahead.
-    server: { ...config.server, port: 0, watch: null, hmr: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  })
+  const app = await startDevelopmentApp(doji)
   try {
-    await vite.listen()
-    const page = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}`
+    const { page } = app
     const ask = async (path: string): Promise<number> => {
       const answer = await fetch(`${page}${path}`)
       await answer.arrayBuffer()
@@ -205,10 +219,38 @@ test('Should serve the page its own files in development and send doji only the 
     for (const call of calls) await ask(call)
     expect(asked).toEqual(calls)
   } finally {
-    await vite.close()
+    await app.stop()
     doji.closeAllConnections()
     await close(doji)
-    await rm(cacheDir, { recursive: true, force: true })
+  }
+}, 30_000)
+
+test('Should cut the page off when the server stops halfway through an answer, so that it asks again', async () => {
+  const streams: ServerResponse[] = []
+  const doji = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.write('retry: 3000\n\n')
+    streams.push(res)
+  })
+  const app = await startDevelopmentApp(doji)
+  try {
+    const reader = (await fetch(`${app.page}/api/stream?alerts=1`)).body!.getReader()
+    await reader.read()
+    const outcome = (async () => {
+      try {
+        while (!(await reader.read()).done);
+        return 'ended'
+      } catch {
+        return 'cut'
+      }
+    })()
+    streams.forEach((stream) => stream.destroy())
+    const stillOpen = new Promise((done) => setTimeout(() => done('still open'), 5_000))
+    expect(await Promise.race([outcome, stillOpen])).toBe('cut')
+  } finally {
+    await app.stop()
+    doji.closeAllConnections()
+    await close(doji)
   }
 }, 30_000)
 
