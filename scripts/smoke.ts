@@ -1505,7 +1505,7 @@ await step('una alerta que se repite salta como mucho una vez al día, caduca tr
   check((await levels()).length === 0, 'la línea de la alerta no se borró')
 })
 
-await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres veces seguidas y el gráfico lo dice', async () => {
+await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres veces seguidas, el gráfico lo dice y una línea dibujada encima no se mueve al volver Yahoo', async () => {
   const before = (await savedState()).symbol
   await button('Settings').click()
   const key = page.getByLabel('Twelve Data key')
@@ -1517,6 +1517,7 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
   await focusedOn('Settings')
   const yahoo = (down: boolean) =>
     fetch(`${url}/api/test/yahoo`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ down }) })
+  let drawn: Drawing | undefined
   await yahoo(true)
   try {
     const sources: (string | null)[] = []
@@ -1530,11 +1531,24 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
     await fetch(`${url}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...state, symbol: 'CSCO' }) })
     await page.reload()
     await page.getByText('Data from Twelve Data: Yahoo is not answering').waitFor({ timeout: 15_000 })
+    const { price } = await panes()
+    await pickTool('Horizontal line')
+    await page.mouse.click(...at(price, 0.4, 0.3))
+    drawn = (await drawingsOf('CSCO')).find((drawing) => drawing.kind === 'hline')
+    check(drawn !== undefined, 'la línea no se dibujó sobre los datos de la reserva')
   } finally {
     await yahoo(false)
   }
+  for (const key of [...frozenPrices.keys()]) if (key.includes('symbol=CSCO')) frozenPrices.delete(key)
+  await page.reload()
+  await waitForChart()
+  await page.getByText('Data from Twelve Data: Yahoo is not answering').waitFor({ state: 'detached', timeout: 15_000 })
+  const kept = (await drawingsOf('CSCO')).find((drawing) => drawing.kind === 'hline')
+  const valueOf = (drawing: Drawing | undefined) => (drawing?.kind === 'hline' ? drawing.value : null)
+  check(valueOf(kept) === valueOf(drawn), `la línea se movió al volver Yahoo: ${valueOf(drawn)} → ${valueOf(kept)}`)
   const latest = await savedState()
-  await fetch(`${url}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...latest, symbol: before }) })
+  const lines = Object.fromEntries(Object.entries(latest.lines).filter(([symbol]) => symbol !== 'CSCO'))
+  await fetch(`${url}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...latest, lines, symbol: before }) })
   await page.reload()
   await waitForChart()
   await button('Settings').click()

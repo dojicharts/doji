@@ -54,6 +54,8 @@ export type History = {
   timezone?: string
   source?: string
   sourceFrom?: string
+  // Set when the prices already take in splits that `splits` does not list, as a backup's do: the day they are as of.
+  pricedAt?: string
 }
 
 export type CompanyProfile = {

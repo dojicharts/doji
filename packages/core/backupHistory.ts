@@ -34,11 +34,16 @@ const joined = (saved: History, recent: History): History | null => {
   }
 }
 
-// A backup brings no splits or dividends: without the saved ones, a line drawn now would be adjusted again later.
+// A backup brings no splits or dividends: the saved ones are kept, for the lines drawn before them and for the marks.
 const overSaved = (depth: HistorySource['depth'], backup: History, saved: History | null): History | null => {
   if (!saved) return backup
   if (depth === 'recent') return joined(saved, backup)
   return { ...backup, splits: saved.splits, ...(saved.dividends ? { dividends: saved.dividends } : {}) }
+}
+
+const pricedOnLastDay = (history: History): History => {
+  const last = history.bars.at(-1)
+  return last ? { ...history, pricedAt: last.time } : history
 }
 
 export const createBackupHistory = (deps: { sources: HistorySource[]; now: () => Date }): BackupHistory => {
@@ -83,7 +88,7 @@ export const createBackupHistory = (deps: { sources: HistorySource[]; now: () =>
     for (const source of deps.sources) {
       const backup = await ask(source, symbol)
       const answer = backup ? overSaved(source.depth, backup, saved) : null
-      if (answer) return answer
+      if (answer) return pricedOnLastDay(answer)
     }
     return null
   }

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { BackupSourceId, BackupStatus } from '../../shared/backupSources'
 import { normalizeState } from '../../shared/normalizeState'
 import { type AlertEvent, type AppState, DEFAULT_STATE, type LiveTick, type TrendLine } from '../../shared/types'
+import { adjustLinesForSplits, splitBasis } from '../domain/splits'
 import { CONNECTIONS, type Connected, OVER_HTTP } from '../test/connections'
 import { BACKUP_KEY, FINNHUB_PRICE, GOOGLE_EMAIL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from '../test/dojis'
 import type { DojiClient } from './client'
@@ -210,6 +211,23 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const history = await client.getHistory('KO')
     expect(history).toMatchObject({ source: name, stale: false, info: { symbol: 'KO' } })
     expect(history.bars.length).toBeGreaterThan(0)
+  })
+
+  test.each<[string, BackupSourceId]>([
+    ['Twelve Data', 'twelveData'],
+    ['Alpha Vantage', 'alphaVantage'],
+  ])("Should leave where it was a line drawn on %s's history once Yahoo comes back with its splits", async (_name, source) => {
+    const { client, ask } = await setup()
+    await client.backup.save(source, BACKUP_KEY)
+    await ask('PUT', '/api/test/yahoo', { down: true })
+    await expect(client.getHistory('KO')).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(client.getHistory('KO')).rejects.toMatchObject({ code: 'unavailable' })
+    const backup = await client.getHistory('KO')
+    const drawn = { ...line('drawn'), pricedAt: splitBasis(backup) }
+    await ask('PUT', '/api/test/yahoo', { down: false })
+    const yahoo = await client.getHistory('KO')
+    expect(yahoo.splits.length).toBeGreaterThan(0)
+    expect(adjustLinesForSplits([drawn], yahoo.splits)).toEqual({ lines: [drawn], changed: false })
   })
 
   test("Should give Finnhub's last price once Yahoo has failed three times", async () => {

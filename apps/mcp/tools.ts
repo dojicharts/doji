@@ -325,7 +325,7 @@ export const createDojiServer = ({ api, newId, version, today = todayIso }: Serv
     ({ symbol, price, alert, color }) =>
       run(async () => {
         const key = keyOf(symbol)
-        const pricedAt = splitBasis((await api.getHistory(key)).splits)
+        const pricedAt = splitBasis(await api.getHistory(key))
         const id = newId()
         const line = await update(api, (state) =>
           addLevel(state, { symbol: key, price, alert: alert ?? false, color: color ?? DEFAULT_COLOR, id, pricedAt }),
@@ -354,7 +354,7 @@ export const createDojiServer = ({ api, newId, version, today = todayIso }: Serv
     ({ symbol, from, to, extend_right: extendRight, alert, color, text }) =>
       run(async () => {
         const key = keyOf(symbol)
-        const pricedAt = splitBasis((await api.getHistory(key)).splits)
+        const pricedAt = splitBasis(await api.getHistory(key))
         const id = newId()
         const line = await update(api, (state) =>
           addTrend(state, {
@@ -425,9 +425,9 @@ export const createDojiServer = ({ api, newId, version, today = todayIso }: Serv
     ({ symbol, drawing_id: drawingId, price, from, to, extend_right: extendRight, color, width, line_style: lineStyle, opacity, text }) =>
       run(async () => {
         const key = keyOf(symbol)
-        const { splits } = await api.getHistory(key)
+        const history = await api.getHistory(key)
         const drawing = await update(api, (state) =>
-          updateDrawing(state, { symbol: key, drawingId, price, from, to, extendRight, color, width, lineStyle, opacity, text, splits }),
+          updateDrawing(state, { symbol: key, drawingId, price, from, to, extendRight, color, width, lineStyle, opacity, text, splits: history.splits, pricedAt: splitBasis(history) }),
         )
         return { id: drawing.id, symbol: key, message: CHANGED }
       }),

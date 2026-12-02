@@ -1,4 +1,4 @@
-import type { Drawing, LinePoint, Split } from '../../shared/types'
+import type { Drawing, History, LinePoint, Split } from '../../shared/types'
 
 const NO_SPLITS = '0000-01-01'
 
@@ -32,7 +32,10 @@ const rescale = (drawing: Drawing, factor: number): Drawing => {
   return { ...drawing, p1: scaled(drawing.p1, factor), p2: scaled(drawing.p2, factor) }
 }
 
-export const splitBasis = (splits: Split[]): string => latestDate(splits)
+export const splitBasis = (history: Pick<History, 'splits' | 'pricedAt'>): string => {
+  const latest = latestDate(history.splits)
+  return history.pricedAt !== undefined && history.pricedAt > latest ? history.pricedAt : latest
+}
 
 export const adjustLinesForSplits = <T extends Drawing>(lines: T[], splits: Split[]): { lines: T[]; changed: boolean } => {
   let changed = false
