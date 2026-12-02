@@ -134,12 +134,15 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 ## Fallos conocidos
 
 1. [#33](https://github.com/dojicharts/doji/issues/33) Cada alerta llega dos veces a Telegram con dos ordenadores en marcha
+2. [#93](https://github.com/dojicharts/doji/issues/93) Un precio repetido o un símbolo que ya no se vigila puede disparar una alerta que no se cruzó
 
 ## Mejoras de la sincronización con Drive
 
 1. [#37](https://github.com/dojicharts/doji/issues/37) «Cerrar sesión» solo en este ordenador y «Retirar el permiso» aparte
 2. [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3) Política de privacidad: «Sign out» ya no retira el permiso
 3. [#40](https://github.com/dojicharts/doji/issues/40) Sincronizar copias de más de 5 MB
+4. [#87](https://github.com/dojicharts/doji/issues/87) Restaurar una versión antigua de Drive con tres ordenadores puede traer cambios posteriores
+5. [#88](https://github.com/dojicharts/doji/issues/88) Tras más de 500 series de subidas, una nota borrada puede volver sin preguntar
 
 ## Entrar con Google
 
