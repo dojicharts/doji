@@ -1,7 +1,9 @@
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { type AlertEvent, type AppState, DEFAULT_STATE, type Drawing, type LiveTick, type Quote } from '../shared/types'
 import { type DailyCloses, createAlertMonitor, followSaves } from './alertMonitor'
 import { type SaveOutcome, unreadableState } from './stateStore'
+
+afterEach(() => vi.unstubAllEnvs())
 
 const level = (id: string, value: number, over: Partial<Drawing> = {}): Drawing =>
   ({ id, kind: 'hline', pane: 'price', timeframe: 'D', value, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true, ...over }) as Drawing
@@ -349,9 +351,14 @@ test('Should disarm an alert past its last day without firing it', async () => {
   expect(box.announced).toEqual([])
 })
 
-test('Should disarm a crypto trend alert that fired, reading its level on the seven day calendar', async () => {
+test.each([
+  ['Pacific/Kiritimati', '2026-11-24T08:00:00+14:00'],
+  ['Europe/Madrid', '2026-11-24T15:00:00+01:00'],
+  ['Etc/GMT+12', '2026-11-24T15:00:00-12:00'],
+])('Should disarm a crypto trend alert that fired, reading its level on the seven day calendar of the day in %s', async (zone, moment) => {
+  vi.stubEnv('TZ', zone)
   const trend = { id: 't', pane: 'price', timeframe: 'D', color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true, extendRight: true, p1: { date: '2026-11-20', value: 100 }, p2: { date: '2026-11-23', value: 130 } } as Drawing
-  const { box, monitor } = harness(stateWith({ 'BTC-USD': [trend] }))
+  const { box, monitor } = harness(stateWith({ 'BTC-USD': [trend] }), { clock: () => new Date(moment) })
   await monitor.start()
   box.send?.([tick('BTC-USD', 139)])
   await monitor.settled()

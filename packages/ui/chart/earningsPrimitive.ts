@@ -18,9 +18,10 @@ export const createEarningsPrimitive = (source: EarningsSource): EarningsPrimiti
 
   const renderer: IPrimitivePaneRenderer = {
     draw: (target) => {
-      target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+      target.useBitmapCoordinateSpace(({ context, mediaSize, horizontalPixelRatio, verticalPixelRatio }) => {
         const colors = source.colors()
         const y = mediaSize.height - BOTTOM_GAP
+        const correction = (Math.max(1, Math.floor(horizontalPixelRatio)) % 2) / 2
         context.save()
         context.font = FONT
         context.textAlign = 'center'
@@ -29,8 +30,11 @@ export const createEarningsPrimitive = (source: EarningsSource): EarningsPrimiti
         source.marks().forEach(({ x, kind, row = 0, tone }) => {
           const top = y - row * ROW_GAP
           const hollow = kind === 'next'
+          context.save()
+          context.translate(Math.round(x * horizontalPixelRatio) + correction, Math.round(top * verticalPixelRatio))
+          context.scale(horizontalPixelRatio, verticalPixelRatio)
           context.beginPath()
-          context.arc(x, top, RADIUS, 0, FULL_CIRCLE)
+          context.arc(0, 0, RADIUS, 0, FULL_CIRCLE)
           context.fillStyle = hollow ? colors.background : ((tone && colors[tone]) ?? colors.past)
           context.fill()
           if (hollow) {
@@ -38,7 +42,8 @@ export const createEarningsPrimitive = (source: EarningsSource): EarningsPrimiti
             context.stroke()
           }
           context.fillStyle = hollow ? colors.next : colors.text
-          context.fillText(kind === 'dividend' ? 'D' : 'E', x, top)
+          context.fillText(kind === 'dividend' ? 'D' : 'E', 0, 0)
+          context.restore()
         })
         context.restore()
       })
