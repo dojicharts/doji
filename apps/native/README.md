@@ -51,6 +51,12 @@ El sistema crea además carpetas propias de la ventana: `~/Library/WebKit/io.git
 
 Para una prueba a mano sin tocar tus datos, en macOS: `open --env DOJI_DATA_DIR=/tmp/doji-prueba apps/native/src-tauri/target/release/bundle/macos/doji.app`.
 
+## Traer los datos del doji del repositorio
+
+En la app, "Settings", "Import settings…", elige el `data/state.json` de la carpeta de tu doji del repositorio, mira lo que trae y lo que hay ahora, y pulsa "Replace". Las claves de Telegram y de las fuentes de reserva no están en ese archivo (`data/telegram.json` y `data/backup.json`): hay que ponerlas otra vez en "Settings". Más detalle en la [guía](../../docs/guia.md#configuración).
+
+Con Google Drive, cuando la app pueda iniciar sesión ([#56](https://github.com/dojicharts/doji/issues/56)), entrar con la misma cuenta trae la copia de Drive sin preguntar si la app aún no tiene configuración, y pregunta cuál conservar si ya tiene.
+
 ## Cómo cierra
 
 Al cerrar la ventana (botón rojo, Cmd+W o Alt+F4) o salir con Cmd+Q, la app no sale de inmediato: avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar.
@@ -65,7 +71,6 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 - Bandeja, seguir en segundo plano al cerrar la ventana y alertas con la ventana cerrada ([#55](https://github.com/dojicharts/doji/issues/55)).
 - Iniciar sesión con Google, que por ahora no aparece ([#56](https://github.com/dojicharts/doji/issues/56)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
-- Traer los datos del doji del repositorio ([#60](https://github.com/dojicharts/doji/issues/60)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
 
 Limitaciones conocidas, sin incidencia propia:

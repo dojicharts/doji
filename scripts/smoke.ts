@@ -2686,6 +2686,60 @@ await step('importa una configuración solo tras confirmar', async () => {
   check(state.theme === other.theme && state.symbol === 'MSFT', 'no se guardaron el tema y el símbolo importados')
 })
 
+await step('enseña qué trae el state.json del doji del repositorio y lo importa solo tras confirmar', async () => {
+  const before = await savedState()
+  const repo = {
+    ...before,
+    rev: 900,
+    savedOn: '2026-11-30',
+    lineage: 'repo',
+    doji: { holds: 1 },
+    watchlists: [
+      {
+        id: 'repo',
+        name: 'Del repo',
+        items: [
+          { symbol: 'KO', name: 'Coca-Cola', exchange: 'NYSE' },
+          { kind: 'section', id: 'sec', title: 'Tech' },
+          { symbol: 'MSFT', name: 'Microsoft Corporation', exchange: 'NASDAQ' },
+        ],
+      },
+      { id: 'otra', name: 'Otra', items: [{ symbol: 'KO', name: 'Coca-Cola', exchange: 'NYSE' }] },
+    ],
+    activeWatchlistId: 'repo',
+    notes: { KO: 'tesis' },
+    holdings: { KO: { quantity: 2, price: 50 } },
+    indicatorAlerts: { KO: [{ id: 'i', kind: 'rsi', value: 30, armed: true }] },
+    lines: {},
+  }
+  const file = jsonFile('state.json', JSON.stringify(repo, null, 2))
+  await chooseConfigFile(file)
+  await page.getByText('In the file: 2 lists, 2 symbols, 0 drawings, 1 alert, 1 note, 1 position').waitFor({ timeout: 3000 })
+  await page.getByText(/^In doji now: /).waitFor({ timeout: 3000 })
+  check(!(await page.getByText(/cannot read all of these parts/).isVisible()), 'se dijo que no se podía leer un state.json entero')
+  await shot('importar-state-json-repositorio')
+  await button('Cancel').click()
+  await page.keyboard.press('Escape')
+  check((await savedState()).rev === before.rev, 'cancelar cambió el estado')
+  await chooseConfigFile(file)
+  await button('Replace').click()
+  await page.getByText('Settings imported.').waitFor({ timeout: 3000 })
+  await page.keyboard.press('Escape')
+  const state = await savedState()
+  check(state.watchlists.map((list) => list.name).join() === 'Del repo,Otra', 'no se guardaron las listas del state.json')
+  check(state.notes.KO === 'tesis' && state.holdings.KO?.quantity === 2, 'no se guardaron la nota y la posición')
+  check(state.indicatorAlerts.KO?.length === 1, 'no se guardó la alerta del indicador')
+})
+
+await step('no importa el state.json de un doji más nuevo', async () => {
+  const before = await savedState()
+  await chooseConfigFile(jsonFile('state.json', JSON.stringify({ ...before, doji: { holds: 99 } })))
+  await page.getByRole('alert').getByText('That file comes from a newer doji. Update doji to import it.').waitFor({ timeout: 3000 })
+  check(!(await button('Replace').isVisible()), 'se ofreció importar el archivo de un doji más nuevo')
+  await page.keyboard.press('Escape')
+  check((await savedState()).rev === before.rev, 'el archivo de un doji más nuevo cambió el estado')
+})
+
 await step('importar lo exportado devuelve la configuración anterior', async () => {
   const exported = JSON.parse(await readFile(exportedPath, 'utf8')) as AppState
   await chooseConfigFile(exportedPath)

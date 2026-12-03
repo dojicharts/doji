@@ -13,6 +13,7 @@ import type {
   ThemeName,
   Timeframe,
 } from '../../../shared/types'
+import type { ConfigSummary } from '../../domain/configFile'
 import { type DriveNews, driveLook } from '../../domain/driveLook'
 import { newId } from '../../domain/newId'
 import { SMA_WIDTHS, addSma } from '../../domain/smaConfig'
@@ -54,6 +55,7 @@ type TopBarProps = {
   replaying?: boolean
   onExportConfig: () => void
   onImportConfig: (config: AppState) => void
+  configNow: ConfigSummary
   shareHoldings?: boolean
   onShareHoldings?: (on: boolean) => void
   ticker?: boolean
@@ -188,6 +190,7 @@ export const TopBar = ({
   replaying = false,
   onExportConfig,
   onImportConfig,
+  configNow,
   shareHoldings = false,
   onShareHoldings,
   ticker = true,
@@ -551,7 +554,7 @@ export const TopBar = ({
           </Styles.Button>
           {openMenu === 'config' && (
             <Styles.Menu ref={openMenuRef}>
-              <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} />
+              <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} now={configNow} />
               {onShareHoldings && (
                 <Styles.MenuRow>
                   <input type="checkbox" checked={shareHoldings} onChange={(event) => onShareHoldings(event.target.checked)} />
