@@ -1,0 +1,59 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import packageJson from '../../package.json' with { type: 'json' }
+import { DojiProvider } from '../../packages/ui/api/DojiContext'
+import { isApiError } from '../../packages/ui/api/client'
+import { App } from '../../packages/ui/App'
+import { closeWhenSaved } from './closing'
+import { type Launch, dataFolderOf, dojiOptionsFor, openDoji } from './openDoji'
+import { createPendingWork } from './pendingWork'
+import { asError } from './tauri/failure'
+import { createTauriPorts } from './tauri/ports'
+
+const root = document.getElementById('root') as HTMLElement
+
+const problemOf = (error: unknown): string => (isApiError(error) ? error.code : asError(error).message)
+
+const rendered = async (): Promise<void> => {
+  while (root.childElementCount === 0) await new Promise((wake) => setTimeout(wake, 50))
+}
+
+const boot = async (): Promise<void> => {
+  const work = createPendingWork()
+  await listen(
+    'doji:closing',
+    closeWhenSaved({
+      leave: () => window.dispatchEvent(new Event('pagehide')),
+      settled: work.settled,
+      done: () => invoke('close_now'),
+    }),
+  )
+  const launch = await invoke<Launch>('launch')
+  await invoke('use_data_folder', { folder: dataFolderOf(launch) })
+  const { client } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work)
+  createRoot(root).render(
+    <StrictMode>
+      <DojiProvider value={client}>
+        <App />
+      </DojiProvider>
+    </StrictMode>,
+  )
+  await rendered()
+  try {
+    const state = await client.getState()
+    await invoke('page_ready', { lists: state.watchlists.length })
+  } catch (error) {
+    await invoke('page_ready', { problem: problemOf(error) })
+  }
+}
+
+boot().catch(async (error: unknown) => {
+  const message = problemOf(error)
+  Object.assign(root.style, { padding: '24px', font: '14px system-ui, sans-serif', color: '#e8e6e3', background: '#151412', minHeight: '100vh' })
+  document.body.style.margin = '0'
+  document.body.style.background = '#151412'
+  root.textContent = `doji could not open: ${message}`
+  await invoke('page_ready', { problem: message }).catch(() => undefined)
+})
