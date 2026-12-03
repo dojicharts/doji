@@ -14,7 +14,7 @@ export const RevokeAccessDialog = ({ onCancel, onConfirm }: RevokeAccessDialogPr
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === 'Escape') {
-      // Settings closes with Escape too, and must stay open: only this window closes.
+      // The menu it was opened from closes with Escape too, and must stay open: only this window closes.
       event.stopPropagation()
       onCancel()
       return
@@ -23,7 +23,7 @@ export const RevokeAccessDialog = ({ onCancel, onConfirm }: RevokeAccessDialogPr
   }
 
   // Closes on the click and not on the press: a window gone by the press leaves the page outside the menu by the time the
-  // press reaches it, and Settings would close too. Only a press and a click that both began on the backdrop count, so
+  // press reaches it, and that menu would close too. Only a press and a click that both began on the backdrop count, so
   // that dragging out of the window does not close it.
   const pressedOnBackdrop = useRef(false)
   const onBackdropPress = (event: ReactPointerEvent) => {
