@@ -59,6 +59,8 @@ export type BackupApi = {
 
 export type GoogleSummary = { lists: number; symbols: number; drawings: number; changedAt: string | null }
 
+export type Replaced = 'copy' | 'merge' | 'restored'
+
 export type GoogleStatus = {
   configured: boolean
   email: string | null
@@ -67,7 +69,8 @@ export type GoogleStatus = {
   lastSyncAt: string | null
   choice: { id: string; local: GoogleSummary; drive: GoogleSummary } | null
   replacedRev: number | null
-  replaced: 'copy' | 'merge' | 'restored' | null
+  replaced: Replaced | null
+  replacedAt: string | null
   otherDoji: 'newer' | 'older' | null
 }
 
@@ -77,6 +80,7 @@ export type GoogleApi = {
   syncNow: () => Promise<GoogleStatus>
   choose: (keep: 'local' | 'drive', choice: string) => Promise<GoogleStatus>
   signOut: () => Promise<GoogleStatus>
+  cancelSignIn: () => Promise<GoogleStatus>
   // Who the last sign-in let in, answered once.
   arrival: () => Promise<{ email: string | null }>
 }
@@ -91,17 +95,17 @@ const RELOAD_NOTICES = {
 }
 
 // Why the settings now at `rev` differ from those last seen at `since`, when Google Drive changed them in between.
-// A change that was refused gets a shorter text, so that both facts fit in the top bar.
+// A change that was refused gets a shorter text, so that both facts fit in the top bar. `rev` names the change of Drive.
 export const googleReloadNotice = async (
   google: Pick<GoogleApi, 'status'>,
   rev: number,
   since: number,
   refused: boolean,
-): Promise<string | null> => {
+): Promise<{ text: string; rev: number } | null> => {
   const status = await google.status().catch(() => null)
   const replacedRev = status?.replacedRev ?? null
   if (replacedRev === null || replacedRev <= since || replacedRev > rev) return null
-  return RELOAD_NOTICES[status?.replaced ?? 'copy'][refused ? 'refused' : 'seen']
+  return { text: RELOAD_NOTICES[status?.replaced ?? 'copy'][refused ? 'refused' : 'seen'], rev: replacedRev }
 }
 
 export type EarningsCalendarAnswer = CalendarAnswer
@@ -233,6 +237,7 @@ export const createDojiClient = (connection: Connection): DojiClient => {
       syncNow: () => request('POST', '/api/google/sync'),
       choose: (keep, choice) => request('PUT', '/api/google/choice', { keep, choice }),
       signOut: () => request('DELETE', '/api/google'),
+      cancelSignIn: () => request('DELETE', '/api/google/sign-in'),
       arrival: () => request('POST', '/api/google/arrival'),
     },
     logo: connection.logo,

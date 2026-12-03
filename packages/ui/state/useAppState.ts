@@ -5,14 +5,20 @@ import { useDoji } from '../api/DojiContext'
 import { type Action, appReducer } from './appReducer'
 import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
 
-// Unsaved: the notice is about a change that was not saved.
-type Notice = { text: string; unsaved: boolean }
+// Unsaved: the notice is about a change that was not saved. `drive` is the change of Google Drive it is about.
+type Notice = { text: string; unsaved: boolean; drive?: number }
+
+type Reason = { text: string; rev: number }
+
+// Settings reloaded because Google Drive changed them: `refused` when a change made here was lost to it, and `live` when
+// it happened in a page already open. `seq` tells one report from the next.
+export type DriveReload = { rev: number; refused: boolean; live: boolean; seq: number }
 
 type StateApi = {
   getState: () => Promise<AppState>
   putState: (state: AppState, keepalive?: boolean, bases?: AppState[], link?: SaveLink) => Promise<SaveResult>
   repairState: DojiClient['repairState']
-  whyReloaded?: (rev: number, since: number, refused: boolean) => Promise<string | null>
+  whyReloaded?: (rev: number, since: number, refused: boolean) => Promise<Reason | null>
 }
 
 const SAVE_DELAY_MS = 300
@@ -67,6 +73,7 @@ export const useAppState = (api?: StateApi) => {
   const [repairing, setRepairing] = useState(false)
   const [repairFailed, setRepairFailed] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [driveReload, setDriveReload] = useState<DriveReload | null>(null)
   const [replaced, setReplaced] = useState(0)
   const apiRef = useRef(usedApi)
   const baselineRef = useRef<AppState | null>(null)
@@ -103,12 +110,17 @@ export const useAppState = (api?: StateApi) => {
       latest += 1
       setNotice(message)
     }
-    const explain = (loaded: AppState, seen: number | null, refused: boolean): void => {
+    let reports = 0
+    const explain = (loaded: AppState, seen: number | null, refused: boolean, live: boolean): void => {
       const asked = latest
       apiRef.current
         .whyReloaded?.(loaded.rev, unseenSince(seen, loaded.rev), refused)
         .then((reason) => {
-          if (reason && latest === asked && (refused || asked > hushed)) setNotice({ text: reason, unsaved: refused })
+          if (!reason) return
+          // That Drive changed the settings is still news when the notice about it is out of date.
+          reports += 1
+          setDriveReload({ rev: reason.rev, refused, live, seq: reports })
+          if (latest === asked && (refused || asked > hushed)) setNotice({ text: reason.text, unsaved: refused, drive: reason.rev })
         })
         .catch(() => undefined)
     }
@@ -118,7 +130,7 @@ export const useAppState = (api?: StateApi) => {
         .then((loaded) => {
           const seen = sync.rev()
           apply(loaded, RELOADED)
-          explain(loaded, seen, true)
+          explain(loaded, seen, true, true)
         })
         .catch((error: unknown) => setNotice(problemOf(error) ? UNREADABLE : SAVE_FAILED))
     }
@@ -134,7 +146,7 @@ export const useAppState = (api?: StateApi) => {
     })
     const open = (loaded: AppState): void => {
       apply(loaded, null)
-      explain(loaded, seenBefore, false)
+      explain(loaded, seenBefore, false, false)
     }
     const load = (): void => {
       apiRef.current
@@ -191,7 +203,7 @@ export const useAppState = (api?: StateApi) => {
           const restarted = seen === asked && fresh.rev < asked
           if ((fresh.rev <= seen && !restarted) || sync.hasUnsaved()) return
           apply(fresh, null)
-          explain(fresh, seen, false)
+          explain(fresh, seen, false, true)
         })
         .catch((error: unknown) => {
           if (problemOf(error)) report(UNREADABLE)
@@ -201,10 +213,11 @@ export const useAppState = (api?: StateApi) => {
       refreshIfChanged()
       if (document.visibilityState === 'visible') lookAgain().catch(() => undefined)
     }
-    // Puts aside what only informs: a notice on screen, or one still on its way.
-    const dismissNews = (): void => {
+    // Puts aside what only informs: a notice on screen, or one still on its way. `seen`: the person has seen what Google
+    // Drive did, so its notice goes too even when a change was lost to it, which nothing will try again.
+    const dismissNews = (seen = false): void => {
       hushed = latest
-      setNotice((current) => (current?.unsaved ? current : null))
+      setNotice((current) => (current?.unsaved && !(seen && current.drive !== undefined) ? current : null))
     }
     return { sync, load, repair, look, refreshIfChanged, dismissNews }
   })
@@ -249,6 +262,8 @@ export const useAppState = (api?: StateApi) => {
     repairFailed,
     notice: notice?.text ?? null,
     unsaved: notice?.unsaved ?? false,
+    noticeFromDrive: notice?.drive !== undefined,
+    driveReload,
     retry,
     replaced,
     refresh: tools.refreshIfChanged,

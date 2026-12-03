@@ -186,3 +186,34 @@ test('Should tell of each question once, as it comes up', async () => {
   await wait(30_000)
   expect(onAsking).toHaveBeenCalledTimes(1)
 })
+
+test.each<GoogleStatus['sync']>(['offline', 'failed'])('Should look every ten seconds while Drive is %s, and slow down once it is not', async (sync) => {
+  const { api, box, wait } = mount(sync)
+  await wait(0)
+  const asked = api.status.mock.calls.length
+  await wait(9_999)
+  expect(api.status).toHaveBeenCalledTimes(asked)
+  await wait(1)
+  expect(api.status).toHaveBeenCalledTimes(asked + 1)
+  box.sync = 'idle'
+  await wait(10_000)
+  const after = api.status.mock.calls.length
+  await wait(59_999)
+  expect(api.status).toHaveBeenCalledTimes(after)
+})
+
+test('Should hand over the last status it knows, the same one while nothing changes', async () => {
+  const { result, box, wait } = mount('idle')
+  expect(result.current.status).toBeNull()
+  await wait(0)
+  const first = result.current.status
+  expect(first).toEqual({ sync: 'idle' })
+  await wait(60_000)
+  expect(result.current.status).toBe(first)
+  box.sync = 'offline'
+  await wait(60_000)
+  expect(result.current.status).toEqual({ sync: 'offline' })
+  box.sync = 'syncing'
+  await act(async () => result.current.told({ sync: 'syncing', signInUrl: null } as GoogleStatus))
+  expect(result.current.status?.sync).toBe('syncing')
+})

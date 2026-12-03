@@ -19,6 +19,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 - Si usas el teclado, ya no pierdes el sitio en "Settings" al conectar, enlazar o desconectar Telegram ni al guardar o quitar una clave de reserva, y al cerrar con Escape "Settings", "Indicators", "Chart" o las alertas, el foco vuelve a su botón.
 - La leyenda del RSI o del MACD sigue a su panel mientras arrastras la línea que lo separa, sin tener que mover el ratón.
 - Con muchas alertas seguidas, una pestaña ya no guarda por su cuenta una configuración que solo había recargado: deja de salir sin motivo el aviso de que otra pestaña la cambió y ya no deshace lo que una alerta acababa de apuntar.
+- Puedes entrar con Google desde "Sign in", al final de la barra de arriba, y ver ahí con qué cuenta has entrado y si Drive está al día, con un aviso cuando Drive cambia tu configuración y una ventana para elegir copia; si no lo usas, se puede ocultar.
 - Lo que dibujas, tú o tu IA, mientras doji usa una fuente de reserva ya no cambia de precio cuando Yahoo vuelve, aunque doji no tuviera nada guardado de esa acción.
 
 ## 0.1.0 (29/11/2026)
