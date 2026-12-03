@@ -9,6 +9,7 @@ export type IndicatorHit = { symbol: string; alertId: string; level: number; pri
 
 export type IndicatorWatcher = {
   check: (symbol: string, alerts: IndicatorAlert[], live: LiveCloses, averages: SmaConfig[], today: string) => IndicatorHit[]
+  forget: (symbols: string[]) => void
 }
 
 const RSI_LENGTH = 14
@@ -73,7 +74,14 @@ export const createIndicatorWatcher = (): IndicatorWatcher => {
       return direction ? [{ symbol, alertId: alert.id, level: levelOf(alert, live, averages), price, direction }] : []
     })
 
-  return { check }
+  // Only the crossings are forgotten. A day's move is kept: its key holds the day, so it never judges another day, and
+  // forgetting it would announce again a move already told.
+  const forget = (symbols: string[]): void =>
+    [...seen.keys()]
+      .filter((key) => key.endsWith(':') && symbols.some((symbol) => key.startsWith(`${symbol}:`)))
+      .forEach((key) => seen.delete(key))
+
+  return { check, forget }
 }
 
 const averageName = (config: SmaConfig): string => `${config.kind === 'ema' ? 'EMA' : 'SMA'} ${config.length}`

@@ -10,6 +10,7 @@ export type FiredAlert = { symbol: string; drawingId: string; level: number; pri
 export type AlertWatcher = {
   check: (lines: Record<string, Drawing[]>, prices: Record<string, number>, today: string) => FiredAlert[]
   symbols: (lines: Record<string, Drawing[]>) => string[]
+  forget: (symbols: string[]) => void
 }
 
 export const isArmed = (drawing: Drawing): boolean => drawing.pane === 'price' && canAlert(drawing) && drawing.alert === true
@@ -76,5 +77,7 @@ export const createAlertWatcher = (): AlertWatcher => {
     return fired
   }
 
-  return { check, symbols: armedSymbols }
+  const forget = (symbols: string[]): void => symbols.forEach((symbol) => seen.delete(symbol))
+
+  return { check, symbols: armedSymbols, forget }
 }

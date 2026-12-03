@@ -1,3 +1,4 @@
+import { momentOf, sameCrossing } from './alertHistory'
 import { MAX_FILTERS, MAX_LISTS, MAX_SMAS } from './limits'
 import { STATE_FORMAT, type StateDoc, docOf, omit, same } from './stateDoc'
 import { type AlertShape, STATE_SHAPE, type Shape, VALUE, isRecord } from './stateShape'
@@ -15,9 +16,6 @@ type Entries = Map<string, unknown>
 type ListShape = Extract<Shape, { kind: 'list' }>
 
 type RecordShape = Extract<Shape, { kind: 'fixed' | 'open' }>
-
-// Two computers that watch the same price record the same crossing moments apart.
-const SAME_CROSSING_MS = 2 * 60_000
 
 const asRecord = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {})
 
@@ -102,12 +100,20 @@ const mergedRecord = (
 
 // One entry of a list or a map. Removed on one side and left alone on the other, it goes; removed on one side and
 // changed on the other, it stays, since that loses nothing.
-const mergedEntry = (rules: Rules, shape: Shape, base: unknown, mine: unknown, theirs: unknown): unknown => {
+const mergedEntry = (
+  rules: Rules,
+  shape: Shape,
+  base: unknown,
+  mine: unknown,
+  theirs: unknown,
+  receipts = false,
+): unknown => {
   if (mine !== undefined && theirs !== undefined) return merged(rules, shape, base, mine, theirs)
   const left = mine === undefined ? theirs : mine
   if (base === undefined) return left
   if (rules.reading && mine === undefined) return undefined
-  return same(left, base) ? undefined : left
+  const unreceipted = (entry: unknown): unknown => (receipts && isRecord(entry) ? omit(entry, ['told']) : entry)
+  return same(unreceipted(left), unreceipted(base)) ? undefined : left
 }
 
 const mergedMap = (
@@ -137,16 +143,6 @@ const keyed = (list: unknown[], keyOf: (entry: unknown) => string): Entries => {
     entries.set(turn === 0 ? key : `${key}\n${turn}`, entry)
   }
   return entries
-}
-
-const momentOf = (event: unknown): number => Date.parse(String(asRecord(event).at)) || 0
-
-const sameCrossing = (a: unknown, b: unknown): boolean => {
-  const [one, other] = [asRecord(a), asRecord(b)]
-  const alike = ['symbol', 'direction', 'text', 'label'].every((name) => one[name] === other[name])
-  // The level of a labelled alert follows an indicator, which each computer works out as the price moves.
-  const level = one.label !== undefined || one.level === other.level
-  return alike && level && Math.abs(momentOf(a) - momentOf(b)) <= SAME_CROSSING_MS
 }
 
 // The keys of the events of mine that theirs recorded too, both since the base.
@@ -187,7 +183,7 @@ const mergedList = (rules: Rules, shape: ListShape, base: unknown[], mine: unkno
   const twice = shape.order === 'newest' && !rules.reading ? recordedTwice(was, own, other) : new Set<string>()
   const kept: Entries = new Map()
   for (const key of new Set([...own.keys(), ...other.keys()])) {
-    const entry = twice.has(key) ? undefined : mergedEntry(rules, shape.entry, was.get(key), own.get(key), other.get(key))
+    const entry = twice.has(key) ? undefined : mergedEntry(rules, shape.entry, was.get(key), own.get(key), other.get(key), shape.order === 'newest')
     if (entry !== undefined) kept.set(key, entry)
   }
   const list = arranged(rules, was, own, other, kept).map((key) => kept.get(key))

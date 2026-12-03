@@ -1,17 +1,22 @@
 import { expect, test } from 'vitest'
 import { themeUi } from '../shared/themeUi'
-import { DEFAULT_STATE, type LiveTick } from '../shared/types'
+import { type AppState, DEFAULT_STATE, type LiveTick } from '../shared/types'
 import { type DojiOptions, createDoji } from './createDoji'
 import { googleUrlsFrom } from './googleClient'
+import { md5Hex } from './hash'
 import { FLUSH_MS } from './liveHub'
-import { answerOf, createMemoryPorts } from './memoryPorts'
+import { type Asked, answerOf, createMemoryPorts } from './memoryPorts'
 import chart from './provider/__fixtures__/chart-aapl-split.json'
 import earnings from './provider/__fixtures__/earnings-aapl.json'
 import { YAHOO_STREAM_URL } from './provider/yahooStream'
+import { TELL_AFTER_MS } from './telegramAlerts'
 
 const AAPL = 'CgRBQVBMFYWbsEMYsKqF4cFoKgNOTVMwCDgBRYGdlz9IiIfKBWUAUoRAsAFQ2AEE9QIAUoRA/QKBnZc/'
 const AAPL_TIME = 1795532303000
 const TOKEN = `123456:${'a'.repeat(35)}`
+// Another token of the bot, as a second computer may hold, and one that Telegram no longer takes.
+const TOKEN_B = `123456:${'b'.repeat(35)}`
+const OLD_TOKEN = `123456:${'c'.repeat(35)}`
 const ONLINE = { yahoo: false, telegram: false, google: false, twelveData: false, alphaVantage: false, finnhub: false }
 const OFFLINE = { yahoo: true, telegram: true, google: true, twelveData: true, alphaVantage: true, finnhub: true }
 
@@ -323,4 +328,265 @@ test('Should watch the alerts of the settings it is told to open without a part 
   await settled()
   expect(asked.some(({ url }) => url.includes('PEP'))).toBe(true)
   expect(asked.some(({ url }) => url.includes('symbols=KO'))).toBe(false)
+})
+
+// One Google Drive, for every computer that is given these answers, and a Telegram that notes what it is told.
+const fakeGoogleHttp = () => {
+  const drive = { folder: false, file: null as { text: string; changedAt: string } | null }
+  const told: string[] = []
+  // The chat of each message told, and the token it came with.
+  const sent: { chat: number; token: string }[] = []
+
+  const infoOf = (file: NonNullable<typeof drive.file>) => ({ id: 'file', md5Checksum: md5Hex(file.text), modifiedTime: file.changedAt })
+
+  // The metadata and the text of a multipart upload.
+  const store = (body: string) => {
+    const lines = body.split('\r\n')
+    drive.file = { text: lines.at(-3) as string, changedAt: (JSON.parse(lines[3]) as { modifiedTime: string }).modifiedTime }
+    return answerOf(infoOf(drive.file))
+  }
+
+  const answer = (url: string, request?: Asked['request']) => {
+    const { host, pathname, searchParams } = new URL(url)
+    if (host === 'telegram.test') {
+      if (pathname.endsWith('/sendMessage')) {
+        const token = pathname.split('/')[1].slice('bot'.length)
+        if (token === OLD_TOKEN) return answerOf({ ok: false }, 401)
+        const message = JSON.parse(request?.body ?? '') as { chat_id: number; text: string }
+        told.push(message.text)
+        sent.push({ chat: message.chat_id, token })
+      }
+      return answerOf({ ok: true, result: {} })
+    }
+    if (pathname === '/token') return answerOf({ access_token: 'access', expires_in: 3600 })
+    if (pathname.startsWith('/upload/drive/v3/files')) return store(request?.body ?? '')
+    if (pathname === '/drive/v3/files' && request?.method === 'POST') {
+      drive.folder = true
+      return answerOf({ id: 'folder' })
+    }
+    if (pathname === '/drive/v3/files') {
+      if (searchParams.get('q')?.includes("name = 'state.json'")) return answerOf({ files: drive.file ? [infoOf(drive.file)] : [] })
+      return answerOf({ files: drive.folder ? [{ id: 'folder' }] : [] })
+    }
+    if (pathname === '/drive/v3/files/file' && drive.file) {
+      if (searchParams.get('alt') !== 'media') return answerOf(infoOf(drive.file))
+      return answerOf(new TextEncoder().encode(drive.file.text))
+    }
+    return answerOf({}, 404)
+  }
+
+  return { answer, told, sent }
+}
+
+// A computer signed in to that Drive, with a Telegram chat linked or without Telegram.
+const onDrive = (answer: ReturnType<typeof fakeGoogleHttp>['answer'], token: string | null, chatId = 7) => {
+  const computer = makeDoji(
+    {
+      testHooks: true,
+      offline: { ...ONLINE, yahoo: true },
+      google: {
+        client: { id: 'client', secret: 'secret' },
+        urls: googleUrlsFrom({ DOJI_GOOGLE_API: 'https://google.test' }),
+        redirectUri: 'http://127.0.0.1:4790/oauth/google',
+      },
+    },
+    { answer },
+  )
+  computer.secrets.set('google', JSON.stringify({ email: 'ana@example.com', refreshToken: 'r' }))
+  if (token) computer.secrets.set('telegram', JSON.stringify({ token, bot: 'doji_bot', chatId }))
+  return computer
+}
+
+type Computer = ReturnType<typeof onDrive>
+
+const wait = async (computer: Computer, ms: number): Promise<void> => {
+  computer.advance(ms)
+  await settled()
+}
+
+const KO_LINE = { id: 'h', kind: 'hline', pane: 'price', timeframe: 'D', value: 60, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true }
+
+// Gives these computers the same settings through the same Drive, and has the price of KO cross its line on each.
+const crossOnEach = async (computers: Computer[]) => {
+  await computers[0].ask('PUT', '/api/state', { ...DEFAULT_STATE, lines: { KO: [KO_LINE] } })
+  for (const computer of computers) {
+    computer.doji.start()
+    await settled()
+    await wait(computer, 3_000)
+  }
+  for (const computer of computers) {
+    await computer.ask('PUT', '/api/test/prices', { KO: 61 })
+    expect(await computer.ask('PUT', '/api/test/prices', { KO: 59 })).toMatchObject({ body: { fired: [{ symbol: 'KO' }] } })
+  }
+}
+
+const twoThatSawTheCrossing = async (telegramOnB: boolean, tokenOfA = TOKEN) => {
+  const google = fakeGoogleHttp()
+  const a = onDrive(google.answer, tokenOfA)
+  const b = onDrive(google.answer, telegramOnB ? TOKEN_B : null)
+  await crossOnEach([a, b])
+  return { a, b, told: google.told, sent: google.sent }
+}
+
+// The time passes on all of them at once, so that what one takes to Drive is there when another looks.
+const pass = async (computers: Computer[], seconds: number) => {
+  for (let second = 0; second < seconds; second += 1) {
+    computers.forEach((computer) => computer.advance(1_000))
+    await settled()
+  }
+}
+
+const historyOf = async (computer: Computer) => ((await computer.ask('GET', '/api/state')) as { body: AppState }).body.alertHistory
+
+// `receipt`: whether every computer should end knowing it was told. One without Telegram has no reason to look again.
+const expectToldOnce = async (told: string[], computers: Computer[], receipt: boolean) => {
+  for (const computer of computers) await wait(computer, TELL_AFTER_MS)
+  // Long enough for whoever left it to the other to look again, and to tell it had no receipt come.
+  await pass(computers, 40)
+  expect(told.filter((text) => text.startsWith('🔔 KO crossed'))).toHaveLength(1)
+  const record = { symbol: 'KO', ...(receipt ? { told: true } : {}) }
+  for (const computer of computers) expect(await historyOf(computer)).toMatchObject([record])
+}
+
+test.each([
+  ['A', 'also', true],
+  ['B', 'also', true],
+  ['B', 'not', false],
+  ['A', 'not', false],
+])(
+  'Should tell Telegram once when two computers that share Drive see the same alert, %s reaching Drive first and Telegram %s linked on B',
+  async (first, _linked, telegramOnB) => {
+    const { a, b, told } = await twoThatSawTheCrossing(telegramOnB)
+    const order = first === 'A' ? [a, b] : [b, a]
+    for (const computer of order) await wait(computer, 3_000)
+    await expectToldOnce(told, order, telegramOnB)
+  },
+)
+
+test('Should tell Telegram once each of the alerts that fire close after one another on two computers', async () => {
+  const symbols = ['KO', 'PEP', 'IBM', 'MMM', 'DIS', 'CAT']
+  const google = fakeGoogleHttp()
+  const a = onDrive(google.answer, TOKEN)
+  const b = onDrive(google.answer, TOKEN_B)
+  const both = [a, b]
+  await a.ask('PUT', '/api/state', { ...DEFAULT_STATE, lines: Object.fromEntries(symbols.map((symbol) => [symbol, [KO_LINE]])) })
+  for (const computer of both) {
+    computer.doji.start()
+    await settled()
+    await wait(computer, 3_000)
+    await computer.ask('PUT', '/api/test/prices', Object.fromEntries(symbols.map((symbol) => [symbol, 61])))
+  }
+  // Time passes on both at once, so that they reach Drive together.
+  for (const symbol of symbols) {
+    for (const computer of both) await computer.ask('PUT', '/api/test/prices', { [symbol]: 59 })
+    await pass(both, 2)
+  }
+  await pass(both, TELL_AFTER_MS / 1_000 + 40)
+  const toldOf = symbols.map((symbol) => [symbol, google.told.filter((text) => text.startsWith(`🔔 ${symbol} crossed`)).length])
+  expect(toldOf).toEqual(symbols.map((symbol) => [symbol, 1]))
+})
+
+test('Should tell Telegram at once when this computer does not keep its settings in Google Drive', async () => {
+  const google = fakeGoogleHttp()
+  const computer = onDrive(google.answer, TOKEN)
+  computer.secrets.delete('google')
+  await computer.ask('PUT', '/api/state', { ...DEFAULT_STATE, lines: { KO: [KO_LINE] } })
+  computer.doji.start()
+  await settled()
+  await computer.ask('PUT', '/api/test/prices', { KO: 61 })
+  await computer.ask('PUT', '/api/test/prices', { KO: 59 })
+  await settled()
+  expect(google.told.filter((text) => text.startsWith('🔔 KO crossed'))).toHaveLength(1)
+  expect(computer.asked.filter(({ url }) => url.startsWith('https://google.test/'))).toEqual([])
+})
+
+test('Should tell Telegram once when two computers upload the same alert to Drive at the same moment', async () => {
+  const { a, b, told } = await twoThatSawTheCrossing(true)
+  a.advance(3_000)
+  b.advance(3_000)
+  await settled()
+  await expectToldOnce(told, [a, b], true)
+})
+
+test.each([
+  ['cannot deliver it', OLD_TOKEN, false],
+  ['stops before telling it', TOKEN, true],
+])('Should tell Telegram from the other computer when the one whose record Drive kept %s', async (_why, tokenOfA, stops) => {
+  const { a, b, sent } = await twoThatSawTheCrossing(true, tokenOfA)
+  await wait(a, 3_000)
+  await wait(b, 3_000)
+  // One that stops runs nothing more once its record is in Drive.
+  await pass(stops ? [b] : [a, b], 10)
+  expect(sent).toEqual([])
+  await pass([b], 30)
+  expect(sent).toEqual([{ chat: 7, token: TOKEN_B }])
+})
+
+test('Should tell a chat though a computer of another chat has already told the alert', async () => {
+  const google = fakeGoogleHttp()
+  // C and D tell one chat, A another. Drive keeps the record of C, which cannot deliver it.
+  const c = onDrive(google.answer, OLD_TOKEN, 7)
+  const a = onDrive(google.answer, TOKEN, 8)
+  const d = onDrive(google.answer, TOKEN_B, 7)
+  await crossOnEach([c, a, d])
+  for (const computer of [c, a, d]) await wait(computer, 3_000)
+  await wait(a, TELL_AFTER_MS)
+  await pass([c, a, d], 45)
+  expect(google.sent).toEqual([
+    { chat: 8, token: TOKEN },
+    { chat: 7, token: TOKEN_B },
+  ])
+})
+
+type Page = AppState & { theme: string }
+
+const pageOf = async (computer: Computer) => ((await computer.ask('GET', '/api/state')) as { body: Page }).body
+
+const replacedBy = async (computer: Computer) => ((await computer.ask('GET', '/api/google')) as { body: { replacedRev: number | null } }).body.replacedRev
+
+test('Should keep what an open page sends after doji writes that Telegram was told, and the receipt with it', async () => {
+  const google = fakeGoogleHttp()
+  const computer = onDrive(google.answer, TOKEN)
+  await crossOnEach([computer])
+  await wait(computer, 3_000)
+  const page = await pageOf(computer)
+  await pass([computer], 20)
+  expect(google.sent).toHaveLength(1)
+  expect((await pageOf(computer)).rev).toBe(page.rev)
+  expect(await computer.ask('PUT', '/api/state', { ...page, theme: 'light' })).toMatchObject({ status: 200 })
+  expect(await pageOf(computer)).toMatchObject({ theme: 'light', alertHistory: [{ symbol: 'KO', told: true }] })
+})
+
+test('Should not disturb the open pages of the other computer when the receipt reaches it from Drive', async () => {
+  const { a, b, sent } = await twoThatSawTheCrossing(true)
+  await wait(a, 3_000)
+  await wait(b, 3_000)
+  await pass([a, b], 6)
+  // A change of its own on B, made before the receipt arrives: what Drive brings next is added to it.
+  await b.ask('PUT', '/api/state', { ...(await pageOf(b)), theme: 'light' })
+  const [page, replaced] = [await pageOf(b), await replacedBy(b)]
+  expect(page.alertHistory[0].told).toBeUndefined()
+  await pass([a, b], 40)
+  expect(sent).toHaveLength(1)
+  expect(await historyOf(b)).toMatchObject([{ symbol: 'KO', told: true }])
+  expect((await pageOf(b)).rev).toBe(page.rev)
+  // Nor is there anything to tell of what Drive changed.
+  expect(await replacedBy(b)).toBe(replaced)
+  expect(await b.ask('PUT', '/api/state', { ...page, symbol: 'PEP' })).toMatchObject({ status: 200 })
+  expect(await historyOf(b)).toMatchObject([{ symbol: 'KO', told: true }])
+})
+
+test('Should take the receipt to Drive at once though the computer that told keeps saving', async () => {
+  const { a, b, sent } = await twoThatSawTheCrossing(true)
+  await wait(a, 3_000)
+  await wait(b, 3_000)
+  await pass([a, b], 8)
+  // From then on someone uses A, with a change saved every two seconds: each puts off the upload of the one before.
+  for (let change = 0; change < 15; change += 1) {
+    const page = await pageOf(a)
+    expect(await a.ask('PUT', '/api/state', { ...page, symbol: change % 2 ? 'KO' : 'PEP' })).toMatchObject({ status: 200 })
+    await pass([a, b], 2)
+  }
+  await pass([a, b], 20)
+  expect(sent).toHaveLength(1)
 })

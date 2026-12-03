@@ -14,6 +14,8 @@ type MonitorDeps = {
   quotes: (symbols: string[]) => Promise<Quote[]>
   closes?: (symbol: string) => Promise<DailyCloses | null>
   announce: (alerts: AlertEvent[]) => void
+  // The mark of the Telegram chat this computer tells, kept in each alert it records.
+  chat?: () => Promise<string | null>
   now: () => Date
   every: (run: () => void, ms: number) => () => void
   newId: () => string
@@ -114,6 +116,8 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
   // A backup's prices are shown and never judge an alert. These keep an older one of Yahoo from judging what it should not.
   const guard = createReturnGuard()
   const tickedAt = new Map<string, number>()
+  // The symbols with a price judged since they began to be watched.
+  const priced = new Set<string>()
   // Per symbol, the latest time a live tick of before a price of a backup can have.
   const outdatedAt = new Map<string, number>()
   let joining = false
@@ -175,19 +179,37 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
     return { state: null, events: due }
   }
 
+  // What was last heard of a symbol no longer watched must not judge an alert set on it later.
+  const forget = (symbols: string[]): void => {
+    watcher.forget(symbols)
+    indicators.forget(symbols)
+    symbols.forEach((symbol) => priced.delete(symbol))
+  }
+
   // `isNew` says whether Yahoo is telling these prices now, or only saying them again.
   const run = (prices: Record<string, number>, isNew: boolean): Promise<AlertEvent[]> =>
     enqueue(async () => {
       if (!state || Object.keys(prices).length === 0) return []
-      const held = guard.held(Object.keys(prices), isNew)
+      const watching = watchedSymbols(state)
+      // A tick said again on joining is older than whatever was heard since the symbol began to be watched.
+      const judged = Object.fromEntries(
+        Object.entries(prices).filter(([symbol]) => watching.includes(symbol) && (isNew || !priced.has(symbol))),
+      )
+      const held = guard.held(Object.keys(judged), isNew)
       const moment = deps.now()
       const today = dayOf(moment)
       const before = state
-      const hits = watcher.check(before.lines, prices, today).filter((hit) => !held.has(hit.drawingId))
-      const indicatorHits = (await indicatorHitsFor(before, prices, today)).filter(
+      const hits = watcher.check(before.lines, judged, today).filter((hit) => !held.has(hit.drawingId))
+      const indicatorHits = (await indicatorHitsFor(before, judged, today)).filter(
         (hit) => !held.has(hit.alertId) && stillArmed(state, hit),
       )
+      Object.keys(judged).forEach((symbol) => priced.add(symbol))
+      // A save while the closes were loading may have left some unwatched, before their readings were noted.
+      const watchedNow = watchedSymbols(state)
+      forget(Object.keys(judged).filter((symbol) => !watchedNow.includes(symbol)))
       if (hits.length === 0 && indicatorHits.length === 0 && !hasExpired(before, today)) return []
+      const chat = hits.length + indicatorHits.length > 0 ? await deps.chat?.().catch(() => null) : null
+      const marked = chat ? { telegram: chat } : {}
       const lineEvents = hits.map((hit) => ({
         id: deps.newId(),
         symbol: hit.symbol,
@@ -196,6 +218,7 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
         direction: hit.direction,
         at: moment.toISOString(),
         text: textOf(before, hit),
+        ...marked,
       }))
       const indicatorEvents = indicatorHits.map((hit) => {
         const alert = before.indicatorAlerts[hit.symbol]?.find((candidate) => candidate.id === hit.alertId)
@@ -208,6 +231,7 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
           at: moment.toISOString(),
           text: null,
           label: alert ? indicatorLabel(alert, before.indicators.sma) : 'Indicator alert',
+          ...marked,
         }
       })
       const events = [...lineEvents, ...indicatorEvents]
@@ -261,7 +285,9 @@ export const createAlertMonitor = (deps: MonitorDeps): AlertMonitor => {
 
   const watch = (next: AppState): void => {
     const before = state ? watchedSymbols(state) : []
-    guard.startedWatching(watchedSymbols(next).filter((symbol) => !before.includes(symbol)))
+    const after = watchedSymbols(next)
+    guard.startedWatching(after.filter((symbol) => !before.includes(symbol)))
+    forget(before.filter((symbol) => !after.includes(symbol)))
     guard.saved(state, next)
     state = next
     subscribe()
