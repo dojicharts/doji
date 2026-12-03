@@ -45,6 +45,25 @@ test('Should not fire alerts that are not armed', () => {
   expect(watcher.check('KO', [{ ...moveAlert, armed: false }], { closes: [100, 90], previous: 100 }, averages, '2026-11-24')).toEqual([])
 })
 
+test('Should forget the readings of the crossings of a symbol and keep its day moves', () => {
+  const watcher = createIndicatorWatcher()
+  const day = '2026-11-24'
+  const base = [10, 10, 10, 10, 10]
+  const strong = { closes: [...falling.slice(0, -1), 90], previous: falling.at(-2) as number }
+  const weak = { closes: [...falling.slice(0, -1), 70], previous: falling.at(-2) as number }
+  const under = { closes: [...base, 9.5], previous: 10 }
+  const over = { closes: [...base, 11], previous: 10 }
+  watcher.check('KO', [rsiAlert], strong, averages, day)
+  watcher.check('KO', [averageAlert], under, averages, day)
+  watcher.check('KO', [moveAlert], over, averages, day)
+  watcher.check('PEP', [averageAlert], under, averages, day)
+  watcher.forget(['KO'])
+  expect(watcher.check('KO', [rsiAlert], weak, averages, day)).toEqual([])
+  expect(watcher.check('KO', [averageAlert], over, averages, day)).toEqual([])
+  expect(watcher.check('KO', [moveAlert], over, averages, day)).toEqual([])
+  expect(watcher.check('PEP', [averageAlert], over, averages, day)).toEqual([expect.objectContaining({ symbol: 'PEP', direction: 'up' })])
+})
+
 test('Should describe each alert in words', () => {
   expect(indicatorLabel(rsiAlert, averages)).toBe('RSI 14 crosses 30')
   expect(indicatorLabel(averageAlert, averages)).toBe('Price crosses SMA 5')

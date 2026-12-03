@@ -263,6 +263,26 @@ test.each([
   expect(idsOf(merge(history(), history(event('m', at, over)), history(event('t', at))))).toHaveLength(2)
 })
 
+test.each(['mine', 'theirs'] as const)('Should keep the receipt of an alert told on one computer when merging, preferring %s', (prefer) => {
+  const alert = event('a', '2026-11-25T15:00:00.000Z', { telegram: 'aaaaaaaaaaaa' })
+  const [before, told] = [history(alert), history({ ...alert, told: true })]
+  expect(merge(before, told, before, prefer).alertHistory).toEqual(told.alertHistory)
+  expect(merge(before, before, told, prefer).alertHistory).toEqual(told.alertHistory)
+  expect(told.alertHistory[0].told).toBe(true)
+})
+
+test.each([
+  ['the same crossing recorded by the computer that won in Drive', [event('b', '2026-11-25T15:00:30.000Z', { telegram: 'aaaaaaaaaaaa' })], ['b']],
+  ['the history cleared in Drive', [], []],
+])('Should not bring back through its receipt an alert Drive dropped: %s', (_name, drive, expected) => {
+  const alert = event('a', '2026-11-25T15:00:00.000Z', { telegram: 'aaaaaaaaaaaa' })
+  const base = history(alert)
+  const there = history(...drive)
+  expect(idsOf(merge(base, history(alert), there))).toEqual(expected)
+  expect(idsOf(merge(base, history({ ...alert, told: true }), there))).toEqual(expected)
+  expect(idsOf(merge(base, there, history({ ...alert, told: true })))).toEqual(expected)
+})
+
 test('Should pair each crossing with one at most', () => {
   const at = '2026-11-29T10:00:00.000Z'
   expect(idsOf(merge(history(), history(event('a', at), event('b', at)), history(event('t', at))))).toHaveLength(2)

@@ -132,3 +132,18 @@ test('Should not bring a bot back when it was disconnected while linking', async
   await expect(linking).rejects.toSatisfy((error: unknown) => isTelegramError(error) && error.kind === 'not_connected')
   expect(box.config).toBeNull()
 })
+
+test('Should name the linked chat with a short mark that is the same each time, and none before linking', async () => {
+  const { fetch } = fakeTelegram({ updates: [{ update_id: 1, message: { chat: { id: 222 } } }] })
+  const { box, store } = memory()
+  const telegram = createTelegram({ fetch, apiUrl: API, store })
+  expect(await telegram.chat()).toBeNull()
+  await telegram.connect(TOKEN)
+  expect(await telegram.chat()).toBeNull()
+  await telegram.link()
+  const mark = await telegram.chat()
+  expect(mark).toMatch(/^[0-9a-f]{12}$/)
+  expect(await createTelegram({ fetch, apiUrl: API, store }).chat()).toBe(mark)
+  box.config = { ...(box.config as object), chatId: 223 }
+  expect(await telegram.chat()).not.toBe(mark)
+})

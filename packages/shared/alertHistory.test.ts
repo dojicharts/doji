@@ -26,3 +26,13 @@ test('Should keep the saved alerts that are well formed, with their text and lab
   expect(toAlertHistory(undefined)).toEqual([])
   expect(toAlertHistory(Array.from({ length: MAX_ALERT_HISTORY + 5 }, (_, index) => event(`e-${index}`)))).toHaveLength(MAX_ALERT_HISTORY)
 })
+
+test('Should keep the Telegram mark of an alert and drop one that is not text', () => {
+  const marked = { ...event('a'), telegram: '0123456789ab' }
+  expect(toAlertHistory([marked, { ...event('b'), telegram: 7 }, { ...event('c'), telegram: '' }])).toEqual([marked, event('b'), event('c')])
+})
+
+test('Should keep the receipt of an alert told on Telegram and drop one that is anything but true', () => {
+  const told = { ...event('a'), told: true }
+  expect(toAlertHistory([told, { ...event('b'), told: false }, { ...event('c'), told: 'yes' }])).toEqual([told, event('b'), event('c')])
+})

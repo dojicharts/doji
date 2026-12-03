@@ -99,6 +99,9 @@ export type GoogleSync = {
   // Who the last sign-in that ended well let in, told once, so that the app can say so when it opens.
   takeArrival: () => string | null
   syncNow: () => Promise<GoogleStatus>
+  // Looks at Drive as doji does on its own. True when a look begun from now on compared this computer with Drive and
+  // left nothing to ask, so what Drive held is in the settings here.
+  lookNow: () => Promise<boolean>
   choose: (keep: GoogleKeep, shown: string) => Promise<GoogleStatus>
   signOut: () => Promise<GoogleStatus>
   // Forgets a sign-in under way, and nothing of the account there is.
@@ -451,6 +454,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let movingSince: number | null = null
   let retryDelay = 0
   let checkedAt = 0
+  // Whether the last look ended well and left nothing to ask.
+  let lastLook = false
   let attemptedAt = 0
   let failedFast = false
   // The lost file the last look had nothing to bring over.
@@ -649,7 +654,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
         return null
       }
       deps.onReplaced({ ...normalizeState(doc.fields), rev: outcome.rev })
-      if (how) {
+      if (how && !outcome.quiet) {
         const at = new Date(deps.now()).toISOString()
         lastReplaced = { rev: outcome.rev, how, at }
         await remember(mine, { replacedRev: outcome.rev, replaced: how, replacedAt: at }).catch(() => undefined)
@@ -844,12 +849,14 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
         if (!compared || mine !== generation) return
         checkedAt = deps.now()
         failedFast = false
+        lastLook = question === null
       })
       .catch((error: unknown) => failed(mine, error))
   }
 
   const runCycle = (): Promise<void> => {
     attemptedAt = deps.now()
+    lastLook = false
     const cycle = look().finally(() => {
       running = null
     })
@@ -1025,6 +1032,13 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return status()
   }
 
+  // Looks run one after another, and a request never joins one under way.
+  const lookNow = async (): Promise<boolean> => {
+    if (!deps.client) return false
+    await requestCycle()
+    return lastLook
+  }
+
   const choose = async (keep: GoogleKeep, shown: string): Promise<GoogleStatus> => {
     const answering = inTurn(async () => {
       const asked = question
@@ -1087,5 +1101,5 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return requestCycle()
   }
 
-  return { status, signIn, finishSignIn, takeArrival, syncNow, choose, signOut, cancelSignIn, localChanged, beforeSave, freshen, start, stop: cancelAll }
+  return { status, signIn, finishSignIn, takeArrival, syncNow, lookNow, choose, signOut, cancelSignIn, localChanged, beforeSave, freshen, start, stop: cancelAll }
 }

@@ -1,15 +1,18 @@
+import { keepingReceipts, withoutReceipts } from '../shared/alertHistory'
 import { mergeOver } from '../shared/mergeState'
 import { holdsLists, normalizeState } from '../shared/normalizeState'
-import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, knownOf, unknownOf, unreadFields } from '../shared/stateDoc'
+import { STATE_FORMAT, type StateDoc, completeFields, docOf, holdsOf, knownOf, sameContent, unknownOf, unreadFields } from '../shared/stateDoc'
 import { isRecord } from '../shared/stateShape'
-import type { AppState, StateProblem } from '../shared/types'
+import type { AlertEvent, AppState, StateProblem } from '../shared/types'
 import { md5Hex } from './hash'
 import type { Files } from './ports'
 import { newId } from './random'
 
-// A superseded save wrote nothing: the same page had already written a newer one. The lineage is that of the file
-// written.
-export type SaveOutcome = { ok: true; rev: number; lineage?: string; superseded?: true } | { ok: false; reason: 'conflict' }
+// A superseded save wrote nothing: the same page had already written a newer one. A quiet one brought nothing but
+// receipts of alerts, and left the revision. The lineage is that of the file written.
+export type SaveOutcome =
+  | { ok: true; rev: number; lineage?: string; superseded?: true; quiet?: true }
+  | { ok: false; reason: 'conflict' }
 
 // The page a save comes from, and which of that page's sends it is.
 export type SaveBy = { page: string; seq: number }
@@ -34,6 +37,9 @@ export type LocalStateFile = StateStore & {
   // Writes settings brought from elsewhere over these, which are copied first. Also over a file with nothing that can
   // be read, but not over one that can be read in part. With the id of a lost file, only over that one.
   replace: (doc: StateDoc, baseRev: number, lostId?: string) => Promise<SaveOutcome>
+  // Writes down that Telegram took an alert, on the record picked. Nothing else changes, nor the revision: open pages
+  // go on as they were, and what they save keeps the receipt. False when nothing was written.
+  receipt: (pick: (history: AlertEvent[]) => AlertEvent | undefined) => Promise<boolean>
   // Keeps settings from elsewhere, as they came, among the copies of what was replaced.
   keepCopy: (text: string) => Promise<void>
   // Null when there is no file, or none that can be read as settings.
@@ -136,6 +142,18 @@ const brought = (doc: StateDoc, file: Record<string, unknown> | null): Content =
   holds: Math.max(STATE_FORMAT, doc.holds, holdsOf(file)),
   fields: { ...unknownOf(file ?? {}), ...completeFields(doc) },
 })
+
+const unreceipted = ({ holds, fields }: StateDoc): StateDoc => ({
+  holds,
+  fields: 'alertHistory' in fields ? { ...fields, alertHistory: withoutReceipts(fields.alertHistory) } : fields,
+})
+
+// Whether two files hold the same settings but for the receipts of their alerts, of which there is one at least.
+const differInReceiptsAlone = (a: object, b: object): boolean => {
+  const [one, other] = [docOf(a), docOf(b)]
+  const [bare, otherBare] = [unreceipted(one), unreceipted(other)]
+  return sameContent(bare, otherBare) && !(sameContent(one, bare) && sameContent(other, otherBare))
+}
 
 // A text the file keeps beside the state, empty when it has none.
 const keptIn = (text: string, field: 'savedOn' | 'lineage'): string => {
@@ -247,20 +265,26 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
     if (baseRev !== current.rev && !own) return { ok: false, reason: 'conflict' }
     const moment = now()
     const today = localDay(moment)
+    const { holds, fields: content } = write(raw)
+    const history = keepingReceipts(content.alertHistory, current.alertHistory)
+    const fields = history === content.alertHistory ? content : { ...content, alertHistory: history }
+    // What is brought from elsewhere may differ from what is here in receipts alone, which no page shows.
+    const quiet = replacing && text !== null && !problem && differInReceiptsAlone(raw ?? {}, { ...fields, doji: { holds } })
     // A copy brought from elsewhere takes a revision no open page can hold. Counting on from the file is not enough:
     // lost settings read as revision 1, so the count would pass again through revisions pages were already given.
-    const rev = replacing ? Math.max(current.rev + 1, moment.getTime()) : current.rev + 1
+    const rev = quiet ? current.rev : replacing ? Math.max(current.rev + 1, moment.getTime()) : current.rev + 1
     // The lineage names these settings through every write over them. Those written where there were none, or over a
     // part that could not be read, start another, which tells them apart from the ones lost.
     const lineage = text !== null && !problem ? keptIn(text, 'lineage') : newId()
-    const { holds, fields } = write(raw)
     if (problem) await backUpAside(moment)
-    else if (text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
-    const written = JSON.stringify({ ...fields, rev, savedOn: today, lineage, doji: { holds } }, null, 2)
+    else if (!quiet && text !== null && (replacing || keptIn(text, 'savedOn') !== today)) await backUp(moment, replacing)
+    // The day stays that of the last change, so that the first one of another day still gets its copy.
+    const savedOn = quiet ? keptIn(text ?? '', 'savedOn') : today
+    const written = JSON.stringify({ ...fields, rev, savedOn, lineage, doji: { holds } }, null, 2)
     await files.write(file, written, { flushed: true })
     startedOver = null
-    run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
-    return { ok: true, rev, lineage }
+    if (!quiet) run = by ? { ...by, from: own ? own.from : baseRev, last: rev } : null
+    return { ok: true, rev, lineage, ...(quiet ? { quiet } : {}) }
   }
 
   const queued = <T>(work: () => Promise<T>): Promise<T> => {
@@ -268,6 +292,18 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
     queue = run.catch(() => undefined)
     return run
   }
+
+  const receipt: LocalStateFile['receipt'] = (pick) =>
+    queued(async () => {
+      const text = await readText()
+      const raw = objectIn(text)
+      if (text === null || !raw || problemIn(text)) return false
+      const record = pick(stateOf(text).alertHistory)
+      if (!record || record.told) return false
+      const alertHistory = keepingReceipts(raw.alertHistory, [{ ...record, told: true }])
+      await files.write(file, JSON.stringify({ ...raw, alertHistory }, null, 2), { flushed: true })
+      return true
+    })
 
   const keepCopy = (text: string): Promise<void> =>
     queued(async () => {
@@ -322,6 +358,7 @@ export const createStateStore = (files: Files, now: () => Date, file = 'state.js
       queued(() =>
         persist((file) => brought(doc, file), baseRev, true, (problem) => problem.kind !== 'parts', { only: lostId }),
       ),
+    receipt,
     keepCopy,
     changedAt,
     snapshot,

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { normalizeState } from '../shared/normalizeState'
 import { docOf } from '../shared/stateDoc'
-import { type AppState, DEFAULT_STATE, type TrendLine } from '../shared/types'
+import { type AlertEvent, type AppState, DEFAULT_STATE, type TrendLine } from '../shared/types'
 import { createNodeFiles } from '../../apps/server/node/files'
 import { type LocalStateFile, createStateStore, isUnreadableState } from './stateStore'
 
@@ -884,4 +884,77 @@ test('Should bring a copy over the lost file that was looked at', async () => {
   expect(seen.lostId).toMatch(/\S/)
   expect(await store.replace(docOf(showing('NVDA')), seen.state.rev, seen.lostId)).toMatchObject({ ok: true })
   expect((await store.snapshot()).lostId).toBeUndefined()
+})
+
+const ALERT: AlertEvent = { id: 'a1', symbol: 'KO', level: 60, price: 59, direction: 'down', at: '2026-11-23T12:00:00.000Z', text: null }
+const TOLD: AlertEvent = { ...ALERT, told: true }
+
+const withAlerts = (over: Partial<AppState> = {}): AppState => ({ ...DEFAULT_STATE, alertHistory: [ALERT], ...over })
+
+const first = (history: AlertEvent[]) => history[0]
+
+test('Should write a receipt without moving the revision, the lineage or the day, and keeping no copy', async () => {
+  const { store, dir, file, advanceDays } = await makeStore()
+  await store.save(withAlerts({ symbol: 'KO' }), 1)
+  const before = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+  advanceDays(1)
+  expect(await store.receipt(first)).toBe(true)
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ ...before, alertHistory: [TOLD] })
+  expect(await readdir(dir)).toEqual(['state.json'])
+  // The day's copy is still made by the first change of it.
+  await store.save(withAlerts({ symbol: 'MSFT' }), 2)
+  expect((await readdir(dir)).sort()).toEqual(['state.json', 'state.json.bak-2026-11-24'])
+})
+
+test.each([
+  ['no record is picked', () => undefined],
+  ['the record already has one', (history: AlertEvent[]) => history[1]],
+])('Should write no receipt when %s', async (_name, pick) => {
+  const { store, file } = await makeStore()
+  await store.save(withAlerts({ alertHistory: [ALERT, { ...TOLD, id: 'a2' }] }), 1)
+  const before = await readFile(file, 'utf8')
+  expect(await store.receipt(pick)).toBe(false)
+  expect(await readFile(file, 'utf8')).toBe(before)
+})
+
+test.each([
+  ['there is no file', null],
+  ['the file is not settings', '{"alertHistory":'],
+])('Should write no receipt when %s', async (_name, text) => {
+  const { store, dir, file } = await makeStore()
+  await mkdir(dir, { recursive: true })
+  if (text !== null) await writeFile(file, text)
+  expect(await store.receipt(first)).toBe(false)
+  expect(await readdir(dir)).toEqual(text === null ? [] : ['state.json'])
+})
+
+test('Should accept the save of a page that has not seen a receipt, and keep it', async () => {
+  const { store } = await makeStore()
+  await store.save(withAlerts(), 1)
+  await store.receipt(first)
+  expect(await store.save(withAlerts({ symbol: 'MSFT' }), 2)).toEqual(wrote(3))
+  expect(await store.read()).toMatchObject({ symbol: 'MSFT', alertHistory: [TOLD] })
+  // Clearing the history still takes the alert, and its receipt with it.
+  await store.save(withAlerts({ alertHistory: [] }), 3)
+  expect((await store.read()).alertHistory).toEqual([])
+})
+
+test.each([
+  ['with a receipt', [ALERT], [TOLD]],
+  ['without the receipt there is here', [TOLD], [ALERT]],
+])('Should leave the revision when what is brought differs only by a record %s', async (_name, here, brought) => {
+  const { store, dir, file } = await makeStore()
+  await store.save(withAlerts({ alertHistory: here }), 1)
+  const lineage = await lineageIn(file)
+  expect(await store.replace(docOf(withAlerts({ alertHistory: brought })), 2)).toEqual({ ok: true, rev: 2, lineage, quiet: true })
+  expect(await store.read()).toMatchObject({ rev: 2, alertHistory: [TOLD] })
+  expect(await readdir(dir)).toEqual(['state.json'])
+})
+
+test('Should move the revision when what is brought differs in more than receipts, and keep the receipts', async () => {
+  const { store, dir, broughtAt } = await makeStore()
+  await store.save(withAlerts({ alertHistory: [TOLD] }), 1)
+  expect(await store.replace(docOf(withAlerts({ symbol: 'NVDA' })), 2)).toEqual(wrote(broughtAt()))
+  expect(await store.read()).toMatchObject({ symbol: 'NVDA', alertHistory: [TOLD] })
+  expect(await readdir(dir)).toHaveLength(2)
 })

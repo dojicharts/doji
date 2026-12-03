@@ -180,6 +180,10 @@ export type AlertEvent = {
   at: string
   text: string | null
   label?: string
+  // A mark of the Telegram chat that the computer which recorded it tells, so that another that tells that chat leaves it.
+  telegram?: string
+  // It reached the Telegram chat of its mark: another computer that tells that chat leaves it.
+  told?: true
 }
 
 export type EarningsTiming = 'pre' | 'post'
