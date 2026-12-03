@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
+import { repoStateText } from '../../../shared/stateSamples'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
 import { SMA_COLORS } from '../../../shared/limits'
 import type { GoogleStatus } from '../../api/client'
 import { DojiProvider } from '../../api/DojiContext'
 import { createHttpClient } from '../../api/httpClient'
+import { summaryOfConfig } from '../../domain/configFile'
 import type { DriveNews } from '../../domain/driveLook'
 import { renderWithTheme } from '../../test/render'
 import { declared } from '../../test/styleRules'
@@ -45,6 +47,7 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators) => {
       listHidden={false}
       alerts={<div tabIndex={-1}>Panel de alertas</div>}
       armedAlerts={2}
+      configNow={summaryOfConfig(DEFAULT_STATE)}
       {...handlers}
     />,
   )
@@ -330,6 +333,7 @@ test('Should show a notice about saving when there is one', () => {
       onScreenshot={noop}
       onExportConfig={noop}
       onImportConfig={noop}
+      configNow={summaryOfConfig(DEFAULT_STATE)}
       split
       onSplit={noop}
     />,
@@ -364,6 +368,7 @@ test('Should tell what Settings learns of Google Drive, and look again when a qu
         onScreenshot={noop}
         onExportConfig={noop}
         onImportConfig={noop}
+        configNow={summaryOfConfig(DEFAULT_STATE)}
         split
         onSplit={noop}
       />
@@ -410,6 +415,7 @@ test('Should keep Settings open and give the keyboard back when the backdrop of 
         onScreenshot={noop}
         onExportConfig={noop}
         onImportConfig={noop}
+        configNow={summaryOfConfig(DEFAULT_STATE)}
         split
         onSplit={noop}
       />
@@ -511,6 +517,60 @@ test('Should refuse a file that is not a configuration', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('That file is not a doji settings file.')
   expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull()
   expect(handlers.onImportConfig).not.toHaveBeenCalled()
+})
+
+test('Should show what a state.json holds and what it would replace before importing it', async () => {
+  const { handlers, user } = setup()
+  await openConfigMenu(user)
+  await user.upload(screen.getByLabelText('Settings file'), new File([repoStateText()], 'state.json', { type: 'application/json' }))
+  expect(await screen.findByText('In the file: 1 list, 2 symbols, 8 drawings, 2 alerts, 1 note, 1 position')).toBeTruthy()
+  expect(screen.getByText('In doji now: 1 list, 8 symbols, 0 drawings, 0 alerts, 0 notes, 0 positions')).toBeTruthy()
+  expect(screen.queryByText(/cannot read all of these parts/)).toBeNull()
+  expect(handlers.onImportConfig).not.toHaveBeenCalled()
+  const question = screen.getByRole('group', { name: /will be replaced with those in “state\.json”/ })
+  expect(document.activeElement).toBe(question)
+  expect(question.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toEqual([
+    'In the file: 1 list, 2 symbols, 8 drawings, 2 alerts, 1 note, 1 position',
+    'In doji now: 1 list, 8 symbols, 0 drawings, 0 alerts, 0 notes, 0 positions',
+  ])
+  await user.click(screen.getByRole('button', { name: 'Replace' }))
+  expect(handlers.onImportConfig).toHaveBeenCalledTimes(1)
+  const [imported] = handlers.onImportConfig.mock.calls[0]
+  expect(imported).toMatchObject({ symbol: 'KO', notes: { KO: 'thesis' } })
+  for (const name of ['savedOn', 'lineage', 'doji']) expect(imported).not.toHaveProperty(name)
+})
+
+test('Should tell each file chosen while the confirmation of another is open', async () => {
+  const { handlers, user } = setup()
+  await openConfigMenu(user)
+  await user.upload(screen.getByLabelText('Settings file'), configFile({ ...DEFAULT_STATE, symbol: 'KO' }, 'first.json'))
+  await screen.findByRole('group', { name: /“first\.json”/ })
+  screen.getByRole('button', { name: 'Import settings…' }).focus()
+  await user.upload(screen.getByLabelText('Settings file'), new File([repoStateText()], 'second.json', { type: 'application/json' }))
+  const second = await screen.findByRole('group', { name: /“second\.json”/ })
+  expect(screen.queryByRole('group', { name: /“first\.json”/ })).toBeNull()
+  expect(document.activeElement).toBe(second)
+  expect(screen.getByText('In the file: 1 list, 2 symbols, 8 drawings, 2 alerts, 1 note, 1 position')).toBeTruthy()
+  expect(handlers.onImportConfig).not.toHaveBeenCalled()
+})
+
+test('Should refuse the settings of a newer doji', async () => {
+  const { handlers, user } = setup()
+  await openConfigMenu(user)
+  await user.upload(screen.getByLabelText('Settings file'), configFile({ ...JSON.parse(repoStateText()), doji: { holds: 99 } }, 'state.json'))
+  expect((await screen.findByRole('alert')).textContent).toBe('That file comes from a newer doji. Update doji to import it.')
+  expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull()
+  expect(handlers.onImportConfig).not.toHaveBeenCalled()
+})
+
+test('Should name the parts of the file it cannot read before importing it', async () => {
+  const { handlers, user } = setup()
+  const broken = { ...JSON.parse(repoStateText()), lines: { KO: [{ id: 'rota' }] } }
+  await openConfigMenu(user)
+  await user.upload(screen.getByLabelText('Settings file'), configFile(broken, 'state.json'))
+  expect(await screen.findByText(/doji cannot read all of these parts of the file: .*\blines\b.*Importing leaves out what it cannot read\./)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Replace' }))
+  expect(handlers.onImportConfig).toHaveBeenCalledTimes(1)
 })
 
 test('Should accept the same file again after refusing or cancelling it', async () => {
@@ -713,6 +773,7 @@ test('Should show a forex pair like TradingView on the symbol button', () => {
       onScreenshot={noop}
       onExportConfig={noop}
       onImportConfig={noop}
+      configNow={summaryOfConfig(DEFAULT_STATE)}
       split={false}
       onSplit={noop}
     />,
@@ -897,6 +958,7 @@ const withAccount = (initial: Shown) => {
           onScreenshot={noop}
           onExportConfig={noop}
           onImportConfig={noop}
+          configNow={summaryOfConfig(DEFAULT_STATE)}
           split={false}
           onSplit={noop}
         />

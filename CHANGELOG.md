@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- Al importar una configuración desde "Settings", doji enseña antes qué trae y qué hay ahora, avisa de lo que no puede leer y no acepta la copia de la configuración guardada de un doji más nuevo; con eso puedes pasar a la app de escritorio lo que tenías en el doji del repositorio.
 - En el menú de la cuenta y en "Settings", "Sign out of this computer" cierra la sesión de Google Drive solo en ese ordenador: los demás siguen sincronizando. Para quitar a doji el permiso en todos está "Revoke access…", que pregunta antes.
 - Una configuración de más de 5 MB ya se guarda en Google Drive y se trae de allí.
 - Primera versión de la app de escritorio: abre doji en su propia ventana, sin Node ni terminal. Aún no hay instaladores: por ahora hay que compilarla.

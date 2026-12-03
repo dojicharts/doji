@@ -44,3 +44,7 @@ export const richState = (): AppState =>
     lineLooks: { hline: { color: '#FFFFFF', width: 2, lineStyle: 'dashed', hidePrice: true } },
     alertHistory: [{ id: 'e', symbol: 'KO', level: 60, price: 61, direction: 'up', at: '2026-11-27T10:00:00.000Z', text: null, label: 'RSI 14 crosses 30' }],
   })
+
+// The data/state.json a doji run from the repository leaves: the settings with what core's store adds.
+export const repoStateText = (): string =>
+  JSON.stringify({ ...richState(), rev: 57, savedOn: '2026-11-30', lineage: 'l-repo', doji: { holds: 1 } }, null, 2)

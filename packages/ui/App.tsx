@@ -31,7 +31,7 @@ import { TopBar } from './components/TopBar'
 import { UnreadableState } from './components/UnreadableState'
 import { Watchlist } from './components/Watchlist'
 import { earningsDay } from './domain/companyProfile'
-import { configFileName, serializeConfig } from './domain/configFile'
+import { configFileName, serializeConfig, summaryOfConfig } from './domain/configFile'
 import { downloadText } from './domain/download'
 import { listFile } from './domain/listFiles'
 import { calendarItems, earningsSoon } from './domain/earningsCalendar'
@@ -248,6 +248,8 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
     locked: state.drawingsLocked,
   }
 
+  const configNow = useMemo(() => summaryOfConfig(state), [state])
+
   const handlePick = (info: SymbolInfo) => {
     if (searchMode === 'watchlist') {
       dispatch({ type: 'addToWatchlist', info })
@@ -288,6 +290,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           onReplay={replay.status === 'off' ? replayer.start : replayer.exit}
           replaying={replay.status !== 'off'}
           onExportConfig={() => downloadText(serializeConfig(state), configFileName(todayIso()))}
+          configNow={configNow}
           onImportConfig={(config) => {
             forgetDrawings()
             dispatch({ type: 'importConfig', config })
