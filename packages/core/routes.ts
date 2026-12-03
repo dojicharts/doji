@@ -243,6 +243,7 @@ export const createApi = (deps: ApiDeps): Route => {
     'DELETE /api/telegram': async () => ok(await deps.telegram.disconnect()),
     'GET /api/google': () => withGoogle((google) => google.status()),
     'POST /api/google/sign-in': () => withGoogle((google) => google.signIn()),
+    'DELETE /api/google/sign-in': () => withGoogle((google) => google.cancelSignIn()),
     'POST /api/google/sync': () => withGoogle((google) => google.syncNow()),
     'PUT /api/google/choice': async ({ body }) => {
       if (!deps.google) return fail(404, 'not_found')

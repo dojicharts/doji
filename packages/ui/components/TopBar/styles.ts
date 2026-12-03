@@ -1,12 +1,33 @@
-import styled from 'styled-components'
+import styled, { type DefaultTheme, css } from 'styled-components'
+import type { DriveMark } from '../../domain/driveLook'
+import { ActionButton } from '../../styles'
 
-export const Bar = styled.header`
+// A screen too narrow for the whole bar and its menus.
+const NARROW = '@media (max-width: 600px)'
+// A screen where the account, if shown, would take room the rest of the bar needs: all of it is drawn closer, which
+// frees more than the account takes. Wider than this the normal spacing would leave the red notice under about 96 px
+// beside the words about Google Drive, and Sign in would squeeze the icons; measured at about 895 px.
+const COMPACT = '@media (max-width: 900px)'
+// Where there are words about Google Drive, from the width the narrow screen ends at.
+const WIDE = '@media (min-width: 601px)'
+// Up to here «Sign in» would take room that icons of the bar need: the cloud says it alone.
+const UNLABELLED = '@media (max-width: 760px)'
+
+export const Bar = styled.header<{ $account?: boolean }>`
   display: flex;
   align-items: center;
   gap: 4px;
   height: 100%;
   padding: 0 8px;
   background: ${(props) => props.theme.ui.panel};
+
+  ${(props) =>
+    props.$account &&
+    css`
+      ${COMPACT} {
+        padding: 0 4px;
+      }
+    `}
 `
 
 export const Button = styled.button<{ $active?: boolean }>`
@@ -38,8 +59,116 @@ export const Divider = styled.div`
   background: ${(props) => props.theme.ui.border};
 `
 
+export const Menus = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+`
+
+// All of the bar but the account. It is never clipped, which would cut its menus too: what does not fit runs under
+// the account, which lies over it.
+export const Main = styled.div<{ $account?: boolean }>`
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+
+  ${(props) =>
+    props.$account &&
+    css`
+      ${COMPACT} {
+        gap: 2px;
+
+        & > button,
+        & > div > button,
+        & > ${Menus} > div > button {
+          padding-left: 4px;
+          padding-right: 4px;
+        }
+
+        & > ${Menus} {
+          gap: 2px;
+        }
+
+        & > ${Divider} {
+          margin: 0 1px;
+        }
+      }
+    `}
+`
+
+// The account stays at the end of the bar at any width, over whatever does not fit, up to the edge of the screen.
+export const Pin = styled.div`
+  position: relative;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -8px 0 -4px;
+  padding: 0 8px 0 4px;
+  background: ${(props) => props.theme.ui.panel};
+
+  ${COMPACT} {
+    margin-right: -4px;
+    padding-right: 4px;
+
+    & > ${Divider} {
+      margin: 0 1px;
+    }
+  }
+`
+
 export const Spacer = styled.div`
   flex: 1;
+`
+
+// The notice and, to its right, how Google Drive stands in words. With words, it takes the room that is left and no
+// more, so that no icon moves with the state: the notice gives way down to an ellipsis, and then the words go to a
+// second line, out of sight, as the mark of the account still says it. Without them, the notice is a part of the bar
+// like any other.
+export const Notices = styled.div<{ $words: boolean; $notice: boolean }>`
+  display: contents;
+
+  ${(props) =>
+    props.$words &&
+    css`
+      /* Empty, it takes back the gap before it: with the bar full, that alone would move the icons. */
+      ${!props.$notice &&
+      css`
+        margin-left: -4px;
+
+        ${COMPACT} {
+          margin-left: -2px;
+        }
+      `}
+
+      ${WIDE} {
+        display: flex;
+        flex: 1000 1000 ${props.$notice ? 'auto' : '0px'};
+        flex-wrap: wrap;
+        align-content: flex-start;
+        align-items: center;
+        justify-content: flex-end;
+        min-width: ${props.$notice ? '16px' : '0'};
+        height: 38px;
+        overflow: hidden;
+
+        /* Holds the first line, so that words too wide for it leave it even with no notice. */
+        &::before {
+          content: '';
+          height: 38px;
+        }
+
+        ${Warning} {
+          flex: 1 1 0;
+          min-width: min(96px, 100%);
+          text-align: right;
+        }
+      }
+    `}
 `
 
 // Two lines at most, which is what the bar has room for.
@@ -114,12 +243,6 @@ export const MenuItem = styled.div<{ $indented?: boolean }>`
   gap: 8px;
   height: 30px;
   padding: 0 8px 0 ${(props) => (props.$indented ? 28 : 8)}px;
-`
-
-export const Menus = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 4px;
 `
 
 export const ThemeOption = styled.button`
@@ -362,17 +485,6 @@ export const LineButton = styled(TextButton)`
   white-space: nowrap;
 `
 
-// The action that takes the access away is smaller than the others, and red.
-export const RevokeButton = styled(TextButton)`
-  font-size: 12px;
-`
-
-// Actions one under the other, each lined up with the text above.
-export const ActionList = styled(ConfirmActions)`
-  flex-direction: column;
-  align-items: flex-start;
-`
-
 export const TypeButton = styled.button`
   flex: 1;
   height: 24px;
@@ -423,4 +535,173 @@ export const Count = styled.span`
   font-size: 9px;
   line-height: 14px;
   text-align: center;
+`
+
+// What Google Drive is doing, in words, where it needs saying. In the colour of text: the mark has the colour.
+export const StatusWord = styled(Button)`
+  flex: none;
+  font-size: 13px;
+  white-space: nowrap;
+
+  ${NARROW} {
+    display: none;
+  }
+`
+
+export const AccountButton = styled(Button)<{ $signIn: boolean }>`
+  white-space: nowrap;
+
+  ${(props) =>
+    props.$signIn &&
+    css`
+      color: ${props.theme.ui.textMuted};
+
+      &:hover {
+        color: ${props.theme.ui.text};
+      }
+
+      ${UNLABELLED} {
+        padding: 0 6px;
+      }
+    `}
+`
+
+export const SignInLabel = styled.span`
+  font-size: 13px;
+
+  ${UNLABELLED} {
+    display: none;
+  }
+`
+
+export const Avatar = styled.span<{ $big?: boolean }>`
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: ${(props) => (props.$big ? 28 : 22)}px;
+  height: ${(props) => (props.$big ? 28 : 22)}px;
+  border-radius: 50%;
+  background: ${(props) => props.theme.ui.active};
+  color: ${(props) => props.theme.ui.accent};
+  font-size: ${(props) => (props.$big ? 13 : 12)}px;
+  font-weight: 600;
+  line-height: 1;
+`
+
+type MarkProps = { $kind: DriveMark; $inline?: boolean }
+
+// Each state has a shape of its own besides a colour, for who cannot tell the colours apart. What a hollow one shows
+// inside is what it lies on: the bar, or the menu.
+const markShape = ({ $kind, $inline, theme }: MarkProps & { theme: DefaultTheme }) => {
+  const { up, down, accent, textMuted, preMarket, panel, popup } = theme.ui
+  const inside = $inline ? popup : panel
+  if ($kind === 'synced') return css`background: ${up};`
+  if ($kind === 'syncing') return css`background: ${inside}; border: 2px solid ${accent}; border-top-color: transparent;`
+  if ($kind === 'offline') return css`background: ${inside}; border: 1.5px solid ${textMuted};`
+  if ($kind === 'replaced') return css`border-radius: 2px; background: ${preMarket};`
+  return css`width: 7px; height: 7px; margin: 0.5px; border-radius: 1px; background: ${down}; transform: rotate(45deg);`
+}
+
+export const Mark = styled.span<MarkProps>`
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  ${(props) =>
+    props.$inline
+      ? css`display: inline-block; flex: none;`
+      : css`position: absolute; right: -3px; bottom: -3px; box-shadow: 0 0 0 2px ${props.theme.ui.panel};`}
+  ${markShape}
+  /* After the shape, which sets margins of its own. The diamond, turned, reaches past its box. */
+  ${(props) => props.$inline && css`margin-right: ${props.$kind === 'error' ? 5.5 : 4}px;`}
+`
+
+// Drawn still: nothing to stop for who asks for less motion.
+export const Ring = styled.span`
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid ${(props) => props.theme.ui.textMuted};
+  border-top-color: ${(props) => props.theme.ui.accent};
+  border-radius: 50%;
+`
+
+export const AccountMenu = styled(Menu)`
+  width: 300px;
+
+  ${MenuNote} {
+    max-width: none;
+  }
+
+  /* Placed against the screen, under the bar: what holds its button is not as wide as it. */
+  ${NARROW} {
+    position: fixed;
+    top: 38px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    min-width: 0;
+  }
+`
+
+export const WhoRow = styled.div`
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+`
+
+export const Who = styled.div`
+  min-width: 0;
+  max-width: 210px;
+  overflow-wrap: anywhere;
+`
+
+export const StateLine = styled.div`
+  color: ${(props) => props.theme.ui.textMuted};
+  font-size: 12px;
+`
+
+export const MenuSeparator = styled.div`
+  flex-shrink: 0;
+  height: 1px;
+  margin: 4px 0;
+  background: ${(props) => props.theme.ui.border};
+`
+
+export const NoteActions = styled.div`
+  display: flex;
+  flex-shrink: 0;
+  padding: 6px 8px;
+`
+
+export const PrimaryWide = styled(ActionButton)`
+  width: 100%;
+  height: 30px;
+`
+
+export const Ok = styled(ActionButton)`
+  height: 28px;
+  padding: 0 12px;
+`
+
+export const AccountAction = styled(MenuAction)<{ $muted?: boolean; $danger?: boolean; $wideOnly?: boolean; $small?: boolean }>`
+  ${(props) => props.$small && 'font-size: 12px;'}
+  color: ${(props) => (props.$danger ? props.theme.ui.down : props.$muted ? props.theme.ui.textMuted : props.theme.ui.text)};
+
+  &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  ${(props) =>
+    props.$wideOnly &&
+    css`
+      ${NARROW} {
+        display: none;
+      }
+    `}
 `

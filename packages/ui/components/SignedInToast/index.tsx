@@ -5,12 +5,22 @@ type SignedInToastProps = {
   onDismiss: () => void
 }
 
-// Said once after signing in, which brings the person back to a page that looks as before. It stays until dismissed.
-export const SignedInToast = ({ email, onDismiss }: SignedInToastProps) => (
+type NoticeToastProps = {
+  text: string
+  onDismiss: () => void
+}
+
+// A thing to be read once, over the chart. It stays until dismissed.
+export const NoticeToast = ({ text, onDismiss }: NoticeToastProps) => (
   <Styles.Notice role="status">
-    <Styles.Text>{`Signed in as ${email}. doji will keep your settings in your Drive.`}</Styles.Text>
+    <Styles.Text>{text}</Styles.Text>
     <Styles.Ok type="button" onClick={onDismiss}>
       OK
     </Styles.Ok>
   </Styles.Notice>
+)
+
+// Said once after signing in, which brings the person back to a page that looks as before. It stays until dismissed.
+export const SignedInToast = ({ email, onDismiss }: SignedInToastProps) => (
+  <NoticeToast text={`Signed in as ${email}. doji will keep your settings in your Drive.`} onDismiss={onDismiss} />
 )

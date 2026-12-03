@@ -72,10 +72,13 @@ const bytesAt = async (address: string): Promise<number[]> => {
   return [...new Uint8Array(await answer.arrayBuffer())]
 }
 
+// The part of Google Drive in Settings, whose buttons the account in the bar has namesakes of.
+const driveSettings = async () => within((await screen.findByText('Google Drive')).parentElement as HTMLElement)
+
 describe.each(CONNECTIONS)('%s', (way, connect) => {
   // doji with some settings already kept, and the interface not yet open.
-  const prepare = async (over: Partial<AppState> = {}) => {
-    const test = makeTestDoji()
+  const prepare = async (over: Partial<AppState> = {}, driveHolds?: AppState) => {
+    const test = makeTestDoji({ driveHolds })
     await test.ask('PUT', '/api/state', { ...DEFAULT_STATE, ...over })
     const connection = await connect(test.doji)
     open.push(connection)
@@ -200,7 +203,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(screen.getByRole('button', { name: 'Remove Twelve Data key' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Remove Finnhub key' })).toBeTruthy()
 
-    await user.click(await screen.findByRole('button', { name: 'Sign in with Google' }))
+    await user.click(await (await driveSettings()).findByRole('button', { name: 'Sign in with Google' }))
     await waitFor(() => expect(leaveFor).toHaveBeenCalledTimes(1))
     const { signInUrl } = await client.google.status()
     expect(leaveFor).toHaveBeenCalledWith(signInUrl)
@@ -211,7 +214,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const { user, platform } = await setup()
     await user.click(await screen.findByRole('button', { name: 'Notes for AAPL' }))
     await user.click(screen.getByRole('button', { name: 'Settings' }))
-    const signIn = await screen.findByRole('button', { name: 'Sign in with Google' })
+    const signIn = await (await driveSettings()).findByRole('button', { name: 'Sign in with Google' })
     let atLeaving: Promise<string | null> | null = null
     vi.mocked(leaveFor).mockImplementationOnce(() => {
       atLeaving = platform.ports.files.readText('state.json')
@@ -254,9 +257,92 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const notice = `Signed in as ${GOOGLE_EMAIL}. doji will keep your settings in your Drive.`
     await screen.findByText(notice)
     await test.user.click(screen.getByRole('button', { name: 'Settings' }))
-    await test.user.click(await screen.findByRole('button', { name: 'Sign out of this computer' }))
-    await screen.findByRole('button', { name: 'Sign in with Google' })
+    const drive = await driveSettings()
+    await test.user.click(await drive.findByRole('button', { name: 'Sign out of this computer' }))
+    await drive.findByRole('button', { name: 'Sign in with Google' })
     await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
+  })
+
+  // Signed in to a Google Drive that holds other settings than these, with the question not yet answered.
+  const withQuestion = async () => {
+    const test = await prepare({ notes: { KO: 'from here' } }, { ...DEFAULT_STATE, symbol: 'KO', notes: { KO: 'from Drive' } })
+    const { url } = await test.client.google.signIn()
+    await test.doji.finishSignIn(new URLSearchParams({ state: new URL(url).searchParams.get('state') ?? '', code: 'code' }))
+    expect((await test.client.google.syncNow()).sync).toBe('choose')
+    return test
+  }
+  const QUESTION = 'Which settings do you want to keep?'
+  const DIFFERS = 'Google Drive differs. Choose in Settings.'
+  const REPLACED = 'Your settings were replaced by the copy in Google Drive.'
+
+  test('Should ask which settings to keep in a window of its own, and leave the question in the menu once closed', async () => {
+    const test = await withQuestion()
+    test.show()
+    const window_ = await screen.findByRole('dialog', { name: QUESTION })
+    expect(screen.queryByText(DIFFERS)).toBeNull()
+    await test.user.keyboard('{Escape}')
+    expect(window_.isConnected).toBe(false)
+    const control = screen.getByRole('button', { name: `Google Drive: choose which settings to keep, ${GOOGLE_EMAIL}` })
+    expect(document.activeElement).toBe(control)
+    await test.user.click(control)
+    expect(await screen.findByRole('button', { name: "Keep this computer's" })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull()
+  })
+
+  test('Should keep the notice in red, and ask all the same, with the account hidden from the bar', async () => {
+    localStorage.setItem('doji.accountHidden', '1')
+    const test = await withQuestion()
+    test.show()
+    expect(await screen.findByRole('dialog', { name: QUESTION })).toBeTruthy()
+    expect(await screen.findByText(DIFFERS)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Google Drive: / })).toBeNull()
+    localStorage.removeItem('doji.accountHidden')
+  })
+
+  test('Should tell at once that Drive replaced the settings, and take the gold mark away on OK', async () => {
+    const test = await withQuestion()
+    test.show()
+    await test.user.click(await screen.findByRole('button', { name: "Use Google Drive's" }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull())
+    look()
+    expect(await screen.findByText('chart of KO · 0 alerts')).toBeTruthy()
+    const told = await screen.findByText(/^Your settings were replaced by the copy in Google Drive at .*\. Your previous copy is kept as a backup\.$/)
+    expect(told.closest('[role="status"]')).toBeTruthy()
+    // Told by the account, and no longer by the red text of the bar.
+    expect(screen.queryByText(REPLACED)).toBeNull()
+    expect(screen.getByRole('button', { name: `Google Drive: settings replaced, ${GOOGLE_EMAIL}` })).toBeTruthy()
+    expect(screen.getByTitle('Google Drive').textContent).toBe('Settings replaced by Drive')
+    await test.user.click(within(told.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'OK' }))
+    expect(told.isConnected).toBe(false)
+    expect(await screen.findByRole('button', { name: `Google Drive: synced, ${GOOGLE_EMAIL}` })).toBeTruthy()
+    expect(screen.queryByTitle('Google Drive')).toBeNull()
+  })
+
+  test('Should keep the red text for what Drive replaced with the account hidden from the bar', async () => {
+    localStorage.setItem('doji.accountHidden', '1')
+    const test = await withQuestion()
+    test.show()
+    await test.user.click(await screen.findByRole('button', { name: "Use Google Drive's" }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull())
+    look()
+    const told = await within(screen.getByRole('banner')).findByText(REPLACED)
+    expect(told.getAttribute('role')).toBe('status')
+    localStorage.removeItem('doji.accountHidden')
+  })
+
+  test('Should take the red text away once the person says OK to what Drive replaced, with the account hidden from the bar', async () => {
+    localStorage.setItem('doji.accountHidden', '1')
+    const test = await withQuestion()
+    test.show()
+    await test.user.click(await screen.findByRole('button', { name: "Use Google Drive's" }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull())
+    look()
+    const bar = within(screen.getByRole('banner'))
+    await bar.findByText(REPLACED)
+    const told = await screen.findByText(/^Your settings were replaced by the copy in Google Drive at /)
+    await test.user.click(within(told.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(bar.queryByText(REPLACED)).toBeNull())
+    localStorage.removeItem('doji.accountHidden')
   })
 
   test('Should keep a change not yet saved as the page is left', async () => {

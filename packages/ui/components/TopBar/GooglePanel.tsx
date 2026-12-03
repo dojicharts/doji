@@ -1,6 +1,8 @@
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { type GoogleApi, type GoogleStatus, type GoogleSummary, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
+import { type DriveNews, driveLook, initialOf, newsText } from '../../domain/driveLook'
+import { summaryText } from '../../domain/driveText'
 import { leaveFor } from '../../domain/leaveFor'
 import { RevokeAccessDialog } from '../RevokeAccessDialog'
 import * as Styles from './styles'
@@ -14,6 +16,16 @@ type GooglePanelProps = {
   // Whether the top bar knows of a question of Google Drive, and where it learns what this panel is told.
   asking?: boolean
   told?: (status: GoogleStatus) => void
+  // The menu of the account, or the section of Settings that stands in for it.
+  place?: 'account' | 'settings'
+  // Whether the account is hidden from the top bar, and what hides it and shows it again.
+  hidden?: boolean
+  onHide?: () => void
+  onShow?: () => void
+  // What Drive did to the settings and the person has not seen.
+  news?: DriveNews | null
+  onSeen?: () => void
+  onNewsShown?: (rev: number) => void
 }
 
 // How often it asks, for what changes on its own, as the connection or a transfer. doji tells of a transfer only once it
@@ -41,7 +53,6 @@ const OTHER_DOJI = {
 }
 
 const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline', 'failed', 'held']
-
 // The views that offer to revoke access.
 const REVOKABLE: GoogleStatus['sync'][] = ['idle', 'syncing', 'offline', 'failed', 'held']
 
@@ -51,14 +62,20 @@ const GOOGLE_NOT_TOLD = ['offline', 'unavailable', 'network']
 const revokeProblem = (error: unknown): keyof typeof PROBLEMS =>
   isApiError(error) && !GOOGLE_NOT_TOLD.includes(error.code) ? 'revokeFailed' : 'revoke'
 
+// Where the account heads what is shown.
+const HEADED: GoogleStatus['sync'][] = ['idle', 'syncing', 'offline', 'failed', 'held', 'expired']
+
+const SENTENCES: Partial<Record<GoogleStatus['sync'], string>> = {
+  offline: 'Offline. Your changes stay on this computer and doji will try again.',
+  failed: 'Google Drive is not answering. doji will try again.',
+  held: 'Not syncing: doji cannot read state.json.',
+  expired: 'Your Google sign-in expired. Sign in again to keep syncing.',
+}
+
 // What a person does to a menu on moving or using it.
 const HANDS = ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']
 
 const nothingPending = async (): Promise<boolean> => true
-
-const dateText = (iso: string): string => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
-
-const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 // Whether all of an element shows in the box that scrolls it.
 const showsWhole = (element: Element, box: Element): boolean => {
@@ -76,26 +93,22 @@ const placeIn = (element: Element, box: Element): number =>
 const pushedOut = (element: Element, box: Element, from: number): boolean =>
   Math.abs(placeIn(element, box) - from) >= 1 && !showsWhole(element, box)
 
-const summaryLine = (name: string, { lists, symbols, drawings, changedAt }: GoogleSummary): string => {
-  const holds = [counted(lists, 'list'), counted(symbols, 'symbol'), counted(drawings, 'drawing')].join(', ')
-  return `${name}: ${holds}${changedAt ? ` · ${dateText(changedAt)}` : ''}`
-}
+const summaryLine = (name: string, summary: GoogleSummary): string => `${name}: ${summaryText(summary)}`
 
-const syncLine = ({ sync, lastSyncAt }: GoogleStatus): ReactNode => {
-  if (sync === 'syncing') return 'Syncing…'
-  if (sync === 'offline') return 'Offline. Your changes stay on this computer and doji will try again.'
-  if (sync === 'failed') return 'Google Drive is not answering. doji will try again.'
-  if (sync === 'held') return 'Not syncing: doji cannot read state.json.'
-  if (!lastSyncAt) return 'Not synced yet'
-  // The time moves on with the looks doji takes on its own, which are not to be read out.
-  return (
-    <>
-      Last synced <span aria-live="off">{dateText(lastSyncAt)}</span>
-    </>
-  )
-}
-
-export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingPending, asking, told }: GooglePanelProps) => {
+export const GooglePanel = ({
+  api: given,
+  leave = leaveFor,
+  saveFirst = nothingPending,
+  asking,
+  told,
+  place = 'settings',
+  hidden = false,
+  onHide,
+  onShow,
+  news = null,
+  onSeen,
+  onNewsShown,
+}: GooglePanelProps) => {
   const doji = useDoji()
   const api = given ?? doji.google
   const [status, setStatus] = useState<GoogleStatus | null>(null)
@@ -192,12 +205,6 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
       focused.scrollIntoView?.({ block: 'nearest' })
     }
   }, [status, syncing])
-
-  // The window asks about something the view no longer offers once it changes, as when another computer takes the access away.
-  const offersRevoke = status !== null && REVOKABLE.includes(status.sync)
-  useEffect(() => {
-    if (!offersRevoke) setRevoking(false)
-  }, [offersRevoke])
 
   const asHome = (element: HTMLElement | null) => {
     home.current = element
@@ -296,53 +303,91 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
 
   const syncNow = async () => {
     showSyncing(true)
+    // The account in the bar too: a look of the app's own could be ten seconds or a minute away.
+    if (status) told?.({ ...status, sync: 'syncing' })
     await run(() => api.syncNow())
     showSyncing(false)
   }
 
+  const newsShown = news && status && (HEADED.includes(status.sync) || status.sync === 'choose') ? news : null
+  const shownRev = newsShown?.rev
+
+  useEffect(() => {
+    if (shownRev !== undefined) onNewsShown?.(shownRev)
+  }, [shownRev, onNewsShown])
+
+  // The window asks about something the view no longer offers once it changes, as when another computer takes the access away.
+  const offersRevoke = status !== null && REVOKABLE.includes(status.sync)
+  useEffect(() => {
+    if (!offersRevoke) setRevoking(false)
+  }, [offersRevoke])
+
   if (!status?.configured) return null
 
   const held = busy || leaving !== null
-  const cannotSync = held || status.sync === 'syncing'
+  // As the status will be while the sync asked for here is under way.
+  const shown: GoogleStatus = syncing ? { ...status, sync: 'syncing' } : status
+  const cannotSync = held || shown.sync === 'syncing'
+  const headed = HEADED.includes(shown.sync)
+  const signedOut = status.sync === 'signedOut' || status.sync === 'waiting'
+  const account = driveLook(shown, newsShown)
   // No button here is ever `disabled`, which would take the keyboard away from the one just pressed.
+  const primary = (label: string, go: () => void) => (
+    <Styles.NoteActions>
+      <Styles.PrimaryWide ref={asHome} type="button" aria-disabled={held} onClick={() => !held && go()}>
+        {label}
+      </Styles.PrimaryWide>
+    </Styles.NoteActions>
+  )
   const textButton = (label: string, go: () => void, ref?: Ref<HTMLButtonElement>) => (
     <Styles.TextButton ref={ref} type="button" aria-disabled={held} onClick={() => !held && go()}>
       {label}
     </Styles.TextButton>
   )
-  const keepButton = (keep: 'local' | 'drive', shown: string, label: string) =>
-    textButton(label, () => run(() => api.choose(keep, shown)))
-  const signOutButton = (
-    <Styles.TextButton type="button" aria-disabled={held} onClick={() => !held && run(() => api.signOut())}>
-      Sign out of this computer
-    </Styles.TextButton>
+  const action = (label: string, go: () => void, kind: { $muted?: boolean; $danger?: boolean } = {}) => (
+    <Styles.AccountAction type="button" {...kind} aria-disabled={held} onClick={() => !held && go()}>
+      {label}
+    </Styles.AccountAction>
   )
+  const keepButton = (keep: 'local' | 'drive', copy: string, label: string) => textButton(label, () => run(() => api.choose(keep, copy)))
+  const signOut = () => run(() => api.signOut())
   // Taking the access away needs Google, so it waits for a connection.
-  const unreachable = held || status.sync === 'offline'
+  const cannotRevoke = held || status.sync === 'offline'
   const revokeButton = (
-    <Styles.RevokeButton type="button" $danger aria-disabled={unreachable} onClick={() => !unreachable && setRevoking(true)}>
+    <Styles.AccountAction type="button" $danger $small aria-disabled={cannotRevoke} onClick={() => !cannotRevoke && setRevoking(true)}>
       Revoke access…
-    </Styles.RevokeButton>
+    </Styles.AccountAction>
   )
+  // Settings offers to show a hidden account whatever the state, and to hide one that is signed in.
+  const toggle = hidden
+    ? place === 'settings' && onShow
+    : onHide && (place === 'account' ? status.sync === 'signedOut' : !signedOut)
+  const toggleHidden = () => {
+    if (!hidden) {
+      onHide?.()
+      return
+    }
+    onShow?.()
+    // With nobody signed in there is nothing to offer in its place.
+    if (signedOut) home.current?.focus()
+  }
   const { signInUrl } = status
 
   return (
     <Styles.PanelPart ref={panel}>
-      <Styles.MenuSection>Google Drive</Styles.MenuSection>
+      <Styles.MenuSection $first={place === 'account'}>Google Drive</Styles.MenuSection>
       {status.sync === 'signedOut' && (
         <>
           <Styles.MenuNote>Keep your settings in your own Google Drive and use them on any computer. doji only sees the files it creates.</Styles.MenuNote>
-          <Styles.ConfirmActions>{textButton('Sign in with Google', signIn, asHome)}</Styles.ConfirmActions>
+          {primary('Sign in with Google', signIn)}
         </>
       )}
       {status.sync === 'waiting' &&
         (signInUrl ? (
           <>
             <Styles.MenuNote role="status">You didn't finish signing in.</Styles.MenuNote>
-            <Styles.WrappingActions>
-              {textButton('Continue on Google', () => goToGoogle(async () => signInUrl), asHome)}
-              {textButton('Start again', signIn)}
-            </Styles.WrappingActions>
+            {primary('Continue on Google', () => goToGoogle(async () => signInUrl))}
+            {action('Cancel', () => run(() => api.cancelSignIn()), { $muted: true })}
           </>
         ) : (
           // The return from Google is being dealt with: there is nothing to press.
@@ -350,6 +395,47 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
             Signing in…
           </Styles.MenuNote>
         ))}
+      {headed && status.email && (
+        <>
+          <Styles.WhoRow>
+            <Styles.Avatar $big aria-hidden="true">
+              {initialOf(status.email)}
+            </Styles.Avatar>
+            <Styles.Who>
+              <div>{status.email}</div>
+              <Styles.StateLine role="status">
+                {account.mark && <Styles.Mark $kind={account.mark} $inline aria-hidden="true" data-mark={account.mark} />}
+                {account.line}
+                {/* The time moves on with the looks doji takes on its own, which are not to be read out. */}
+                {account.since && (
+                  <>
+                    {' · '}
+                    <span aria-live="off">{account.since}</span>
+                  </>
+                )}
+              </Styles.StateLine>
+            </Styles.Who>
+          </Styles.WhoRow>
+          {SENTENCES[shown.sync] && <Styles.MenuNote>{SENTENCES[shown.sync]}</Styles.MenuNote>}
+        </>
+      )}
+      {newsShown && (
+        <>
+          <Styles.MenuNote role="status">{newsText(newsShown)}</Styles.MenuNote>
+          <Styles.NoteActions>
+            <Styles.Ok
+              type="button"
+              onClick={() => {
+                onSeen?.()
+                // This button goes with the news.
+                home.current?.focus()
+              }}
+            >
+              OK
+            </Styles.Ok>
+          </Styles.NoteActions>
+        </>
+      )}
       {status.sync === 'choose' && status.choice && (
         <Styles.Question ref={reveal} tabIndex={-1} role="group" aria-labelledby={questionId} aria-describedby={`${localId} ${driveId}`}>
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
@@ -362,32 +448,34 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
           <Styles.WrappingActions>
             {keepButton('local', status.choice.id, "Keep this computer's")}
             {keepButton('drive', status.choice.id, "Use Google Drive's")}
-            {signOutButton}
+            <Styles.TextButton type="button" aria-disabled={held} onClick={() => !held && signOut()}>
+              Sign out of this computer
+            </Styles.TextButton>
           </Styles.WrappingActions>
           <Styles.MenuNote>The other copy is kept as a backup.</Styles.MenuNote>
         </Styles.Question>
       )}
-      {(status.sync === 'idle' || status.sync === 'syncing' || status.sync === 'offline' || status.sync === 'failed' || status.sync === 'held') && (
+      {headed && shown.sync !== 'expired' && (
         <>
-          <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
-          <Styles.MenuNote role="status">{syncLine(syncing ? { ...status, sync: 'syncing' } : status)}</Styles.MenuNote>
-          <Styles.ActionList>
-            <Styles.TextButton ref={asHome} type="button" aria-disabled={cannotSync} onClick={() => !cannotSync && syncNow()}>
-              Sync now
-            </Styles.TextButton>
-            {signOutButton}
-            {revokeButton}
-          </Styles.ActionList>
+          <Styles.AccountAction ref={asHome} type="button" aria-disabled={cannotSync} onClick={() => !cannotSync && syncNow()}>
+            {shown.sync === 'offline' || shown.sync === 'failed' ? 'Try now' : 'Sync now'}
+          </Styles.AccountAction>
+          {place === 'account' && <Styles.MenuSeparator role="separator" />}
+          {action('Sign out of this computer', signOut)}
+          {revokeButton}
         </>
       )}
       {status.sync === 'expired' && (
         <>
-          <Styles.MenuNote>Your Google sign-in expired. Sign in again to keep syncing.</Styles.MenuNote>
-          <Styles.WrappingActions>
-            {textButton('Sign in with Google', signIn, asHome)}
-            {signOutButton}
-          </Styles.WrappingActions>
+          {primary('Sign in with Google', signIn)}
+          {action('Sign out of this computer', signOut)}
         </>
+      )}
+      {toggle && (
+        // One button for both, so that the keyboard stays on it as it changes.
+        <Styles.AccountAction type="button" $muted $wideOnly={!hidden} onClick={toggleHidden}>
+          {hidden ? 'Show in the bar' : 'Hide from the bar'}
+        </Styles.AccountAction>
       )}
       {status.otherDoji && SIGNED_IN.includes(status.sync) && <Styles.MenuNote>{OTHER_DOJI[status.otherDoji]}</Styles.MenuNote>}
       {revoking && offersRevoke && (

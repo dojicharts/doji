@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { renderWithTheme } from '../../test/render'
 import { declared } from '../../test/styleRules'
-import { SignedInToast } from '.'
+import { NoticeToast, SignedInToast } from '.'
 
 test('Should announce who signed in and what doji will do', () => {
   renderWithTheme(<SignedInToast email="ana@example.com" onDismiss={vi.fn()} />)
@@ -37,4 +37,9 @@ test('Should keep clear of the edge of the chart, and take the whole width of a 
   expect(declared(notice, 'align-self', '(max-width: 600px)')).toBe('stretch')
   expect(declared(notice, 'max-width', '(max-width: 600px)')).toBe('none')
   expect(declared(notice, 'margin-right', '(max-width: 600px)')).toBe('0px')
+})
+
+test('Should say any other thing the same way', () => {
+  renderWithTheme(<NoticeToast text="Your settings were replaced." onDismiss={vi.fn()} />)
+  expect(screen.getByRole('status').textContent).toBe('Your settings were replaced.OK')
 })

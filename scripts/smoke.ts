@@ -2705,14 +2705,14 @@ const askToSignIn = async (): Promise<URL> => {
   return new URL(signInPage as string)
 }
 
-await step('las acciones de Google en Settings no pierden el teclado y «Offline» se quita solo', async () => {
-  // The step signs in, so first it makes sure that doji would not go to the real Google.
-  await askToSignIn()
-  const sync = page.getByRole('status')
-  await button('Settings').press('Enter')
-  // The sign-in asked for above still waits. It goes on in this tab, which Google sends back to doji.
+// The part of Google Drive of whichever menu is open: Settings or that of the account, which share their buttons' names.
+const drivePart = () => page.getByText('Google Drive', { exact: true }).locator('..')
+const driveButton = (name: string) => drivePart().getByRole('button', { name, exact: true })
+
+// Presses a button of Google Drive that goes to Google, whose fake sends the tab straight back, and closes the notice.
+const signInWith = async (name: string): Promise<void> => {
   const tabs = context.pages().length
-  await button('Start again').press('Enter')
+  await driveButton(name).press('Enter')
   const arrived = page.getByText(`Signed in as ${FAKE_EMAIL}. doji will keep your settings in your Drive.`)
   await arrived.waitFor({ timeout: 15_000 })
   check(page.url() === `${url}/`, `al entrar, doji no se abrió en su dirección: ${page.url()}`)
@@ -2720,86 +2720,101 @@ await step('las acciones de Google en Settings no pierden el teclado y «Offline
   await button('OK').press('Enter')
   await arrived.waitFor({ state: 'detached', timeout: 3000 })
   await waitForChart()
+}
+
+await step('las acciones de Google en Settings no pierden el teclado y «Offline» se quita solo', async () => {
+  // The step signs in, so first it makes sure that doji would not go to the real Google.
+  await askToSignIn()
   await button('Settings').press('Enter')
-  await page.getByText(`Signed in as ${FAKE_EMAIL}.`, { exact: true }).waitFor({ timeout: 8000 })
-  await button('Sync now').focus()
-  await sync.filter({ hasText: 'Last synced' }).waitFor({ timeout: 8000 })
+  // The sign-in asked for above still waits: it is forgotten, and asked for again from this tab.
+  await driveButton('Cancel').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await signInWith('Sign in with Google')
+  const sync = drivePart().getByRole('status')
+  await button('Settings').press('Enter')
+  await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 8000 })
+  await driveButton('Sync now').focus()
+  await sync.filter({ hasText: 'Synced ·' }).waitFor({ timeout: 8000 })
   googleDown = true
-  await button('Sync now').press('Enter')
-  await sync.filter({ hasText: 'Offline.' }).waitFor({ timeout: 8000 })
-  await keyboardOn('Sync now')
+  await driveButton('Sync now').press('Enter')
+  await sync.filter({ hasText: 'Offline' }).waitFor({ timeout: 8000 })
+  await keyboardOn('Try now')
   googleDown = false
   // doji tries again on its own half a minute later: asking for it here saves the wait. Settings stays open.
   await fetch(`${url}/api/google/sync`, { method: 'POST' })
-  await sync.filter({ hasText: 'Last synced' }).waitFor({ timeout: 8000 })
-  await button('Sign out of this computer').press('Enter')
+  await sync.filter({ hasText: 'Synced ·' }).waitFor({ timeout: 8000 })
+  await driveButton('Sign out of this computer').press('Enter')
   await keyboardOn('Sign in with Google')
   check(revokedTokens.length === 0, 'cerrar sesión en este ordenador avisó a Google')
   await page.keyboard.press('Escape')
-  await button('Sign in with Google').waitFor({ state: 'detached', timeout: 3000 })
+  await page.getByText('Google Drive', { exact: true }).waitFor({ state: 'detached', timeout: 3000 })
 })
 
 // Signs in through Settings, as a person does, and leaves Settings open on the signed-in account.
 const signInThroughSettings = async (): Promise<void> => {
   await askToSignIn()
   await button('Settings').press('Enter')
-  await button('Start again').press('Enter')
-  const arrived = page.getByText(`Signed in as ${FAKE_EMAIL}. doji will keep your settings in your Drive.`)
-  await arrived.waitFor({ timeout: 15_000 })
-  await button('OK').press('Enter')
-  await arrived.waitFor({ state: 'detached', timeout: 3000 })
-  await waitForChart()
+  await driveButton('Cancel').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await signInWith('Sign in with Google')
   await button('Settings').press('Enter')
-  await page.getByText(`Signed in as ${FAKE_EMAIL}.`, { exact: true }).waitFor({ timeout: 8000 })
+  await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 8000 })
 }
 
 await step('retirar el permiso pide confirmación y no cierra la sesión si Google no responde', async () => {
   await signInThroughSettings()
   const dialog = page.getByRole('dialog', { name: 'Revoke access?' })
-  await button('Revoke access…').press('Enter')
+  await driveButton('Revoke access…').press('Enter')
   await dialog.waitFor({ timeout: 3000 })
   await keyboardOn('Cancel')
   await shot('retirar-permiso-ventana')
   // Escape closes only the window: Settings stays open and the keyboard goes back to where it was.
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached', timeout: 3000 })
-  await button('Sign out of this computer').waitFor({ timeout: 3000 })
+  await driveButton('Sign out of this computer').waitFor({ timeout: 3000 })
   await keyboardOn('Revoke access…')
   // A click on the dark backdrop closes only the window too.
-  await button('Revoke access…').press('Enter')
+  await driveButton('Revoke access…').press('Enter')
   await dialog.waitFor({ timeout: 3000 })
   await page.mouse.click(20, 20)
   await dialog.waitFor({ state: 'detached', timeout: 3000 })
-  await button('Sign out of this computer').waitFor({ timeout: 3000 })
+  await driveButton('Sign out of this computer').waitFor({ timeout: 3000 })
   await keyboardOn('Revoke access…')
   check(revokedTokens.length === 0, 'cancelar avisó a Google')
   googleDown = true
-  await button('Revoke access…').press('Enter')
+  await driveButton('Revoke access…').press('Enter')
   await dialog.getByRole('button', { name: 'Revoke access', exact: true }).press('Enter')
   await page.getByText('Could not reach Google, so doji still has access to your Google Drive. Try again.').waitFor({ timeout: 8000 })
-  await page.getByText(`Signed in as ${FAKE_EMAIL}.`, { exact: true }).waitFor({ timeout: 3000 })
+  await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 3000 })
   googleDown = false
   // doji looks at Drive again on its own half a minute later: asking for it here saves the wait.
   await fetch(`${url}/api/google/sync`, { method: 'POST' })
-  await page.getByRole('status').filter({ hasText: 'Last synced' }).waitFor({ timeout: 8000 })
-  await button('Revoke access…').press('Enter')
+  await drivePart().getByRole('status').filter({ hasText: 'Synced ·' }).waitFor({ timeout: 8000 })
+  await driveButton('Revoke access…').press('Enter')
   await dialog.getByRole('button', { name: 'Revoke access', exact: true }).press('Enter')
   await keyboardOn('Sign in with Google')
   check(revokedTokens.join() === 'refresh', `Google no recibió el token que debía retirar: ${revokedTokens.join()}`)
   const { email } = (await (await fetch(`${url}/api/google`)).json()) as { email: string | null }
   check(email === null, `quedó una sesión de Google iniciada: ${email}`)
   await page.keyboard.press('Escape')
-  await button('Sign in with Google').waitFor({ state: 'detached', timeout: 3000 })
+  await page.getByText('Google Drive', { exact: true }).waitFor({ state: 'detached', timeout: 3000 })
 })
 
 await step('una configuración de más de 5 MB se sube a Drive y se trae de allí', async () => {
   const before = await savedState()
   const big = Object.fromEntries(Array.from({ length: 700 }, (_, index) => [`N${index}`, 'ñ'.repeat(5000)]))
   check((await replaceState({ ...before, notes: big })).ok, 'no se pudo guardar la configuración de más de 5 MB')
-  await signInThroughSettings()
-  // Drive still holds the settings of the earlier steps, which differ from these: this computer's go up.
-  await button("Keep this computer's").press('Enter')
-  await page.getByRole('status').filter({ hasText: 'Last synced' }).waitFor({ timeout: 30_000 })
+  // Drive still holds the settings of the earlier steps, which differ from these: signing in asks which to keep.
+  const question = page.getByRole('dialog', { name: 'Which settings do you want to keep?' })
+  await askToSignIn()
+  await button('Settings').press('Enter')
+  await driveButton('Cancel').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await driveButton('Sign in with Google').press('Enter')
+  await question.waitFor({ timeout: 15_000 })
+  await question.getByRole('button', { name: "Keep this computer's" }).press('Enter')
+  await question.waitFor({ state: 'detached', timeout: 8000 })
+  await page.getByRole('button', { name: `Google Drive: synced, ${FAKE_EMAIL}`, exact: true }).waitFor({ timeout: 30_000 })
   const saved = (await (await fetch(`${url}/api/google/sync`, { method: 'POST' })).json()) as { sync: string }
   check(saved.sync === 'idle', `no terminó de sincronizar: ${saved.sync}`)
   const uploaded = JSON.parse(driveText ?? '{}') as { notes?: Record<string, string> }
@@ -2817,10 +2832,99 @@ await step('una configuración de más de 5 MB se sube a Drive y se trae de all�
   await page.reload()
   await waitForChart()
   await button('Settings').press('Enter')
-  await button('Sign out of this computer').press('Enter')
+  await driveButton('Sign out of this computer').press('Enter')
   await keyboardOn('Sign in with Google')
   await page.keyboard.press('Escape')
-  await button('Sign in with Google').waitFor({ state: 'detached', timeout: 3000 })
+  await page.getByText('Google Drive', { exact: true }).waitFor({ state: 'detached', timeout: 3000 })
+})
+
+await step('la cuenta de Google y su estado en la barra, en ancho y estrecho', async () => {
+  // An empty Drive, so that signing in again asks nothing.
+  driveText = null
+  const banner = page.getByRole('banner')
+  const control = banner.locator('[data-account-control]')
+  const named = (name: string) => banner.getByRole('button', { name, exact: true })
+  const word = banner.getByTitle('Google Drive', { exact: true })
+  const boxOf = async (of: ReturnType<Page['locator']>): Promise<Box> => {
+    const box = await of.boundingBox()
+    check(box !== null, 'no se ve lo que había que medir')
+    return box as Box
+  }
+  // Not by name alone: with a menu open, its button to sign in is called the same.
+  const signedOut = banner.locator('[data-account-control][aria-label="Sign in with Google"]')
+  await signedOut.waitFor({ timeout: 8000 })
+  const list = await boxOf(banner.getByRole('button', { name: /^(Hide|Show) watchlist$/ }))
+  check((await boxOf(signedOut)).x > list.x, '«Sign in» no está después del botón de la lista')
+  // Half a laptop screen: the account lies over what does not fit of the bar, and cuts no menu of it.
+  await page.setViewportSize({ width: 640, height: 844 })
+  const settings = banner.getByRole('button', { name: 'Settings', exact: true })
+  await settings.click()
+  const whole = await settings.evaluate((button) => {
+    const menu = button.nextElementSibling as HTMLElement
+    const { right, top } = menu.getBoundingClientRect()
+    return menu.contains(document.elementFromPoint(right - 2, top + 12))
+  })
+  check(whole, 'en 640 px, la cuenta corta el menú de "Settings"')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signedOut.press('Enter')
+  await signInWith('Sign in with Google')
+  const synced = named(`Google Drive: synced, ${FAKE_EMAIL}`)
+  await synced.waitFor({ timeout: 15_000 })
+  check((await word.count()) === 0, 'al día, la barra dice algo de Drive')
+  const replayX = async (width: number) => {
+    await page.setViewportSize({ width, height: 844 })
+    return (await boxOf(banner.getByRole('button', { name: 'Replay' }))).x
+  }
+  // In order, as the width stays the last one asked for.
+  const syncedAt = [await replayX(700), await replayX(860), await replayX(1440)]
+
+  googleDown = true
+  await fetch(`${url}/api/google/sync`, { method: 'POST' })
+  // The page looks once a minute while all is well: reloading it saves the wait.
+  await page.reload()
+  await waitForChart()
+  await named(`Google Drive: offline, ${FAKE_EMAIL}`).waitFor({ timeout: 8000 })
+  await word.getByText('Drive offline').waitFor({ timeout: 3000 })
+  await shot('cuenta-sin-conexion')
+  const offlineAt = [await replayX(700), await replayX(860), await replayX(1440)]
+  check(String(offlineAt) === String(syncedAt), `Replay se movió al cambiar el estado de Drive: de ${syncedAt} a ${offlineAt}`)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const narrow = await boxOf(control)
+  check(narrow.x >= 0 && narrow.x + narrow.width <= 390, `en estrecho la cuenta se sale de la pantalla: ${JSON.stringify(narrow)}`)
+  check(!(await word.isVisible()), 'en estrecho siguen las palabras de Drive')
+  await control.click()
+  await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 8000 })
+  const sheet = await boxOf(drivePart().locator('..'))
+  check(sheet.x === 8 && sheet.x + sheet.width === 382, `en estrecho el menú no queda a 8 px de cada lado: ${JSON.stringify(sheet)}`)
+  await shot('cuenta-menu-estrecho')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  googleDown = false
+  await fetch(`${url}/api/google/sync`, { method: 'POST' })
+  // With no menu open, and nothing pressed: the page looks every ten seconds while Drive is offline.
+  await synced.waitFor({ timeout: 15_000 })
+  await synced.press('Enter')
+  await driveButton('Sign out of this computer').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await page.keyboard.press('Escape')
+
+  await signedOut.press('Enter')
+  await driveButton('Hide from the bar').press('Enter')
+  await control.waitFor({ state: 'detached', timeout: 3000 })
+  await focusedOn('Settings')
+  const kept = () => page.evaluate(() => localStorage.getItem('doji.accountHidden'))
+  check((await kept()) === '1', 'ocultar la cuenta no se guardó en este navegador')
+  await page.reload()
+  await waitForChart()
+  check((await control.count()) === 0, 'al recargar volvió la cuenta oculta')
+  await button('Settings').click()
+  await driveButton('Show in the bar').press('Enter')
+  await signedOut.waitFor({ timeout: 3000 })
+  check((await kept()) === null, 'enseñar la cuenta no se guardó en este navegador')
+  await page.keyboard.press('Escape')
 })
 
 await step('la vuelta de Google enseña cada resultado sin el código en la dirección', async () => {

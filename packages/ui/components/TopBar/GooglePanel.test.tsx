@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 import { ThemeProvider } from 'styled-components'
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { GoogleApi, GoogleStatus } from '../../api/client'
 import { useDriveQuestion } from '../../hooks/useDriveQuestion'
 import { renderWithTheme } from '../../test/render'
+import { declared } from '../../test/styleRules'
 import { themes } from '../../theme/tokens'
 import { leaveFor } from '../../domain/leaveFor'
 import { GooglePanel } from './GooglePanel'
@@ -21,6 +23,7 @@ const SIGNED_OUT: GoogleStatus = {
   choice: null,
   replacedRev: null,
   replaced: null,
+  replacedAt: null,
   otherDoji: null,
 }
 const SIGNED_IN: GoogleStatus = { ...SIGNED_OUT, email: 'ana@example.com', sync: 'idle', lastSyncAt: '2026-11-27T14:05:00' }
@@ -48,6 +51,7 @@ const fakeApi = (initial: GoogleStatus, over: Partial<GoogleApi> = {}) => {
     syncNow: vi.fn(becomes(SIGNED_IN)),
     choose: vi.fn(becomes(SIGNED_IN)),
     signOut: vi.fn(becomes(SIGNED_OUT)),
+    cancelSignIn: vi.fn(becomes(SIGNED_OUT)),
     revokeAccess: vi.fn(becomes(SIGNED_OUT)),
     arrival: vi.fn(async () => ({ email: null as string | null })),
     ...over,
@@ -69,6 +73,8 @@ const NOT_SAVED = 'Could not save your last changes, so doji did not go to Googl
 const comeBack = () => act(async () => void window.dispatchEvent(new Event('pageshow')))
 
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+// The one button that syncs, whatever it is called by how things stand.
+const syncing = () => screen.getByRole('button', { name: /^(Sync|Try) now$/ }) as HTMLButtonElement
 
 afterEach(() => {
   vi.useRealTimers()
@@ -114,7 +120,6 @@ test('Should go to Google in the same tab, opening no other', async () => {
 test.each([
   ['Sign in with Google', SIGNED_OUT, ['save', 'ask', 'leave']],
   ['Sign in with Google', { ...SIGNED_IN, sync: 'expired' as const }, ['save', 'ask', 'leave']],
-  ['Start again', WAITING, ['save', 'ask', 'leave']],
   ['Continue on Google', WAITING, ['save', 'leave']],
 ])('Should save what is pending, and wait for it, before leaving on %s', async (name, status, steps) => {
   const done: string[] = []
@@ -142,7 +147,6 @@ test.each([
 test.each([
   ['Sign in with Google', SIGNED_OUT],
   ['Sign in with Google', { ...SIGNED_IN, sync: 'expired' as const }],
-  ['Start again', WAITING],
   ['Continue on Google', WAITING],
 ])('Should stay, and say why, when what is pending cannot be saved before %s', async (name, status) => {
   const saveFirst = vi.fn(async () => false)
@@ -180,7 +184,6 @@ test('Should bring the message of a save that fails into view, once, in a menu t
 test.each([
   ['Sign in with Google', SIGNED_OUT],
   ['Sign in with Google', { ...SIGNED_IN, sync: 'expired' as const }],
-  ['Start again', WAITING],
 ])('Should bring into view that Google could not be reached on %s', async (name, status) => {
   const scroll = vi.fn()
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
@@ -333,7 +336,7 @@ test.each([
   await happens()
   expect(screen.getByText(UNFINISHED)).toBeTruthy()
   expect(button('Continue on Google').getAttribute('aria-disabled')).toBe('false')
-  expect(button('Start again').getAttribute('aria-disabled')).toBe('false')
+  expect(button('Cancel').getAttribute('aria-disabled')).toBe('false')
   await act(async () => button('Continue on Google').click())
   expect(leave).toHaveBeenCalledTimes(2)
 })
@@ -353,7 +356,7 @@ test('Should look every second while it is open, through the sign-in and after i
   expect(screen.getByText('Syncing…')).toBeTruthy()
   box.status = SIGNED_IN
   await wait(1_000)
-  expect(screen.getByText('Signed in as ana@example.com.')).toBeTruthy()
+  expect(screen.getByText('ana@example.com')).toBeTruthy()
   await wait(999)
   expect(api.status).toHaveBeenCalledTimes(4)
   await wait(1)
@@ -378,8 +381,9 @@ test('Should keep looking after a check fails, and stop when the menu closes', a
 
 test('Should show the account, the last sync, and sync or sign out', async () => {
   const { api } = mount(SIGNED_IN)
-  expect(await screen.findByText('Signed in as ana@example.com.')).toBeTruthy()
-  expect(screen.getByRole('status').textContent).toMatch(/^Last synced Nov 27, 2026, 2:05\sPM$/)
+  expect(await screen.findByText('ana@example.com')).toBeTruthy()
+  expect(screen.getByText('A')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toMatch(/^Synced · Nov 27, 2026, 2:05\sPM$/)
   const user = userEvent.setup()
   await user.click(button('Sync now'))
   expect(api.syncNow).toHaveBeenCalled()
@@ -389,15 +393,18 @@ test('Should show the account, the last sync, and sync or sign out', async () =>
 })
 
 test.each([
-  [{ ...SIGNED_IN, lastSyncAt: null }, 'Not synced yet'],
-  [{ ...SIGNED_IN, sync: 'offline' as const }, 'Offline. Your changes stay on this computer and doji will try again.'],
-  [{ ...SIGNED_IN, sync: 'failed' as const }, 'Google Drive is not answering. doji will try again.'],
-  [{ ...SIGNED_IN, sync: 'held' as const }, 'Not syncing: doji cannot read state.json.'],
-])('Should say how the sync stands (%#)', async (status, text) => {
-  mount(status)
-  expect(await screen.findByText(text)).toBeTruthy()
-  expect(button('Sync now').getAttribute('aria-disabled')).toBe('false')
+  [{ ...SIGNED_IN, lastSyncAt: null }, 'Not synced yet', null, 'Sync now'],
+  [{ ...SIGNED_IN, sync: 'offline' as const }, 'Offline', 'Offline. Your changes stay on this computer and doji will try again.', 'Try now'],
+  [{ ...SIGNED_IN, sync: 'failed' as const }, 'Not syncing', 'Google Drive is not answering. doji will try again.', 'Try now'],
+  [{ ...SIGNED_IN, sync: 'held' as const }, 'Not syncing', 'Not syncing: doji cannot read state.json.', 'Sync now'],
+])('Should say how the sync stands (%#)', async (status, line, sentence, name) => {
+  const { api } = mount(status)
+  expect((await screen.findByRole('status')).textContent).toBe(line)
+  if (sentence) expect(screen.getByText(sentence)).toBeTruthy()
+  expect(button(name).getAttribute('aria-disabled')).toBe('false')
   expect(screen.queryByRole('alert')).toBeNull()
+  await userEvent.setup().click(button(name))
+  expect(api.syncNow).toHaveBeenCalledTimes(1)
 })
 
 test('Should not offer to sync while it is syncing', async () => {
@@ -462,11 +469,8 @@ test('Should say when it could not reach Google Drive', async () => {
   expect(button('Sign in with Google').getAttribute('aria-disabled')).toBe('false')
 })
 
-test.each([
-  ['expired', { ...SIGNED_IN, sync: 'expired' as const }],
-  ['choosing', CHOOSE],
-])('Should let the buttons move to another line rather than break their text when %s', async (_name, status) => {
-  mount(status)
+test('Should let the buttons of the question move to another line rather than break their text', async () => {
+  mount(CHOOSE)
   const row = (await screen.findByRole('button', { name: 'Sign out of this computer' })).parentElement as HTMLElement
   expect(getComputedStyle(row).flexWrap).toBe('wrap')
 })
@@ -476,15 +480,15 @@ test('Should say it is syncing from the moment sync is asked for until Google an
   const syncNow = vi.fn(() => new Promise<GoogleStatus>((done) => (answer = done)))
   mount({ ...SIGNED_IN, sync: 'offline' }, { syncNow })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Sync now' }))
+  await user.click(await screen.findByRole('button', { name: 'Try now' }))
   expect(screen.getByRole('status').textContent).toBe('Syncing…')
   expect(button('Sync now').getAttribute('aria-disabled')).toBe('true')
   expect(button('Sign out of this computer').getAttribute('aria-disabled')).toBe('true')
   await user.click(button('Sync now'))
   expect(syncNow).toHaveBeenCalledTimes(1)
   await act(async () => answer({ ...SIGNED_IN, sync: 'failed' }))
-  expect(screen.getByRole('status').textContent).toBe('Google Drive is not answering. doji will try again.')
-  expect(button('Sync now').getAttribute('aria-disabled')).toBe('false')
+  expect(screen.getByRole('status').textContent).toBe('Not syncing')
+  expect(button('Try now').getAttribute('aria-disabled')).toBe('false')
 })
 
 test('Should keep the keyboard on Sync now while it syncs', async () => {
@@ -504,28 +508,31 @@ test('Should stop saying it is syncing when the request fails', async () => {
   mount(SIGNED_IN, { syncNow })
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Sync now' }))
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect(screen.getByRole('status').textContent).toMatch(/^Last synced /)
+  expect(screen.getByRole('status').textContent).toMatch(/^Synced · /)
 })
 
-test('Should keep the keyboard on Start again while it asks for a new page', async () => {
-  const signIn = vi.fn(() => new Promise<{ url: string }>(() => undefined))
-  mount(WAITING, { signIn })
-  const again = await screen.findByRole('button', { name: 'Start again' })
+test('Should keep the keyboard on Cancel while it is under way', async () => {
+  const cancelSignIn = vi.fn(() => new Promise<GoogleStatus>(() => undefined))
+  mount(WAITING, { cancelSignIn })
+  const cancel = await screen.findByRole('button', { name: 'Cancel' })
   const user = userEvent.setup()
-  again.focus()
+  cancel.focus()
   await user.keyboard('{Enter}')
-  expect(button('Start again').disabled).toBe(false)
-  expect(again.getAttribute('aria-disabled')).toBe('true')
-  expect(document.activeElement).toBe(again)
+  expect(button('Cancel').disabled).toBe(false)
+  expect(cancel.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(cancel)
   await user.keyboard('{Enter}')
-  expect(signIn).toHaveBeenCalledTimes(1)
+  expect(cancelSignIn).toHaveBeenCalledTimes(1)
 })
 
-test('Should offer to start signing in again while waiting for the person', async () => {
-  const { api, leave } = mount({ ...WAITING, signInUrl: 'https://accounts.example/old' })
-  await userEvent.setup().click(await screen.findByRole('button', { name: 'Start again' }))
-  expect(api.signIn).toHaveBeenCalledTimes(1)
-  expect(leave).toHaveBeenCalledWith('https://accounts.example/sign-in')
+test('Should forget the sign-in under way on Cancel, and put the keyboard on Sign in with Google', async () => {
+  const { api, leave } = mount(WAITING)
+  await pressByKeyboard('Cancel')
+  expect(api.cancelSignIn).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Sign in with Google' }))
+  expect(screen.queryByText(UNFINISHED)).toBeNull()
+  expect(leave).not.toHaveBeenCalled()
+  expect(api.signIn).not.toHaveBeenCalled()
 })
 
 test('Should show the new question when Drive changed since the one that was answered', async () => {
@@ -674,13 +681,13 @@ test('Should take Offline away when the connection is back, without reopening', 
   vi.useFakeTimers()
   const { box } = mount(OFFLINE)
   await advance(0)
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
   box.status = SIGNED_IN
   await advance(1_000)
-  expect(screen.getByRole('status').textContent).toMatch(/^Last synced /)
+  expect(screen.getByRole('status').textContent).toMatch(/^Synced · /)
   box.status = OFFLINE
   await advance(1_000)
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
 })
 
 test('Should say it is syncing within a second of doji saying so', async () => {
@@ -701,7 +708,7 @@ test('Should not look again while a look is still unanswered', async () => {
   await advance(10_000)
   expect(api.status).toHaveBeenCalledTimes(2)
   await act(async () => late())
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
   await advance(1_000)
   expect(api.status).toHaveBeenCalledTimes(3)
 })
@@ -767,7 +774,7 @@ test('Should ignore an answer asked for before an action that arrives while it i
   await advance(1_000)
   await act(async () => button('Sign out of this computer').click())
   await act(async () => late())
-  expect(screen.getByRole('status').textContent).toMatch(/^Last synced /)
+  expect(screen.getByRole('status').textContent).toMatch(/^Synced · /)
 })
 
 test('Should ignore an answer asked for before the top bar learnt of a question', async () => {
@@ -796,7 +803,7 @@ test('Should keep the time of the last sync true without announcing it', async (
   box.status = { ...SIGNED_IN, lastSyncAt: '2026-11-27T14:06:00' }
   await advance(1_000)
   const status = screen.getByRole('status')
-  expect(status.textContent).toMatch(/^Last synced Nov 27, 2026, 2:06\sPM$/)
+  expect(status.textContent).toMatch(/^Synced · Nov 27, 2026, 2:06\sPM$/)
   expect(status.querySelector('[aria-live="off"]')?.textContent).toMatch(/^Nov 27, 2026, 2:06\sPM$/)
 })
 
@@ -879,7 +886,7 @@ test('Should leave the keyboard on a button that stays as the view changes', asy
   button('Sign out of this computer').focus()
   box.status = OFFLINE
   await advance(1_000)
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
   expect(document.activeElement).toBe(button('Sign out of this computer'))
 })
 
@@ -1040,7 +1047,7 @@ const layOut = ({ buttonTop = (offline) => (offline ? 92 : 60), scrolled = () =>
 const focusSyncNow = async (status: GoogleStatus, over: Partial<GoogleApi> = {}) => {
   const setup = mount(status, over)
   await advance(0)
-  button('Sync now').focus()
+  syncing().focus()
   return setup
 }
 
@@ -1057,14 +1064,14 @@ test.each([
     'Sync now ends offline',
     async () => {
       await focusSyncNow(SIGNED_IN, { syncNow: async () => OFFLINE })
-      await act(async () => button('Sync now').click())
+      await act(async () => syncing().click())
     },
   ],
   [
     'Sync now fails and the line goes back to what it said',
     async () => {
       await focusSyncNow(OFFLINE, { syncNow: () => Promise.reject(new Error('network')) })
-      await act(async () => button('Sync now').click())
+      await act(async () => syncing().click())
     },
   ],
   [
@@ -1087,10 +1094,10 @@ test.each([
   vi.useFakeTimers()
   const scroll = layOut()
   await happens(scroll)
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
   expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
-  expect(scroll.mock.contexts[0]).toBe(button('Sync now'))
-  expect(document.activeElement).toBe(button('Sync now'))
+  expect(scroll.mock.contexts[0]).toBe(syncing())
+  expect(document.activeElement).toBe(syncing())
 })
 
 test('Should bring the button under the keyboard back when it goes past the top of the menu', async () => {
@@ -1099,7 +1106,7 @@ test('Should bring the button under the keyboard back when it goes past the top 
   const { box } = await focusSyncNow(OFFLINE)
   box.status = SIGNED_IN
   await advance(1_000)
-  expect(scroll.mock.contexts).toEqual([button('Sync now')])
+  expect(scroll.mock.contexts).toEqual([syncing()])
 })
 
 // As Chrome does when a line above turns shorter and then longer than before: the menu's scroll moves by itself.
@@ -1109,7 +1116,7 @@ test('Should bring the button back into the menu though the browser moved the sc
   const { box } = await focusSyncNow(SIGNED_IN)
   box.status = OFFLINE
   await advance(1_000)
-  expect(scroll.mock.contexts).toEqual([button('Sync now')])
+  expect(scroll.mock.contexts).toEqual([syncing()])
 })
 
 test.each([
@@ -1122,7 +1129,7 @@ test.each([
   const { box } = await focusSyncNow(SIGNED_IN)
   box.status = OFFLINE
   await advance(1_000)
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
   expect(scroll).not.toHaveBeenCalled()
 })
 
@@ -1140,7 +1147,7 @@ test('Should leave the menu where it is when the keyboard is elsewhere', async (
   button('Elsewhere').focus()
   box.status = OFFLINE
   await advance(1_000)
-  expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
+  expect(screen.getByRole('status').textContent).toBe('Offline')
   expect(scroll).not.toHaveBeenCalled()
 })
 
@@ -1155,14 +1162,133 @@ test('Should leave the keyboard where it was moved to while a sync that fails wa
     </>,
   )
   await advance(0)
-  button('Sync now').focus()
-  await act(async () => button('Sync now').click())
+  syncing().focus()
+  await act(async () => syncing().click())
   // A look made while the keyboard was still in the panel.
   await advance(1_000)
   screen.getByRole('textbox').focus()
   await act(async () => fail())
   expect(screen.getByRole('alert')).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('textbox'))
+})
+
+const NEWS = { rev: 5, how: 'copy' as const, refused: false, at: '2026-11-27T14:32:00' }
+
+const mountAs = (status: GoogleStatus, props: Partial<ComponentProps<typeof GooglePanel>>, over: Partial<GoogleApi> = {}) => {
+  const setup = fakeApi(status, over)
+  const element = (more: Partial<ComponentProps<typeof GooglePanel>>) => (
+    <ThemeProvider theme={themes.midnight}>
+      <GooglePanel api={setup.api} {...more} />
+    </ThemeProvider>
+  )
+  const view = render(element(props))
+  return { ...setup, ...view, again: (more: Partial<ComponentProps<typeof GooglePanel>>) => view.rerender(element(more)) }
+}
+
+test('Should tell in the menu what Drive did, until OK, and leave the keyboard on Sync now', async () => {
+  const onSeen = vi.fn()
+  const onNewsShown = vi.fn()
+  const view = mountAs(SIGNED_IN, { place: 'account', news: NEWS, onSeen, onNewsShown })
+  const told = await screen.findByText(/^Your settings were replaced by the copy in Google Drive at /)
+  expect(told.textContent).toMatch(/ Your previous copy is kept as a backup\.$/)
+  expect(told.getAttribute('role')).toBe('status')
+  expect(screen.getByText('Settings replaced')).toBeTruthy()
+  expect(onNewsShown.mock.calls).toEqual([[5]])
+  await pressByKeyboard('OK')
+  expect(onSeen).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(button('Sync now'))
+  view.again({ place: 'account', news: null, onSeen, onNewsShown })
+  expect(screen.queryByText(/^Your settings were replaced/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'OK' })).toBeNull()
+})
+
+test.each([
+  [{ ...NEWS, refused: true }, /^Your settings were replaced by the copy in Google Drive at .*\. Your last change could not be saved\.$/, 'Settings replaced'],
+  [{ ...NEWS, how: 'merge' as const }, /^Your settings were merged with the changes in Google Drive at .*\. Your previous copy is kept as a backup\.$/, 'Settings merged'],
+])('Should say what was lost or kept, and how Drive changed the settings (%#)', async (news, sentence, line) => {
+  mountAs(SIGNED_IN, { news })
+  expect(await screen.findByText(sentence)).toBeTruthy()
+  expect(screen.getByText(line)).toBeTruthy()
+})
+
+test.each([
+  ['nothing is signed in', SIGNED_OUT],
+  ['the sign-in is unfinished', WAITING],
+])('Should tell of no news while %s', async (_name, status) => {
+  const onNewsShown = vi.fn()
+  mountAs(status, { news: NEWS, onNewsShown })
+  await screen.findByText('Google Drive')
+  expect(screen.queryByRole('button', { name: 'OK' })).toBeNull()
+  expect(onNewsShown).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['the account menu while signed out', 'account', SIGNED_OUT, false, 'Hide from the bar'],
+  ['Settings while signed in', 'settings', SIGNED_IN, false, 'Hide from the bar'],
+  ['Settings while the sign-in expired', 'settings', { ...SIGNED_IN, sync: 'expired' as const }, false, 'Hide from the bar'],
+  ['Settings while signed out with the control hidden', 'settings', SIGNED_OUT, true, 'Show in the bar'],
+  ['Settings while signed in with the control hidden', 'settings', SIGNED_IN, true, 'Show in the bar'],
+  ['the account menu while signed in', 'account', SIGNED_IN, false, null],
+  ['Settings while signed out', 'settings', SIGNED_OUT, false, null],
+] as const)('Should offer to hide or show the control in %s', async (_name, place, status, hidden, name) => {
+  const onHide = vi.fn()
+  const onShow = vi.fn()
+  mountAs(status, { place, hidden, onHide, onShow })
+  await screen.findByText('Google Drive')
+  expect(screen.queryAllByRole('button', { name: /in the bar|from the bar/ }).map((found) => found.textContent)).toEqual(name ? [name] : [])
+  if (!name) return
+  await userEvent.setup().click(button(name))
+  expect([onHide.mock.calls.length, onShow.mock.calls.length]).toEqual(hidden ? [0, 1] : [1, 0])
+})
+
+test('Should offer to hide the control only on a wide screen, and to show it again on any', async () => {
+  const view = mountAs(SIGNED_IN, { place: 'settings', hidden: false, onHide: vi.fn(), onShow: vi.fn() })
+  const hide = await screen.findByRole('button', { name: 'Hide from the bar' })
+  expect(declared(hide, 'display', '(max-width: 600px)')).toBe('none')
+  view.again({ place: 'settings', hidden: true, onHide: vi.fn(), onShow: vi.fn() })
+  expect(declared(button('Show in the bar'), 'display', '(max-width: 600px)')).toBeUndefined()
+})
+
+test('Should keep the keyboard on the toggle of the control, or on Sign in once the toggle goes', async () => {
+  const props = (hidden: boolean) => ({ place: 'settings' as const, hidden, onHide: vi.fn(), onShow: vi.fn() })
+  const view = mountAs(SIGNED_IN, props(false))
+  const toggle = await screen.findByRole('button', { name: 'Hide from the bar' })
+  await pressByKeyboard('Hide from the bar')
+  view.again(props(true))
+  expect(document.activeElement).toBe(toggle)
+  expect(toggle.textContent).toBe('Show in the bar')
+  view.unmount()
+  mountAs(SIGNED_OUT, props(true))
+  await pressByKeyboard('Show in the bar')
+  expect(document.activeElement).toBe(button('Sign in with Google'))
+})
+
+test('Should put signing in again before signing out once the sign-in expired', async () => {
+  mount({ ...SIGNED_IN, sync: 'expired' })
+  expect(await screen.findByText('Signed out by Google')).toBeTruthy()
+  expect(screen.getAllByRole('button').map((found) => found.textContent)).toEqual(['Sign in with Google', 'Sign out of this computer'])
+})
+
+test('Should separate signing out in the menu of the account', async () => {
+  mountAs(SIGNED_IN, { place: 'account' })
+  const out = await screen.findByRole('button', { name: 'Sign out of this computer' })
+  expect(out.previousElementSibling?.getAttribute('role')).toBe('separator')
+})
+
+test('Should tell the app of a sync asked for here, which its own looks would learn of late', async () => {
+  const told = vi.fn()
+  mountAs(SIGNED_IN, { told }, { syncNow: vi.fn(() => new Promise<GoogleStatus>(() => undefined)) })
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Sync now' }))
+  expect(told).toHaveBeenLastCalledWith({ ...SIGNED_IN, sync: 'syncing' })
+})
+
+test.each([
+  ['the diamond, which turned reaches past its box', { ...SIGNED_IN, sync: 'failed' as const }, '5.5px'],
+  ['any other mark', SIGNED_IN, '4px'],
+])('Should keep the words of the status clear of %s', async (_name, status, gap) => {
+  mount(status)
+  const mark = (await screen.findByRole('status')).querySelector('[data-mark]') as HTMLElement
+  expect(declared(mark, 'margin-right')).toBe(gap)
 })
 
 const REVOKE = 'Revoke access…'
@@ -1253,7 +1379,7 @@ test('Should say that access is still there when revoking fails', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Could not reach Google, so doji still has access to your Google Drive. Try again.',
   )
-  expect(screen.getByText('Signed in as ana@example.com.')).toBeTruthy()
+  expect(screen.getByText('ana@example.com')).toBeTruthy()
   expect(document.activeElement).toBe(button(REVOKE))
 })
 

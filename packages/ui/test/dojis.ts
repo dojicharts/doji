@@ -165,7 +165,8 @@ const google = (url: URL, fakes: Fakes, request?: HttpRequest): HttpAnswer => {
   }
   if (url.pathname !== '/drive/v3/files/file' || fakes.driveText === null) return missing()
   if (url.searchParams.get('alt') !== 'media') return answerOf(fileOf(fakes.driveText))
-  return answerOf(new TextEncoder().encode(fakes.driveText), 200, 'application/json')
+  // Copied: under jsdom the encoder's bytes are of another realm, and would not be taken for bytes.
+  return answerOf(new Uint8Array(new TextEncoder().encode(fakes.driveText)), 200, 'application/json')
 }
 
 const answerFrom = (fakes: Fakes) => (target: string, request?: HttpRequest): HttpAnswer => {

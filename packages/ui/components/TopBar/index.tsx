@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useRef, useState, type ReactNode } from 'react'
+import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { MAX_SMAS, SMA_COLORS, SMA_MAX_LENGTH, SMA_MIN_LENGTH } from '../../../shared/limits'
 import { displaySymbol } from '../../../shared/symbols'
 import type {
@@ -13,11 +13,13 @@ import type {
   ThemeName,
   Timeframe,
 } from '../../../shared/types'
+import { type DriveNews, driveLook } from '../../domain/driveLook'
 import { newId } from '../../domain/newId'
 import { SMA_WIDTHS, addSma } from '../../domain/smaConfig'
 import type { GoogleStatus } from '../../api/client'
 import { THEME_OPTIONS, themes } from '../../theme/tokens'
 import { Logo } from '../Logo'
+import { AccountControl } from './AccountControl'
 import { ConfigPanel } from './ConfigPanel'
 import { BackupPanel } from './BackupPanel'
 import { GooglePanel } from './GooglePanel'
@@ -34,6 +36,10 @@ type TopBarProps = {
   notice: string | null
   driveAsking?: boolean
   onDriveStatus?: (status: GoogleStatus) => void
+  // How Google Drive stands, for the account at the end of the bar, and what it did to the settings, not seen yet.
+  drive?: { status: GoogleStatus | null; news: DriveNews | null; onSeen: () => void }
+  accountHidden?: boolean
+  onAccountHidden?: (on: boolean) => void
   // Saves what is pending, as signing in to Google asks before leaving the page.
   onSaveNow?: () => Promise<boolean>
   onOpenSearch: () => void
@@ -94,7 +100,7 @@ const CURSOR_MODES: [CursorMode, string][] = [
   ['magnetOhlc', 'Magnet to OHLC'],
 ]
 
-type MenuName = 'indicators' | 'chart' | 'config' | 'theme' | 'alerts'
+type MenuName = 'indicators' | 'chart' | 'config' | 'theme' | 'alerts' | 'account'
 
 const MENU_KEYS: Record<string, (at: number, count: number) => number> = {
   ArrowDown: (at) => at + 1,
@@ -166,6 +172,9 @@ export const TopBar = ({
   notice,
   driveAsking,
   onDriveStatus,
+  drive,
+  accountHidden = false,
+  onAccountHidden,
   onSaveNow,
   onOpenSearch,
   onTimeframe,
@@ -196,6 +205,8 @@ export const TopBar = ({
   const menuRef = useRef<HTMLDivElement>(null)
   const themeRef = useRef<HTMLDivElement>(null)
   const alertsRef = useRef<HTMLDivElement>(null)
+  const pinRef = useRef<HTMLDivElement>(null)
+  const wordRef = useRef<HTMLButtonElement>(null)
   const themeButtonRef = useRef<HTMLButtonElement>(null)
   const themeOptionsRef = useRef<(HTMLButtonElement | null)[]>([])
   const openMenuRef = useRef<HTMLDivElement>(null)
@@ -204,7 +215,33 @@ export const TopBar = ({
     chart: useRef<HTMLButtonElement>(null),
     config: useRef<HTMLButtonElement>(null),
     alerts: useRef<HTMLButtonElement>(null),
+    account: useRef<HTMLButtonElement>(null),
   }
+  const account = driveLook(drive?.status ?? null, drive?.news ?? null)
+  const showsAccount = account.look !== 'none' && !accountHidden
+  // How Google Drive stands in words, which only its problems have.
+  const words = showsAccount ? account.word : null
+  // The change of Drive that the menu of the account has shown, if any.
+  const shownNews = useRef<number | null>(null)
+  const lastMenu = useRef<MenuName | null>(null)
+  const noteNews = useCallback((rev: number) => {
+    shownNews.current = rev
+  }, [])
+
+  // News shown by the menu of the account are seen once it closes: opening it is not enough, as a redraw could take
+  // them unread. Settings shows them at its end, often out of sight, so closing it says nothing about them.
+  useEffect(() => {
+    const was = lastMenu.current
+    lastMenu.current = openMenu
+    if (was === openMenu || was !== 'account') return
+    const rev = shownNews.current
+    shownNews.current = null
+    if (rev !== null && rev === drive?.news?.rev) drive.onSeen()
+  }, [openMenu, drive])
+
+  useEffect(() => {
+    if (!showsAccount && openMenu === 'account') setOpenMenu(null)
+  }, [showsAccount, openMenu])
 
   useEffect(() => {
     if (!openMenu) return undefined
@@ -215,7 +252,7 @@ export const TopBar = ({
     }
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target as Node
-      const inside = [menuRef, themeRef, alertsRef].some((ref) => ref.current?.contains(target))
+      const inside = [menuRef, themeRef, alertsRef, pinRef, wordRef].some((ref) => ref.current?.contains(target))
       if (!inside) setOpenMenu(null)
     }
     window.addEventListener('keydown', closeOnEscape)
@@ -269,352 +306,415 @@ export const TopBar = ({
     if (next !== indicators.sma) setSma(next)
   }
 
+  const hideFromMenu = (on: boolean) => {
+    setOpenMenu(null)
+    onAccountHidden?.(on)
+    triggerRefs.config.current?.focus()
+  }
+
+  // Of Google Drive, the same in the menu of the account and in Settings.
+  const driveProps = {
+    asking: driveAsking,
+    told: onDriveStatus,
+    saveFirst: onSaveNow,
+    news: drive?.news,
+    onSeen: drive?.onSeen,
+  }
+
   return (
-    <Styles.Bar>
-      <Styles.Brand aria-label="doji" title="doji">
-        <Logo size={22} />
-      </Styles.Brand>
-      <Styles.SymbolButton type="button" aria-label={displaySymbol(symbol)} onClick={onOpenSearch}>
-        <SearchIcon />
-        {displaySymbol(symbol)}
-      </Styles.SymbolButton>
-      <Styles.Divider />
-      {TIMEFRAMES.map((option) => (
+    <Styles.Bar $account={showsAccount}>
+      <Styles.Main $account={showsAccount}>
+        <Styles.Brand aria-label="doji" title="doji">
+          <Logo size={22} />
+        </Styles.Brand>
+        <Styles.SymbolButton type="button" aria-label={displaySymbol(symbol)} onClick={onOpenSearch}>
+          <SearchIcon />
+          {displaySymbol(symbol)}
+        </Styles.SymbolButton>
+        <Styles.Divider />
+        {TIMEFRAMES.map((option) => (
+          <Styles.Button
+            key={option}
+            type="button"
+            aria-pressed={option === timeframe}
+            $active={option === timeframe}
+            onClick={() => onTimeframe(option)}
+          >
+            {option}
+          </Styles.Button>
+        ))}
         <Styles.Button
-          key={option}
           type="button"
-          aria-pressed={option === timeframe}
-          $active={option === timeframe}
-          onClick={() => onTimeframe(option)}
+          title="Two charts side by side"
+          aria-label="Two charts"
+          aria-pressed={split}
+          $active={split}
+          onClick={onSplit}
         >
-          {option}
+          <SplitIcon />
         </Styles.Button>
-      ))}
-      <Styles.Button
-        type="button"
-        title="Two charts side by side"
-        aria-label="Two charts"
-        aria-pressed={split}
-        $active={split}
-        onClick={onSplit}
-      >
-        <SplitIcon />
-      </Styles.Button>
-      <Styles.Divider />
-      <Styles.Menus ref={menuRef}>
-      <Styles.MenuAnchor>
-        <Styles.Button ref={triggerRefs.indicators} type="button" aria-expanded={openMenu === 'indicators'} onClick={() => toggleMenu('indicators')}>
-          Indicators
-        </Styles.Button>
-        {openMenu === 'indicators' && (
-          <Styles.Menu ref={openMenuRef}>
-            <Styles.MenuRow>
-              <input
-                type="checkbox"
-                checked={indicators.volume.visible}
-                onChange={(event) => onIndicators({ ...indicators, volume: { visible: event.target.checked } })}
-              />
-              <Styles.RowLabel>Volume</Styles.RowLabel>
-            </Styles.MenuRow>
-            {indicators.volume.visible && (
-              <Styles.MenuRow $indented>
+        <Styles.Divider />
+        <Styles.Menus ref={menuRef}>
+        <Styles.MenuAnchor>
+          <Styles.Button ref={triggerRefs.indicators} type="button" aria-expanded={openMenu === 'indicators'} onClick={() => toggleMenu('indicators')}>
+            Indicators
+          </Styles.Button>
+          {openMenu === 'indicators' && (
+            <Styles.Menu ref={openMenuRef}>
+              <Styles.MenuRow>
                 <input
                   type="checkbox"
-                  checked={indicators.volumeMa.visible}
-                  onChange={(event) =>
-                    onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, visible: event.target.checked } })
-                  }
+                  checked={indicators.volume.visible}
+                  onChange={(event) => onIndicators({ ...indicators, volume: { visible: event.target.checked } })}
                 />
-                <Styles.RowLabel>Volume moving average</Styles.RowLabel>
+                <Styles.RowLabel>Volume</Styles.RowLabel>
               </Styles.MenuRow>
-            )}
-            {indicators.volume.visible && indicators.volumeMa.visible && (
-              <Styles.MenuItem $indented>
-                <Styles.RowLabel>Length</Styles.RowLabel>
-                <NumberField
-                  label="Volume average length"
-                  value={indicators.volumeMa.length}
-                  min={SMA_MIN_LENGTH}
-                  max={SMA_MAX_LENGTH}
-                  onChange={(length) => onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, length } })}
-                />
-              </Styles.MenuItem>
-            )}
-            <Styles.MenuRow>
-              <input
-                type="checkbox"
-                checked={indicators.rsi.visible}
-                onChange={(event) => setRsi({ visible: event.target.checked })}
-              />
-              <Styles.RowLabel>RSI</Styles.RowLabel>
-            </Styles.MenuRow>
-            {indicators.rsi.visible && (
-              <>
-                <Styles.MenuItem $indented>
-                  <Styles.RowLabel>Length</Styles.RowLabel>
-                  <NumberField
-                    label="Length"
-                    value={indicators.rsi.length}
-                    min={RSI_MIN_LENGTH}
-                    max={RSI_MAX_LENGTH}
-                    onChange={(length) => setRsi({ length })}
-                  />
-                </Styles.MenuItem>
+              {indicators.volume.visible && (
                 <Styles.MenuRow $indented>
                   <input
                     type="checkbox"
-                    checked={indicators.rsi.showMa}
-                    onChange={(event) => setRsi({ showMa: event.target.checked })}
+                    checked={indicators.volumeMa.visible}
+                    onChange={(event) =>
+                      onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, visible: event.target.checked } })
+                    }
                   />
-                  <Styles.RowLabel>RSI moving average</Styles.RowLabel>
+                  <Styles.RowLabel>Volume moving average</Styles.RowLabel>
                 </Styles.MenuRow>
-              </>
-            )}
-            <Styles.MenuSection>Moving averages</Styles.MenuSection>
-            {indicators.sma.map((item, index) => (
-              <Styles.SmaBlock key={item.id}>
-              <Styles.MenuItem>
-                <Styles.ColorDot
-                  type="button"
-                  title="Color and width"
-                  aria-label={`Style of average ${index + 1}`}
-                  aria-expanded={styleOpenId === item.id}
-                  $color={item.color}
-                  onClick={() => setStyleOpenId((current) => (current === item.id ? null : item.id))}
-                />
-                <Styles.TypeButton
-                  type="button"
-                  title="Simple or exponential"
-                  aria-label={`Type of average ${index + 1}`}
-                  onClick={() => setSma(indicators.sma.map((other) => (other.id === item.id ? toggleKind(other) : other)))}
-                >
-                  {item.kind === 'ema' ? 'EMA' : 'SMA'}
-                </Styles.TypeButton>
-                <NumberField
-                  label={`Length of average ${index + 1}`}
-                  value={item.length}
-                  min={SMA_MIN_LENGTH}
-                  max={SMA_MAX_LENGTH}
-                  onChange={(length) => patchSma(item.id, { length })}
-                />
-                <Styles.SmallButton
-                  type="button"
-                  title="Remove"
-                  aria-label={`Remove average ${index + 1}`}
-                  onClick={() => setSma(indicators.sma.filter((other) => other.id !== item.id))}
-                >
-                  ×
-                </Styles.SmallButton>
-              </Styles.MenuItem>
-              {styleOpenId === item.id && (
-                <Styles.StylePanel>
-                  <Styles.Swatches>
-                    {SMA_COLORS.map((color) => (
-                      <Styles.Swatch
-                        key={color}
-                        type="button"
-                        aria-label={`Color ${color} of average ${index + 1}`}
-                        aria-pressed={item.color.toUpperCase() === color}
-                        $color={color}
-                        onClick={() => patchSma(item.id, { color })}
-                      />
-                    ))}
-                    <Styles.ColorInput
-                      type="color"
-                      title="Other color"
-                      aria-label={`Other color for average ${index + 1}`}
-                      value={item.color}
-                      onChange={(event) => patchSma(item.id, { color: event.target.value.toUpperCase() })}
-                    />
-                  </Styles.Swatches>
-                  <Styles.Widths>
-                    {SMA_WIDTHS.map((width) => (
-                      <Styles.WidthButton
-                        key={width}
-                        type="button"
-                        aria-label={`Width ${width} of average ${index + 1}`}
-                        aria-pressed={item.width === width}
-                        onClick={() => patchSma(item.id, { width })}
-                      >
-                        <Styles.WidthSample $width={width} />
-                      </Styles.WidthButton>
-                    ))}
-                  </Styles.Widths>
-                </Styles.StylePanel>
               )}
-              </Styles.SmaBlock>
-            ))}
-            <Styles.AddButton type="button" disabled={indicators.sma.length >= MAX_SMAS} onClick={handleAddSma}>
-              Add moving average
-            </Styles.AddButton>
-            <StudiesPanel indicators={indicators} onIndicators={onIndicators} />
-          </Styles.Menu>
-        )}
-      </Styles.MenuAnchor>
-      <Styles.MenuAnchor>
-        <Styles.Button ref={triggerRefs.chart} type="button" aria-expanded={openMenu === 'chart'} onClick={() => toggleMenu('chart')}>
-          Chart
-        </Styles.Button>
-        {openMenu === 'chart' && (
-          <Styles.Menu ref={openMenuRef}>
-            <Styles.MenuSection $first>Type</Styles.MenuSection>
-            {CHART_TYPES.map(([type, label]) => (
-              <Styles.MenuRow key={type}>
-                <input type="radio" name="chart-type" checked={chart.type === type} onChange={() => onChart({ ...chart, type })} />
-                <Styles.RowLabel>{label}</Styles.RowLabel>
-              </Styles.MenuRow>
-            ))}
-            <Styles.MenuSection>Price scale</Styles.MenuSection>
-            {SCALE_MODES.map(([scale, label]) => (
-              <Styles.MenuRow key={scale}>
-                <input type="radio" name="chart-scale" checked={chart.scale === scale} onChange={() => onChart({ ...chart, scale })} />
-                <Styles.RowLabel>{label}</Styles.RowLabel>
-              </Styles.MenuRow>
-            ))}
-            <Styles.MenuRow>
-              <input type="checkbox" checked={chart.invert} onChange={(event) => onChart({ ...chart, invert: event.target.checked })} />
-              <Styles.RowLabel>Invert scale</Styles.RowLabel>
-            </Styles.MenuRow>
-            <Styles.MenuSection>Cursor</Styles.MenuSection>
-            {CURSOR_MODES.map(([cursor, label]) => (
-              <Styles.MenuRow key={cursor}>
-                <input type="radio" name="chart-cursor" checked={chart.cursor === cursor} onChange={() => onChart({ ...chart, cursor })} />
-                <Styles.RowLabel>{label}</Styles.RowLabel>
-              </Styles.MenuRow>
-            ))}
-            <Styles.MenuSection>Currency</Styles.MenuSection>
-            {CURRENCIES.map(([currency, label]) => (
-              <Styles.MenuRow key={currency}>
-                <input type="radio" name="chart-currency" checked={chart.currency === currency} onChange={() => onChart({ ...chart, currency })} />
-                <Styles.RowLabel>{label}</Styles.RowLabel>
-              </Styles.MenuRow>
-            ))}
-          </Styles.Menu>
-        )}
-      </Styles.MenuAnchor>
-      <Styles.MenuAnchor>
-        <Styles.Button ref={triggerRefs.config} type="button" aria-expanded={openMenu === 'config'} onClick={() => toggleMenu('config')}>
-          Settings
-        </Styles.Button>
-        {openMenu === 'config' && (
-          <Styles.Menu ref={openMenuRef}>
-            <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} />
-            {onShareHoldings && (
+              {indicators.volume.visible && indicators.volumeMa.visible && (
+                <Styles.MenuItem $indented>
+                  <Styles.RowLabel>Length</Styles.RowLabel>
+                  <NumberField
+                    label="Volume average length"
+                    value={indicators.volumeMa.length}
+                    min={SMA_MIN_LENGTH}
+                    max={SMA_MAX_LENGTH}
+                    onChange={(length) => onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, length } })}
+                  />
+                </Styles.MenuItem>
+              )}
               <Styles.MenuRow>
-                <input type="checkbox" checked={shareHoldings} onChange={(event) => onShareHoldings(event.target.checked)} />
-                <Styles.RowLabel>Share positions with the AI</Styles.RowLabel>
+                <input
+                  type="checkbox"
+                  checked={indicators.rsi.visible}
+                  onChange={(event) => setRsi({ visible: event.target.checked })}
+                />
+                <Styles.RowLabel>RSI</Styles.RowLabel>
               </Styles.MenuRow>
-            )}
-            {onTicker && (
-              <Styles.MenuRow>
-                <input type="checkbox" checked={ticker} onChange={(event) => onTicker(event.target.checked)} />
-                <Styles.RowLabel>Market ticker</Styles.RowLabel>
-              </Styles.MenuRow>
-            )}
-            {onShowShortcuts && (
-              <Styles.MenuAction
-                type="button"
-                onClick={() => {
-                  setOpenMenu(null)
-                  onShowShortcuts()
-                }}
-              >
-                Keyboard shortcuts
-              </Styles.MenuAction>
-            )}
-            <TelegramPanel />
-            <BackupPanel />
-            <GooglePanel asking={driveAsking} told={onDriveStatus} saveFirst={onSaveNow} />
-          </Styles.Menu>
-        )}
-      </Styles.MenuAnchor>
-      </Styles.Menus>
-      <Styles.Spacer />
-      {notice && (
-        <Styles.Warning role="status" title={notice}>
-          {notice}
-        </Styles.Warning>
-      )}
-      {onReplay && (
-        <Styles.Button type="button" title="Replay" aria-label="Replay" aria-pressed={replaying} onClick={onReplay}>
-          <ReplayIcon />
-        </Styles.Button>
-      )}
-      {alerts && (
-        <Styles.MenuAnchor ref={alertsRef}>
-          <Styles.Button
-            ref={triggerRefs.alerts}
-            type="button"
-            title="Alerts"
-            aria-label={armedAlerts > 0 ? `Alerts, ${armedAlerts} armed` : 'Alerts'}
-            aria-expanded={openMenu === 'alerts'}
-            onClick={() => toggleMenu('alerts')}
-          >
-            <BellIcon />
-            {armedAlerts > 0 && <Styles.Count>{armedAlerts}</Styles.Count>}
-          </Styles.Button>
-          {openMenu === 'alerts' && (
-            <Styles.Menu $right ref={openMenuRef}>
-              {alerts}
+              {indicators.rsi.visible && (
+                <>
+                  <Styles.MenuItem $indented>
+                    <Styles.RowLabel>Length</Styles.RowLabel>
+                    <NumberField
+                      label="Length"
+                      value={indicators.rsi.length}
+                      min={RSI_MIN_LENGTH}
+                      max={RSI_MAX_LENGTH}
+                      onChange={(length) => setRsi({ length })}
+                    />
+                  </Styles.MenuItem>
+                  <Styles.MenuRow $indented>
+                    <input
+                      type="checkbox"
+                      checked={indicators.rsi.showMa}
+                      onChange={(event) => setRsi({ showMa: event.target.checked })}
+                    />
+                    <Styles.RowLabel>RSI moving average</Styles.RowLabel>
+                  </Styles.MenuRow>
+                </>
+              )}
+              <Styles.MenuSection>Moving averages</Styles.MenuSection>
+              {indicators.sma.map((item, index) => (
+                <Styles.SmaBlock key={item.id}>
+                <Styles.MenuItem>
+                  <Styles.ColorDot
+                    type="button"
+                    title="Color and width"
+                    aria-label={`Style of average ${index + 1}`}
+                    aria-expanded={styleOpenId === item.id}
+                    $color={item.color}
+                    onClick={() => setStyleOpenId((current) => (current === item.id ? null : item.id))}
+                  />
+                  <Styles.TypeButton
+                    type="button"
+                    title="Simple or exponential"
+                    aria-label={`Type of average ${index + 1}`}
+                    onClick={() => setSma(indicators.sma.map((other) => (other.id === item.id ? toggleKind(other) : other)))}
+                  >
+                    {item.kind === 'ema' ? 'EMA' : 'SMA'}
+                  </Styles.TypeButton>
+                  <NumberField
+                    label={`Length of average ${index + 1}`}
+                    value={item.length}
+                    min={SMA_MIN_LENGTH}
+                    max={SMA_MAX_LENGTH}
+                    onChange={(length) => patchSma(item.id, { length })}
+                  />
+                  <Styles.SmallButton
+                    type="button"
+                    title="Remove"
+                    aria-label={`Remove average ${index + 1}`}
+                    onClick={() => setSma(indicators.sma.filter((other) => other.id !== item.id))}
+                  >
+                    ×
+                  </Styles.SmallButton>
+                </Styles.MenuItem>
+                {styleOpenId === item.id && (
+                  <Styles.StylePanel>
+                    <Styles.Swatches>
+                      {SMA_COLORS.map((color) => (
+                        <Styles.Swatch
+                          key={color}
+                          type="button"
+                          aria-label={`Color ${color} of average ${index + 1}`}
+                          aria-pressed={item.color.toUpperCase() === color}
+                          $color={color}
+                          onClick={() => patchSma(item.id, { color })}
+                        />
+                      ))}
+                      <Styles.ColorInput
+                        type="color"
+                        title="Other color"
+                        aria-label={`Other color for average ${index + 1}`}
+                        value={item.color}
+                        onChange={(event) => patchSma(item.id, { color: event.target.value.toUpperCase() })}
+                      />
+                    </Styles.Swatches>
+                    <Styles.Widths>
+                      {SMA_WIDTHS.map((width) => (
+                        <Styles.WidthButton
+                          key={width}
+                          type="button"
+                          aria-label={`Width ${width} of average ${index + 1}`}
+                          aria-pressed={item.width === width}
+                          onClick={() => patchSma(item.id, { width })}
+                        >
+                          <Styles.WidthSample $width={width} />
+                        </Styles.WidthButton>
+                      ))}
+                    </Styles.Widths>
+                  </Styles.StylePanel>
+                )}
+                </Styles.SmaBlock>
+              ))}
+              <Styles.AddButton type="button" disabled={indicators.sma.length >= MAX_SMAS} onClick={handleAddSma}>
+                Add moving average
+              </Styles.AddButton>
+              <StudiesPanel indicators={indicators} onIndicators={onIndicators} />
             </Styles.Menu>
           )}
         </Styles.MenuAnchor>
-      )}
-      {onOpenCalendar && (
-        <Styles.Button type="button" title="Earnings calendar" aria-label="Earnings calendar" onClick={onOpenCalendar}>
-          <CalendarIcon />
-        </Styles.Button>
-      )}
-      <Styles.Button type="button" title="Save image" aria-label="Save image" onClick={onScreenshot}>
-        <CameraIcon />
-      </Styles.Button>
-      <Styles.MenuAnchor ref={themeRef}>
-        <Styles.Button
-          ref={themeButtonRef}
-          type="button"
-          title="Theme"
-          aria-label="Theme"
-          aria-haspopup="menu"
-          aria-expanded={openMenu === 'theme'}
-          onClick={() => toggleMenu('theme')}
-        >
-          <PaletteIcon />
-        </Styles.Button>
-        {openMenu === 'theme' && (
-          <Styles.Menu $right role="menu" aria-label="Theme" onKeyDown={handleThemeKey}>
-            {THEME_OPTIONS.map((option, index) => (
-              <Styles.ThemeOption
-                key={option.name}
-                ref={(node: HTMLButtonElement | null) => {
-                  themeOptionsRef.current[index] = node
-                }}
+        <Styles.MenuAnchor>
+          <Styles.Button ref={triggerRefs.chart} type="button" aria-expanded={openMenu === 'chart'} onClick={() => toggleMenu('chart')}>
+            Chart
+          </Styles.Button>
+          {openMenu === 'chart' && (
+            <Styles.Menu ref={openMenuRef}>
+              <Styles.MenuSection $first>Type</Styles.MenuSection>
+              {CHART_TYPES.map(([type, label]) => (
+                <Styles.MenuRow key={type}>
+                  <input type="radio" name="chart-type" checked={chart.type === type} onChange={() => onChart({ ...chart, type })} />
+                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                </Styles.MenuRow>
+              ))}
+              <Styles.MenuSection>Price scale</Styles.MenuSection>
+              {SCALE_MODES.map(([scale, label]) => (
+                <Styles.MenuRow key={scale}>
+                  <input type="radio" name="chart-scale" checked={chart.scale === scale} onChange={() => onChart({ ...chart, scale })} />
+                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                </Styles.MenuRow>
+              ))}
+              <Styles.MenuRow>
+                <input type="checkbox" checked={chart.invert} onChange={(event) => onChart({ ...chart, invert: event.target.checked })} />
+                <Styles.RowLabel>Invert scale</Styles.RowLabel>
+              </Styles.MenuRow>
+              <Styles.MenuSection>Cursor</Styles.MenuSection>
+              {CURSOR_MODES.map(([cursor, label]) => (
+                <Styles.MenuRow key={cursor}>
+                  <input type="radio" name="chart-cursor" checked={chart.cursor === cursor} onChange={() => onChart({ ...chart, cursor })} />
+                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                </Styles.MenuRow>
+              ))}
+              <Styles.MenuSection>Currency</Styles.MenuSection>
+              {CURRENCIES.map(([currency, label]) => (
+                <Styles.MenuRow key={currency}>
+                  <input type="radio" name="chart-currency" checked={chart.currency === currency} onChange={() => onChart({ ...chart, currency })} />
+                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                </Styles.MenuRow>
+              ))}
+            </Styles.Menu>
+          )}
+        </Styles.MenuAnchor>
+        <Styles.MenuAnchor>
+          <Styles.Button ref={triggerRefs.config} type="button" aria-expanded={openMenu === 'config'} onClick={() => toggleMenu('config')}>
+            Settings
+          </Styles.Button>
+          {openMenu === 'config' && (
+            <Styles.Menu ref={openMenuRef}>
+              <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} />
+              {onShareHoldings && (
+                <Styles.MenuRow>
+                  <input type="checkbox" checked={shareHoldings} onChange={(event) => onShareHoldings(event.target.checked)} />
+                  <Styles.RowLabel>Share positions with the AI</Styles.RowLabel>
+                </Styles.MenuRow>
+              )}
+              {onTicker && (
+                <Styles.MenuRow>
+                  <input type="checkbox" checked={ticker} onChange={(event) => onTicker(event.target.checked)} />
+                  <Styles.RowLabel>Market ticker</Styles.RowLabel>
+                </Styles.MenuRow>
+              )}
+              {onShowShortcuts && (
+                <Styles.MenuAction
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null)
+                    onShowShortcuts()
+                  }}
+                >
+                  Keyboard shortcuts
+                </Styles.MenuAction>
+              )}
+              <TelegramPanel />
+              <BackupPanel />
+              <GooglePanel
+                {...driveProps}
+                hidden={accountHidden}
+                onHide={onAccountHidden && (() => onAccountHidden(true))}
+                onShow={onAccountHidden && (() => onAccountHidden(false))}
+              />
+            </Styles.Menu>
+          )}
+        </Styles.MenuAnchor>
+        </Styles.Menus>
+        <Styles.Spacer />
+        {(notice || words) && (
+          <Styles.Notices $words={words !== null} $notice={notice !== null}>
+            {notice && (
+              <Styles.Warning role="status" title={notice}>
+                {notice}
+              </Styles.Warning>
+            )}
+            {words && (
+              // A larger thing to press than the account, which is what the keyboard and screen readers have.
+              <Styles.StatusWord
+                ref={wordRef}
                 type="button"
-                role="menuitemradio"
-                aria-checked={option.name === theme}
-                onClick={() => pickTheme(option.name)}
+                tabIndex={-1}
+                aria-hidden="true"
+                title="Google Drive"
+                // Nothing hidden from screen readers may hold the focus.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  toggleMenu('account')
+                  triggerRefs.account.current?.focus()
+                }}
               >
-                <Styles.ThemeSwatch
-                  aria-hidden="true"
-                  $panel={themes[option.name].ui.panel}
-                  $chart={themes[option.name].chart.bg}
-                  $accent={themes[option.name].ui.accent}
-                />
-                {option.label}
-              </Styles.ThemeOption>
-            ))}
-          </Styles.Menu>
+                {words}
+              </Styles.StatusWord>
+            )}
+          </Styles.Notices>
         )}
-      </Styles.MenuAnchor>
-      {onToggleList && (
-        <Styles.Button
-          type="button"
-          title={listHidden ? 'Show watchlist (Alt+W)' : 'Hide watchlist (Alt+W)'}
-          aria-label={listHidden ? 'Show watchlist' : 'Hide watchlist'}
-          aria-pressed={!listHidden}
-          onClick={onToggleList}
-        >
-          <PanelIcon />
+        {onReplay && (
+          <Styles.Button type="button" title="Replay" aria-label="Replay" aria-pressed={replaying} onClick={onReplay}>
+            <ReplayIcon />
+          </Styles.Button>
+        )}
+        {alerts && (
+          <Styles.MenuAnchor ref={alertsRef}>
+            <Styles.Button
+              ref={triggerRefs.alerts}
+              type="button"
+              title="Alerts"
+              aria-label={armedAlerts > 0 ? `Alerts, ${armedAlerts} armed` : 'Alerts'}
+              aria-expanded={openMenu === 'alerts'}
+              onClick={() => toggleMenu('alerts')}
+            >
+              <BellIcon />
+              {armedAlerts > 0 && <Styles.Count>{armedAlerts}</Styles.Count>}
+            </Styles.Button>
+            {openMenu === 'alerts' && (
+              <Styles.Menu $right ref={openMenuRef}>
+                {alerts}
+              </Styles.Menu>
+            )}
+          </Styles.MenuAnchor>
+        )}
+        {onOpenCalendar && (
+          <Styles.Button type="button" title="Earnings calendar" aria-label="Earnings calendar" onClick={onOpenCalendar}>
+            <CalendarIcon />
+          </Styles.Button>
+        )}
+        <Styles.Button type="button" title="Save image" aria-label="Save image" onClick={onScreenshot}>
+          <CameraIcon />
         </Styles.Button>
+        <Styles.MenuAnchor ref={themeRef}>
+          <Styles.Button
+            ref={themeButtonRef}
+            type="button"
+            title="Theme"
+            aria-label="Theme"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'theme'}
+            onClick={() => toggleMenu('theme')}
+          >
+            <PaletteIcon />
+          </Styles.Button>
+          {openMenu === 'theme' && (
+            <Styles.Menu $right role="menu" aria-label="Theme" onKeyDown={handleThemeKey}>
+              {THEME_OPTIONS.map((option, index) => (
+                <Styles.ThemeOption
+                  key={option.name}
+                  ref={(node: HTMLButtonElement | null) => {
+                    themeOptionsRef.current[index] = node
+                  }}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={option.name === theme}
+                  onClick={() => pickTheme(option.name)}
+                >
+                  <Styles.ThemeSwatch
+                    aria-hidden="true"
+                    $panel={themes[option.name].ui.panel}
+                    $chart={themes[option.name].chart.bg}
+                    $accent={themes[option.name].ui.accent}
+                  />
+                  {option.label}
+                </Styles.ThemeOption>
+              ))}
+            </Styles.Menu>
+          )}
+        </Styles.MenuAnchor>
+        {onToggleList && (
+          <Styles.Button
+            type="button"
+            title={listHidden ? 'Show watchlist (Alt+W)' : 'Hide watchlist (Alt+W)'}
+            aria-label={listHidden ? 'Show watchlist' : 'Hide watchlist'}
+            aria-pressed={!listHidden}
+            onClick={onToggleList}
+          >
+            <PanelIcon />
+          </Styles.Button>
+        )}
+      </Styles.Main>
+      {showsAccount && (
+        <Styles.Pin ref={pinRef}>
+          <Styles.Divider />
+          <Styles.MenuAnchor>
+            <AccountControl
+              ref={triggerRefs.account}
+              look={account}
+              email={drive?.status?.email ?? null}
+              expanded={openMenu === 'account'}
+              onToggle={() => toggleMenu('account')}
+            />
+            {openMenu === 'account' && (
+              <Styles.AccountMenu $right ref={openMenuRef}>
+                <GooglePanel {...driveProps} place="account" onNewsShown={noteNews} onHide={onAccountHidden && (() => hideFromMenu(true))} />
+              </Styles.AccountMenu>
+            )}
+          </Styles.MenuAnchor>
+        </Styles.Pin>
       )}
     </Styles.Bar>
   )
