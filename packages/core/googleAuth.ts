@@ -4,8 +4,8 @@ import { sha256 } from './hash'
 
 export type GoogleFetch = (
   url: string,
-  init: { method: string; headers?: Record<string, string>; body?: string },
-) => Promise<{ status: number; text: () => Promise<string> }>
+  init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> },
+) => Promise<{ status: number; headers: { get: (name: string) => string | null }; text: () => Promise<string> }>
 
 export type GoogleErrorKind = 'not_configured' | 'invalid_state' | 'denied' | 'expired' | 'offline' | 'unavailable'
 
@@ -139,8 +139,12 @@ export const createGoogleAuth = (deps: AuthDeps): GoogleAuth => {
     return accessFrom(answer)
   }
 
+  // Rejects when Google does not confirm it: the caller must not forget a sign-in whose access is still there.
   const revoke = async (token: string): Promise<void> => {
-    await post(deps.urls.revoke, { token }).catch(() => undefined)
+    const answer = await post(deps.urls.revoke, { token })
+    // A token Google no longer knows has no access left to take away.
+    if (answer.status === 200 || (answer.status === 400 && answer.body?.error === 'invalid_token')) return
+    throw googleError('unavailable')
   }
 
   const cancel = (): void => {

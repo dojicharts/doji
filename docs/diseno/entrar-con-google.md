@@ -165,7 +165,7 @@ Decidido el 29/11/2026 ([#37](https://github.com/dojicharts/doji/issues/37)):
 | [#37](https://github.com/dojicharts/doji/issues/37) «Cerrar sesión» solo en este ordenador y «Retirar el permiso» aparte (y la web, [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3)) | Dos acciones separadas en el menú, la segunda con confirmación; recordatorio de la política de privacidad |
 | [#38](https://github.com/dojicharts/doji/issues/38) El aviso de «replaced» sobrevive a un reinicio | Estado dorado hasta pulsar «OK» o cerrar el menú tras mostrarlo; el diseño supone que el servidor lo guarda en disco, que es lo que pide [#38](https://github.com/dojicharts/doji/issues/38). Conserva las dos variantes del texto de hoy |
 | [#36](https://github.com/dojicharts/doji/issues/36) Versiones distintas de doji | Hará falta un estado de aviso más. **No está dibujado**: el punto y la frase del menú ya lo admitirían, pero no se ha decidido su texto ni su color |
-| [#40](https://github.com/dojicharts/doji/issues/40) Copias de más de 5 MB | Variante del estado de error, sin «Try now» |
+| [#40](https://github.com/dojicharts/doji/issues/40) Copias de más de 5 MB | Variante del estado de error, sin «Try now». Hecho sin límite: la variante de error de más de 5 MB ya no hace falta. |
 | [#34](https://github.com/dojicharts/doji/issues/34) «Elegir copia» saldrá más a menudo | Ventana propia y no menú |
 | [#41](https://github.com/dojicharts/doji/issues/41) «Syncing…» parpadea | Se muestra solo tras ~1 s de transferencia real |
 | [#42](https://github.com/dojicharts/doji/issues/42) «Offline» no desaparece | El control de la barra se actualiza con el menú cerrado |

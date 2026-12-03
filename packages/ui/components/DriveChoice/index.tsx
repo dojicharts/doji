@@ -103,7 +103,7 @@ export const DriveChoice = ({ email, choice, onClose, told, api: given }: DriveC
           {keep('drive', "Use Google Drive's")}
         </Styles.Actions>
         <Styles.SignOut type="button" aria-disabled={busy} onClick={() => answer(() => api.signOut())}>
-          Sign out
+          Sign out of this computer
         </Styles.SignOut>
       </Styles.Box>
     </Styles.Backdrop>

@@ -1,9 +1,10 @@
 import { type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { GoogleApi, GoogleStatus, GoogleSummary } from '../../api/client'
+import { type GoogleApi, type GoogleStatus, type GoogleSummary, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import { type DriveNews, driveLook, initialOf, newsText } from '../../domain/driveLook'
 import { summaryText } from '../../domain/driveText'
 import { leaveFor } from '../../domain/leaveFor'
+import { RevokeAccessDialog } from '../RevokeAccessDialog'
 import * as Styles from './styles'
 
 type GooglePanelProps = {
@@ -41,6 +42,9 @@ const PROBLEMS = {
   action: UNREACHED,
   address: UNREACHED,
   unsaved: 'Could not save your last changes, so doji did not go to Google. Try again.',
+  // Revoking failed for a reason that may come after Google took the access away, so it does not say that it is still there.
+  revokeFailed: UNREACHED,
+  revoke: 'Could not reach Google, so doji still has access to your Google Drive. Try again.',
 }
 
 const OTHER_DOJI = {
@@ -49,6 +53,15 @@ const OTHER_DOJI = {
 }
 
 const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline', 'failed', 'held']
+// The views that offer to revoke access.
+const REVOKABLE: GoogleStatus['sync'][] = ['idle', 'syncing', 'offline', 'failed', 'held']
+
+// Whether Google was not told, so that the access is still there. Any other failure may come after it was taken away.
+const GOOGLE_NOT_TOLD = ['offline', 'unavailable', 'network']
+
+const revokeProblem = (error: unknown): keyof typeof PROBLEMS =>
+  isApiError(error) && !GOOGLE_NOT_TOLD.includes(error.code) ? 'revokeFailed' : 'revoke'
+
 // Where the account heads what is shown.
 const HEADED: GoogleStatus['sync'][] = ['idle', 'syncing', 'offline', 'failed', 'held', 'expired']
 
@@ -104,6 +117,7 @@ export const GooglePanel = ({
   const [leaving, setLeaving] = useState<'readying' | 'gone' | null>(null)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [revoking, setRevoking] = useState(false)
   const configured = status?.configured === true
   const choosing = status?.sync === 'choose'
   const moving = status?.sync === 'waiting' || status?.sync === 'syncing'
@@ -223,14 +237,14 @@ export const GooglePanel = ({
     return leave
   }, [])
 
-  const run = async (work: () => Promise<GoogleStatus>) => {
+  const run = async (work: () => Promise<GoogleStatus>, failure: (error: unknown) => keyof typeof PROBLEMS = () => 'action') => {
     turn.current += 1
     setBusy(true)
     setProblem(null)
     try {
       show(await work())
-    } catch {
-      setProblem('action')
+    } catch (error) {
+      setProblem(failure(error))
     } finally {
       turn.current += 1
       setBusy(false)
@@ -302,6 +316,12 @@ export const GooglePanel = ({
     if (shownRev !== undefined) onNewsShown?.(shownRev)
   }, [shownRev, onNewsShown])
 
+  // The window asks about something the view no longer offers once it changes, as when another computer takes the access away.
+  const offersRevoke = status !== null && REVOKABLE.includes(status.sync)
+  useEffect(() => {
+    if (!offersRevoke) setRevoking(false)
+  }, [offersRevoke])
+
   if (!status?.configured) return null
 
   const held = busy || leaving !== null
@@ -331,6 +351,13 @@ export const GooglePanel = ({
   )
   const keepButton = (keep: 'local' | 'drive', copy: string, label: string) => textButton(label, () => run(() => api.choose(keep, copy)))
   const signOut = () => run(() => api.signOut())
+  // Taking the access away needs Google, so it waits for a connection.
+  const cannotRevoke = held || status.sync === 'offline'
+  const revokeButton = (
+    <Styles.AccountAction type="button" $danger $small aria-disabled={cannotRevoke} onClick={() => !cannotRevoke && setRevoking(true)}>
+      Revoke access…
+    </Styles.AccountAction>
+  )
   // Settings offers to show a hidden account whatever the state, and to hide one that is signed in.
   const toggle = hidden
     ? place === 'settings' && onShow
@@ -421,8 +448,8 @@ export const GooglePanel = ({
           <Styles.WrappingActions>
             {keepButton('local', status.choice.id, "Keep this computer's")}
             {keepButton('drive', status.choice.id, "Use Google Drive's")}
-            <Styles.TextButton type="button" $danger aria-disabled={held} onClick={() => !held && signOut()}>
-              Sign out
+            <Styles.TextButton type="button" aria-disabled={held} onClick={() => !held && signOut()}>
+              Sign out of this computer
             </Styles.TextButton>
           </Styles.WrappingActions>
           <Styles.MenuNote>The other copy is kept as a backup.</Styles.MenuNote>
@@ -434,13 +461,14 @@ export const GooglePanel = ({
             {shown.sync === 'offline' || shown.sync === 'failed' ? 'Try now' : 'Sync now'}
           </Styles.AccountAction>
           {place === 'account' && <Styles.MenuSeparator role="separator" />}
-          {action('Sign out', signOut, { $danger: true })}
+          {action('Sign out of this computer', signOut)}
+          {revokeButton}
         </>
       )}
       {status.sync === 'expired' && (
         <>
           {primary('Sign in with Google', signIn)}
-          {action('Sign out', signOut, { $danger: true })}
+          {action('Sign out of this computer', signOut)}
         </>
       )}
       {toggle && (
@@ -450,6 +478,15 @@ export const GooglePanel = ({
         </Styles.AccountAction>
       )}
       {status.otherDoji && SIGNED_IN.includes(status.sync) && <Styles.MenuNote>{OTHER_DOJI[status.otherDoji]}</Styles.MenuNote>}
+      {revoking && offersRevoke && (
+        <RevokeAccessDialog
+          onCancel={() => setRevoking(false)}
+          onConfirm={() => {
+            setRevoking(false)
+            run(() => api.revokeAccess(), revokeProblem)
+          }}
+        />
+      )}
       {problem && (
         <Styles.MenuNote ref={problem === 'action' ? undefined : intoView} role="alert" $danger>
           {PROBLEMS[problem]}

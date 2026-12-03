@@ -58,7 +58,7 @@ test('Should compare the two copies in a modal window, with two answers of the s
   expect(screen.getByText('This computer').parentElement?.textContent).toMatch(/^This computer3 lists, 24 symbols, 41 drawings · Nov 29, 2026, 9:10\sAM$/)
   expect(screen.getByText('Google Drive').parentElement?.textContent).toBe('Google Drive1 list, 1 symbol, 1 drawing')
   expect(screen.getByText('The other copy is kept as a backup.')).toBeTruthy()
-  expect(screen.getAllByRole('button').map((found) => found.textContent)).toEqual(["Keep this computer's", "Use Google Drive's", 'Sign out'])
+  expect(screen.getAllByRole('button').map((found) => found.textContent)).toEqual(["Keep this computer's", "Use Google Drive's", 'Sign out of this computer'])
   expect(button("Keep this computer's").className).toBe(button("Use Google Drive's").className)
 })
 
@@ -68,11 +68,11 @@ test('Should open with the keyboard on the window and on no answer, and keep it 
   await user.keyboard('{Enter} ')
   expect(api.choose).not.toHaveBeenCalled()
   await user.tab({ shift: true })
-  expect(document.activeElement).toBe(button('Sign out'))
+  expect(document.activeElement).toBe(button('Sign out of this computer'))
   await user.tab()
   expect(document.activeElement).toBe(button("Keep this computer's"))
   await user.tab({ shift: true })
-  expect(document.activeElement).toBe(button('Sign out'))
+  expect(document.activeElement).toBe(button('Sign out of this computer'))
 })
 
 test('Should close on Escape, saying which question was left unanswered', async () => {
@@ -111,7 +111,7 @@ test.each([
 
 test('Should sign out, and tell what doji says', async () => {
   const { user, api, told } = mount()
-  await user.click(button('Sign out'))
+  await user.click(button('Sign out of this computer'))
   expect(api.signOut).toHaveBeenCalledTimes(1)
   expect(told.mock.calls[0][0].sync).toBe('signedOut')
 })
@@ -127,7 +127,7 @@ test('Should take one answer at a time, and say when Google Drive could not be r
   expect(keep.disabled).toBe(false)
   expect(keep.getAttribute('aria-disabled')).toBe('true')
   expect(document.activeElement).toBe(keep)
-  await user.click(button('Sign out'))
+  await user.click(button('Sign out of this computer'))
   expect(api.signOut).not.toHaveBeenCalled()
   await act(async () => fail())
   expect(screen.getByRole('alert').textContent).toBe('Could not reach Google Drive. Try again.')

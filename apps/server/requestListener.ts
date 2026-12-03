@@ -13,7 +13,8 @@ type ListenerDeps = {
   isBuilt: () => boolean
 }
 
-const MAX_BODY_BYTES = 5 * 1024 * 1024
+// The settings can pass 5 MB (they sync with Google Drive over that), so this only stops a request from filling the memory.
+const MAX_BODY_BYTES = 64 * 1024 * 1024
 
 const sendJson = (res: ServerResponse, status: number, body: unknown): void => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })

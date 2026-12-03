@@ -9,17 +9,23 @@ const FILE = { id: 'file-1', hash: 'abc123', changedAt: Date.parse('2026-11-27T1
 
 const failsWith = (kind: GoogleErrorKind) => (error: unknown) => isGoogleError(error) && error.kind === kind
 
-type Answer = { status?: number; body?: unknown; text?: string }
+type Answer = { status?: number; body?: unknown; text?: string; headers?: Record<string, string>; fails?: boolean }
 
 const setup = (...answers: Answer[]) => {
-  const calls: { url: URL; method: string; headers: Record<string, string>; body?: string }[] = []
+  const calls: { url: URL; method: string; headers: Record<string, string>; body?: string | Uint8Array }[] = []
   const tokens: boolean[] = []
   const queue = [...answers]
   const drive = createDrive({
     fetch: async (url, init) => {
       calls.push({ url: new URL(url), method: init.method, headers: init.headers ?? {}, body: init.body })
       const answer = queue.shift() ?? { status: 500 }
-      return { status: answer.status ?? 200, text: async () => answer.text ?? JSON.stringify(answer.body ?? {}) }
+      if (answer.fails) throw new Error('no network')
+      const headers = answer.headers ?? {}
+      return {
+        status: answer.status ?? 200,
+        headers: { get: (name: string) => headers[name] ?? null },
+        text: async () => answer.text ?? JSON.stringify(answer.body ?? {}),
+      }
     },
     api: API,
     token: async (fresh = false) => {
@@ -62,7 +68,7 @@ test('Should create the doji folder', async () => {
   expect(await drive.createFolder()).toBe('folder-1')
   expect(asked()).toEqual({ method: 'POST', path: `${API}/drive/v3/files`, query: {} })
   expect(calls[0].headers['Content-Type']).toBe('application/json')
-  expect(JSON.parse(calls[0].body ?? '')).toEqual({ name: 'doji', mimeType: 'application/vnd.google-apps.folder' })
+  expect(JSON.parse(calls[0].body as string)).toEqual({ name: 'doji', mimeType: 'application/vnd.google-apps.folder' })
 })
 
 test('Should look for state.json inside the doji folder', async () => {
@@ -166,7 +172,7 @@ test('Should not trust an answer that lacks what it asked for', async () => {
 
 test('Should pass on why there is no token', async () => {
   const drive = createDrive({
-    fetch: async () => ({ status: 200, text: async () => '{}' }),
+    fetch: async () => ({ status: 200, headers: { get: () => null }, text: async () => '{}' }),
     api: API,
     token: async () => {
       throw googleError('expired')
@@ -249,4 +255,120 @@ test.each<[string, Answer]>([
 test.each(['rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED'])('Should try the versions of a file again later after %s', async (reason) => {
   const { drive } = setup(refused(reason))
   await expect(drive.revisions('file-1')).rejects.toSatisfy(failsWith('unavailable'))
+})
+
+const SESSION = `${API}/upload/session/abc`
+const STARTED = { status: 200, headers: { Location: SESSION } }
+const CHUNK = 4 * 1024 * 1024
+// 9 MB in which the first cut of 4 MiB falls in the middle of an "ñ", which takes two bytes.
+const BIG = 'ña'.repeat(3_000_000)
+const BIG_BYTES = new TextEncoder().encode(BIG)
+
+const joined = (bodies: (string | Uint8Array | undefined)[]): Uint8Array => {
+  const parts = bodies.map((body) => body as Uint8Array)
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.length
+  }
+  return all
+}
+
+test('Should still send a copy of up to 5 MB in one multipart request', async () => {
+  const { drive, asked, calls } = setup({ body: STORED })
+  expect(await drive.create('folder-1', 'a'.repeat(5_000_000), FILE.changedAt)).toEqual(FILE)
+  expect(calls).toHaveLength(1)
+  expect(asked().query.uploadType).toBe('multipart')
+  expect(typeof calls[0].body).toBe('string')
+})
+
+test('Should send a larger copy through a resumable upload, in parts of 4 MiB', async () => {
+  const total = BIG_BYTES.length
+  const { drive, asked, calls, tokens } = setup(
+    STARTED,
+    { status: 308, headers: { Range: `bytes=0-${CHUNK - 1}` } },
+    { status: 308, headers: { Range: `bytes=0-${2 * CHUNK - 1}` } },
+    { status: 200, body: STORED },
+  )
+  expect(await drive.create('folder-1', BIG, FILE.changedAt)).toEqual(FILE)
+  expect(calls).toHaveLength(4)
+  expect(asked()).toEqual({ method: 'POST', path: `${API}/upload/drive/v3/files`, query: { uploadType: 'resumable', fields: FIELDS } })
+  expect(calls[0].headers['X-Upload-Content-Length']).toBe(String(total))
+  expect(calls[0].headers['X-Upload-Content-Type']).toBe('application/json')
+  expect(JSON.parse(calls[0].body as string)).toEqual({
+    name: 'state.json',
+    parents: ['folder-1'],
+    mimeType: 'application/json',
+    modifiedTime: STORED.modifiedTime,
+  })
+  expect(calls.slice(1).map((call) => [call.method, call.url.href, call.headers['Content-Range']])).toEqual([
+    ['PUT', SESSION, `bytes 0-${CHUNK - 1}/${total}`],
+    ['PUT', SESSION, `bytes ${CHUNK}-${2 * CHUNK - 1}/${total}`],
+    ['PUT', SESSION, `bytes ${2 * CHUNK}-${total - 1}/${total}`],
+  ])
+  expect(Buffer.from(joined(calls.slice(1).map((call) => call.body))).equals(Buffer.from(BIG_BYTES))).toBe(true)
+  expect(new Set(tokens)).toEqual(new Set([false]))
+  expect(calls.every((call) => call.headers.Authorization === 'Bearer token')).toBe(true)
+})
+
+test('Should write a new version of a large file the same way', async () => {
+  const total = BIG_BYTES.length
+  const { drive, asked, calls } = setup(
+    STARTED,
+    { status: 308, headers: { Range: `bytes=0-${CHUNK - 1}` } },
+    { status: 308, headers: { Range: `bytes=0-${2 * CHUNK - 1}` } },
+    { status: 201, body: STORED },
+  )
+  expect(await drive.update('file-1', BIG, FILE.changedAt)).toEqual(FILE)
+  expect(asked()).toEqual({ method: 'PATCH', path: `${API}/upload/drive/v3/files/file-1`, query: { uploadType: 'resumable', fields: FIELDS } })
+  expect(JSON.parse(calls[0].body as string)).toEqual({ modifiedTime: STORED.modifiedTime })
+  expect(calls[3].headers['Content-Range']).toBe(`bytes ${2 * CHUNK}-${total - 1}/${total}`)
+})
+
+test('Should go on from where Drive says it got to', async () => {
+  const { drive, calls } = setup(STARTED, { status: 308, headers: { Range: 'bytes=0-1048575' } }, { status: 200, body: STORED })
+  await drive.update('file-1', BIG, FILE.changedAt)
+  expect(calls[2].headers['Content-Range']).toBe(`bytes 1048576-${1048576 + CHUNK - 1}/${BIG_BYTES.length}`)
+})
+
+test('Should give up when Drive takes nothing more of a part', async () => {
+  const same = { status: 308, headers: { Range: 'bytes=0-1048575' } }
+  const { drive, calls } = setup(STARTED, same, same, same)
+  await expect(drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('unavailable'))
+  expect(calls).toHaveLength(3)
+  const nothing = setup(STARTED, { status: 308 }, { status: 308 })
+  await expect(nothing.drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('unavailable'))
+  expect(nothing.calls).toHaveLength(2)
+})
+
+test('Should give up when Drive refuses to open the upload or answers something else', async () => {
+  await expect(setup({ status: 403 }).drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(setup({ status: 200 }).drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('unavailable'))
+  const refused = setup(STARTED, { status: 500 })
+  await expect(refused.drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('unavailable'))
+  expect(refused.calls).toHaveLength(2)
+})
+
+test('Should not send the copy or the token to a session on another site', async () => {
+  const { drive, calls } = setup({ status: 200, headers: { Location: 'https://evil.example/upload/session/abc' } }, { status: 200, body: STORED })
+  await expect(drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('unavailable'))
+  expect(calls).toHaveLength(1)
+})
+
+test('Should get a fresh token for a part Google refuses once', async () => {
+  const { drive, calls, tokens } = setup(STARTED, { status: 401 }, { status: 308, headers: { Range: `bytes=0-${CHUNK - 1}` } }, { status: 200, body: STORED })
+  await drive.update('file-1', BIG, FILE.changedAt)
+  expect(tokens).toEqual([false, false, true, false])
+  expect(calls.slice(1).map((call) => [call.headers.Authorization, call.headers['Content-Range']?.split('/')[0]])).toEqual([
+    ['Bearer token', 'bytes 0-4194303'],
+    ['Bearer new-token', 'bytes 0-4194303'],
+    ['Bearer token', 'bytes 4194304-8388607'],
+  ])
+})
+
+test('Should tell a lost connection in the middle of an upload', async () => {
+  const { drive, calls } = setup(STARTED, { fails: true })
+  await expect(drive.update('file-1', BIG, FILE.changedAt)).rejects.toSatisfy(failsWith('offline'))
+  expect(calls).toHaveLength(2)
 })

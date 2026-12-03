@@ -377,6 +377,57 @@ test('Should tell what Settings learns of Google Drive, and look again when a qu
   status.mockRestore()
 })
 
+test('Should keep Settings open and give the keyboard back when the backdrop of the revoke window is pressed', async () => {
+  const signedIn: GoogleStatus = {
+    configured: true,
+    email: 'ana@example.com',
+    sync: 'idle',
+    signInUrl: null,
+    lastSyncAt: '2026-11-27T14:05:00',
+    choice: null,
+    replacedRev: null,
+    replaced: null,
+    replacedAt: null,
+    otherDoji: null,
+  }
+  const http = createHttpClient()
+  const doji = { ...http, google: { ...http.google, status: vi.fn(async () => signedIn) } }
+  const noop = () => undefined
+  render(
+    <ThemeProvider theme={themes.midnight}>
+      <TopBar
+        symbol="AAPL"
+        timeframe="D"
+        theme="light"
+        indicators={DEFAULT_STATE.indicators}
+        notice={null}
+        onOpenSearch={noop}
+        onTimeframe={noop}
+        onTheme={noop}
+        onIndicators={noop}
+        chart={DEFAULT_STATE.chart}
+        onChart={noop}
+        onScreenshot={noop}
+        onExportConfig={noop}
+        onImportConfig={noop}
+        split
+        onSplit={noop}
+      />
+    </ThemeProvider>,
+    { wrapper: ({ children }) => <DojiProvider value={doji}>{children}</DojiProvider> },
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  await user.click(await screen.findByRole('button', { name: 'Revoke access…' }))
+  const backdrop = screen.getByRole('dialog', { name: 'Revoke access?' }).parentElement as HTMLElement
+  await user.click(screen.getByText('Revoke access?'))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  await user.click(backdrop)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Sign out of this computer' })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke access…' }))
+})
+
 const configFile = (content: unknown, name = 'mi-config.json'): File =>
   new File([typeof content === 'string' ? content : JSON.stringify(content)], name, { type: 'application/json' })
 
@@ -948,6 +999,22 @@ test('Should open the menu of the account from the words too, and close it from 
   await user.click(word() as HTMLElement)
   expect(control.getAttribute('aria-expanded')).toBe('false')
   expect(menuTitle()).toBeNull()
+})
+
+test('Should keep the menu of the account open while the revoke window closes with Escape or a click beside it', async () => {
+  const { user } = withAccount({ status: SYNCED })
+  const control = named('Google Drive: synced, ana@example.com')
+  await user.click(control)
+  await user.click(await screen.findByRole('button', { name: 'Revoke access…' }))
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(named('Sign out of this computer')).toBeTruthy()
+  expect(document.activeElement).toBe(named('Revoke access…'))
+  await user.click(named('Revoke access…'))
+  await user.click(screen.getByRole('dialog', { name: 'Revoke access?' }).parentElement as HTMLElement)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(named('Sign out of this computer')).toBeTruthy()
+  expect(document.activeElement).toBe(named('Revoke access…'))
 })
 
 test('Should give the focus back to the control on Escape, and close on a press elsewhere', async () => {

@@ -16,12 +16,23 @@ export type MemorySocket = {
   emit: (type: 'open' | 'message' | 'close' | 'error', event?: SocketEvent) => void
 }
 
-export const answerOf = (content: unknown, status = 200, type = 'application/json'): HttpAnswer => {
+export const answerOf = (
+  content: unknown,
+  status = 200,
+  type = 'application/json',
+  headers: Record<string, string> = {},
+): HttpAnswer => {
   const bytes = content instanceof Uint8Array ? content : new TextEncoder().encode(JSON.stringify(content))
   const text = new TextDecoder().decode(bytes)
   return {
     status,
-    headers: { get: (name) => (name.toLowerCase() === 'content-type' ? type : null) },
+    headers: {
+      get: (name) => {
+        const key = name.toLowerCase()
+        if (key === 'content-type') return type
+        return Object.entries(headers).find(([header]) => header.toLowerCase() === key)?.[1] ?? null
+      },
+    },
     json: async () => JSON.parse(text),
     text: async () => text,
     arrayBuffer: async () => new Uint8Array(bytes).buffer,

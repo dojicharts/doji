@@ -688,7 +688,8 @@ export const Ok = styled(ActionButton)`
   padding: 0 12px;
 `
 
-export const AccountAction = styled(MenuAction)<{ $muted?: boolean; $danger?: boolean; $wideOnly?: boolean }>`
+export const AccountAction = styled(MenuAction)<{ $muted?: boolean; $danger?: boolean; $wideOnly?: boolean; $small?: boolean }>`
+  ${(props) => props.$small && 'font-size: 12px;'}
   color: ${(props) => (props.$danger ? props.theme.ui.down : props.$muted ? props.theme.ui.textMuted : props.theme.ui.text)};
 
   &[aria-disabled='true'] {

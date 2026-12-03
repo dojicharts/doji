@@ -258,7 +258,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await screen.findByText(notice)
     await test.user.click(screen.getByRole('button', { name: 'Settings' }))
     const drive = await driveSettings()
-    await test.user.click(await drive.findByRole('button', { name: 'Sign out' }))
+    await test.user.click(await drive.findByRole('button', { name: 'Sign out of this computer' }))
     await drive.findByRole('button', { name: 'Sign in with Google' })
     await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
   })

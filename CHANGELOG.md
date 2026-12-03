@@ -6,6 +6,8 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- En el menú de la cuenta y en "Settings", "Sign out of this computer" cierra la sesión de Google Drive solo en ese ordenador: los demás siguen sincronizando. Para quitar a doji el permiso en todos está "Revoke access…", que pregunta antes.
+- Una configuración de más de 5 MB ya se guarda en Google Drive y se trae de allí.
 - Primera versión de la app de escritorio: abre doji en su propia ventana, sin Node ni terminal. Aún no hay instaladores: por ahora hay que compilarla.
 - Con Google Drive y todos tus ordenadores actualizados, doji intenta juntar lo que cambias en cada uno (por ejemplo, una nota en uno y una bandera en otro) en vez de quedarse con una sola copia entera; y si en Drive vuelves a una versión anterior, se queda esa en todos.
 - Un ordenador sin configuración ya no sube nada a Drive hasta que cambias algo en él.

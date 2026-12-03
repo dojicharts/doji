@@ -2,9 +2,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { type ServerResponse, createServer } from 'node:http'
+import { type IncomingHttpHeaders, type ServerResponse, createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { type Page, type Route, chromium } from 'playwright-core'
+import { driveTextOf } from '../packages/core/googleSync'
 import { dayInZone, mondayOf } from '../packages/shared/dates'
 import { sessionDayOf, tradesOnWeekends } from '../packages/shared/indicatorAlerts'
 import { symbolsOf } from '../packages/shared/listItems'
@@ -34,6 +35,12 @@ let googleDown = false
 let googleReturns: 'code' | 'denied' | 'error' = 'code'
 let tokenDown = false
 let driveText: string | null = null
+// The tokens Google was asked to revoke, in order.
+const revokedTokens: string[] = []
+// A copy over 5 MB goes up in parts to a session that Drive opens: what has come of it, and how many parts in all.
+let resumableParts: Buffer[] | null = null
+let resumableSize = 0
+let resumableChunks = 0
 const driveFile = () => ({
   id: 'file',
   md5Checksum: createHash('md5').update(driveText ?? '').digest('hex'),
@@ -42,7 +49,9 @@ const driveFile = () => ({
 })
 const GOOGLE_PATH = /^\/(token$|revoke$|o\/oauth2\/|drive\/|upload\/)/
 // Google and its Drive, as far as signing in and syncing go.
-const answerAsGoogle = (asked: URL, method: string | undefined, body: string, res: ServerResponse): void => {
+const answerAsGoogle = (asked: URL, request: { method?: string; headers: IncomingHttpHeaders }, raw: Buffer, res: ServerResponse): void => {
+  const { method } = request
+  const body = raw.toString('utf8')
   const send = (text: string, status = 200): void => {
     res.writeHead(status, { 'Content-Type': 'application/json' })
     res.end(text)
@@ -50,7 +59,10 @@ const answerAsGoogle = (asked: URL, method: string | undefined, body: string, re
   const reply = (answer: unknown, status?: number): void => send(JSON.stringify(answer), status)
   const { pathname, searchParams } = asked
   if (pathname === '/token') return reply({ access_token: 'access', expires_in: 3600, refresh_token: 'refresh' })
-  if (pathname === '/revoke') return reply({})
+  if (pathname === '/revoke') {
+    revokedTokens.push(new URLSearchParams(body).get('token') ?? '')
+    return reply({})
+  }
   if (pathname.startsWith('/o/oauth2/')) {
     // The person answers at once, and Google sends the tab back to doji.
     const back = new URL(searchParams.get('redirect_uri') ?? '')
@@ -61,6 +73,30 @@ const answerAsGoogle = (asked: URL, method: string | undefined, body: string, re
     return
   }
   if (pathname === '/drive/v3/about') return reply({ user: { emailAddress: FAKE_EMAIL } })
+  if (pathname.startsWith('/upload/session/') && method === 'PUT') {
+    const held = (resumableParts ?? []).reduce((sum, part) => sum + part.length, 0)
+    const [, from, to, total] = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(request.headers['content-range'])) ?? []
+    if (!resumableParts || Number(from) !== held || Number(to) - Number(from) + 1 !== raw.length || Number(total) !== resumableSize) {
+      return reply({}, 400)
+    }
+    resumableChunks += 1
+    resumableParts.push(raw)
+    if (held + raw.length < resumableSize) {
+      res.writeHead(308, { Range: `bytes=0-${held + raw.length - 1}` })
+      res.end()
+      return
+    }
+    driveText = Buffer.concat(resumableParts).toString('utf8')
+    resumableParts = null
+    return reply(driveFile())
+  }
+  if (pathname.startsWith('/upload/') && searchParams.get('uploadType') === 'resumable') {
+    resumableParts = []
+    resumableSize = Number(request.headers['x-upload-content-length'])
+    res.writeHead(200, { Location: `http://127.0.0.1:${FAKE_TELEGRAM_PORT}/upload/session/1` })
+    res.end()
+    return
+  }
   if (pathname.startsWith('/upload/')) {
     driveText = /\r\nContent-Type: application\/json\r\n\r\n([\s\S]*)\r\n--[\w-]+--\r\n$/.exec(body)?.[1] ?? null
     return driveText === null ? reply({}, 400) : reply(driveFile())
@@ -111,7 +147,7 @@ const fakeTelegram = createServer((req, res) => {
     const asked = new URL(req.url ?? '/', `http://127.0.0.1:${FAKE_TELEGRAM_PORT}`)
     if (GOOGLE_PATH.test(asked.pathname)) {
       if (googleDown || (tokenDown && asked.pathname === '/token')) return void req.socket.destroy()
-      return answerAsGoogle(asked, req.method, Buffer.concat(chunks).toString('utf8'), res)
+      return answerAsGoogle(asked, req, Buffer.concat(chunks), res)
     }
     res.writeHead(404)
     res.end()
@@ -150,8 +186,9 @@ page.on('pageerror', (error) => pageErrors.push(`[paso ${stepNumber}] ${error.me
 page.on('console', (message) => {
   const expectedConflict = message.text().includes('409 (Conflict)') && message.location().url.endsWith('/api/state')
   const missingLogo = message.text().includes('404 (Not Found)') && message.location().url.includes('/api/logo?')
+  const revokeRefused = googleDown && message.text().includes('502 (Bad Gateway)') && message.location().url.endsWith('/api/google/revoke')
   const downQuotes = quotesAreDown && message.text().includes('502 (Bad Gateway)') && message.location().url.includes('/api/quotes?')
-  if (message.type() === 'error' && !expectedConflict && !missingLogo && !downQuotes) {
+  if (message.type() === 'error' && !expectedConflict && !missingLogo && !downQuotes && !revokeRefused) {
     pageErrors.push(`[paso ${stepNumber}] ${message.text()} ${message.location().url}`)
   }
 })
@@ -2706,7 +2743,96 @@ await step('las acciones de Google en Settings no pierden el teclado y «Offline
   // doji tries again on its own half a minute later: asking for it here saves the wait. Settings stays open.
   await fetch(`${url}/api/google/sync`, { method: 'POST' })
   await sync.filter({ hasText: 'Synced ·' }).waitFor({ timeout: 8000 })
-  await driveButton('Sign out').press('Enter')
+  await driveButton('Sign out of this computer').press('Enter')
+  await keyboardOn('Sign in with Google')
+  check(revokedTokens.length === 0, 'cerrar sesión en este ordenador avisó a Google')
+  await page.keyboard.press('Escape')
+  await page.getByText('Google Drive', { exact: true }).waitFor({ state: 'detached', timeout: 3000 })
+})
+
+// Signs in through Settings, as a person does, and leaves Settings open on the signed-in account.
+const signInThroughSettings = async (): Promise<void> => {
+  await askToSignIn()
+  await button('Settings').press('Enter')
+  await driveButton('Cancel').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await signInWith('Sign in with Google')
+  await button('Settings').press('Enter')
+  await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 8000 })
+}
+
+await step('retirar el permiso pide confirmación y no cierra la sesión si Google no responde', async () => {
+  await signInThroughSettings()
+  const dialog = page.getByRole('dialog', { name: 'Revoke access?' })
+  await driveButton('Revoke access…').press('Enter')
+  await dialog.waitFor({ timeout: 3000 })
+  await keyboardOn('Cancel')
+  await shot('retirar-permiso-ventana')
+  // Escape closes only the window: Settings stays open and the keyboard goes back to where it was.
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached', timeout: 3000 })
+  await driveButton('Sign out of this computer').waitFor({ timeout: 3000 })
+  await keyboardOn('Revoke access…')
+  // A click on the dark backdrop closes only the window too.
+  await driveButton('Revoke access…').press('Enter')
+  await dialog.waitFor({ timeout: 3000 })
+  await page.mouse.click(20, 20)
+  await dialog.waitFor({ state: 'detached', timeout: 3000 })
+  await driveButton('Sign out of this computer').waitFor({ timeout: 3000 })
+  await keyboardOn('Revoke access…')
+  check(revokedTokens.length === 0, 'cancelar avisó a Google')
+  googleDown = true
+  await driveButton('Revoke access…').press('Enter')
+  await dialog.getByRole('button', { name: 'Revoke access', exact: true }).press('Enter')
+  await page.getByText('Could not reach Google, so doji still has access to your Google Drive. Try again.').waitFor({ timeout: 8000 })
+  await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 3000 })
+  googleDown = false
+  // doji looks at Drive again on its own half a minute later: asking for it here saves the wait.
+  await fetch(`${url}/api/google/sync`, { method: 'POST' })
+  await drivePart().getByRole('status').filter({ hasText: 'Synced ·' }).waitFor({ timeout: 8000 })
+  await driveButton('Revoke access…').press('Enter')
+  await dialog.getByRole('button', { name: 'Revoke access', exact: true }).press('Enter')
+  await keyboardOn('Sign in with Google')
+  check(revokedTokens.join() === 'refresh', `Google no recibió el token que debía retirar: ${revokedTokens.join()}`)
+  const { email } = (await (await fetch(`${url}/api/google`)).json()) as { email: string | null }
+  check(email === null, `quedó una sesión de Google iniciada: ${email}`)
+  await page.keyboard.press('Escape')
+  await page.getByText('Google Drive', { exact: true }).waitFor({ state: 'detached', timeout: 3000 })
+})
+
+await step('una configuración de más de 5 MB se sube a Drive y se trae de allí', async () => {
+  const before = await savedState()
+  const big = Object.fromEntries(Array.from({ length: 700 }, (_, index) => [`N${index}`, 'ñ'.repeat(5000)]))
+  check((await replaceState({ ...before, notes: big })).ok, 'no se pudo guardar la configuración de más de 5 MB')
+  // Drive still holds the settings of the earlier steps, which differ from these: signing in asks which to keep.
+  const question = page.getByRole('dialog', { name: 'Which settings do you want to keep?' })
+  await askToSignIn()
+  await button('Settings').press('Enter')
+  await driveButton('Cancel').press('Enter')
+  await keyboardOn('Sign in with Google')
+  await driveButton('Sign in with Google').press('Enter')
+  await question.waitFor({ timeout: 15_000 })
+  await question.getByRole('button', { name: "Keep this computer's" }).press('Enter')
+  await question.waitFor({ state: 'detached', timeout: 8000 })
+  await page.getByRole('button', { name: `Google Drive: synced, ${FAKE_EMAIL}`, exact: true }).waitFor({ timeout: 30_000 })
+  const saved = (await (await fetch(`${url}/api/google/sync`, { method: 'POST' })).json()) as { sync: string }
+  check(saved.sync === 'idle', `no terminó de sincronizar: ${saved.sync}`)
+  const uploaded = JSON.parse(driveText ?? '{}') as { notes?: Record<string, string> }
+  check(Object.keys(uploaded.notes ?? {}).length === 700, 'Drive no recibió las 700 notas')
+  check(resumableChunks >= 2, `la copia no subió por partes: ${resumableChunks}`)
+  // Another computer changed one note and Drive now holds that copy.
+  const otherNote = 'é'.repeat(5000)
+  driveText = driveTextOf({ ...before, notes: { ...big, N0: otherNote } })
+  await fetch(`${url}/api/google/sync`, { method: 'POST' })
+  check((await savedState()).notes.N0 === otherNote, 'la copia grande de Drive no se trajo')
+  await page.reload()
+  await waitForChart()
+  // What the next steps expect: the settings as they were, and no one signed in.
+  check((await replaceState({ ...(await savedState()), notes: before.notes })).ok, 'no se pudieron retirar las notas grandes')
+  await page.reload()
+  await waitForChart()
+  await button('Settings').press('Enter')
+  await driveButton('Sign out of this computer').press('Enter')
   await keyboardOn('Sign in with Google')
   await page.keyboard.press('Escape')
   await page.getByText('Google Drive', { exact: true }).waitFor({ state: 'detached', timeout: 3000 })
@@ -2781,7 +2907,7 @@ await step('la cuenta de Google y su estado en la barra, en ancho y estrecho', a
   // With no menu open, and nothing pressed: the page looks every ten seconds while Drive is offline.
   await synced.waitFor({ timeout: 15_000 })
   await synced.press('Enter')
-  await driveButton('Sign out').press('Enter')
+  await driveButton('Sign out of this computer').press('Enter')
   await keyboardOn('Sign in with Google')
   await page.keyboard.press('Escape')
 

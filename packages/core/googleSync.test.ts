@@ -9,6 +9,7 @@ import { type AppState, DEFAULT_STATE, type HorizontalLine, type StateProblem } 
 import { createAlertMonitor } from './alertMonitor'
 import { type GoogleAuth, type GoogleErrorKind, googleError, isGoogleError } from './googleAuth'
 import type { Drive, DriveFile } from './googleDrive'
+import { missingSecret } from './secrets'
 import { createNodeFiles } from '../../apps/server/node/files'
 import { type LocalStateFile, type SaveOutcome, createStateStore, unreadableState } from './stateStore'
 import { createGoogleSync, decideSync, driveTextOf, hashOf, summaryOf, trackSaves } from './googleSync'
@@ -36,7 +37,7 @@ type StoredFile = { id: string; folderId: string; text: string; changedAt: numbe
 
 const fakeGoogle = () => {
   // `noHistory`: the versions of a file cannot be told. `historyFrom`: how many of the oldest ones Drive no longer lists.
-  const box = { down: null as GoogleErrorKind | null, expired: false, email: 'ana@example.com', checksum: '', noHistory: false, historyFrom: 0 }
+  const box = { down: null as GoogleErrorKind | null, expired: false, email: 'ana@example.com', checksum: '', noHistory: false, historyFrom: 0, revokeDown: null as GoogleErrorKind | null }
   const folders: string[] = []
   const files: StoredFile[] = []
   const uploads: string[] = []
@@ -147,8 +148,11 @@ const fakeAuth = (google: Google, clock: { at: number }) => {
       if (google.box.expired) throw googleError('expired')
       return { accessToken: 'access-secret-2', expiresAt: clock.at + 60 * MINUTE }
     },
+    // As Google: taking a token away takes the access of the whole account, so no other computer gets a new access token.
     revoke: async (token) => {
+      if (google.box.revokeDown) throw googleError(google.box.revokeDown)
       google.revoked.push(token)
+      google.box.expired = true
     },
   }
   return {
@@ -234,7 +238,7 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
           account.failReads -= 1
           throw new Error('cannot read')
         }
-        if (account.saved === null) throw new Error('no file')
+        if (account.saved === null) throw missingSecret('google')
         return account.saved
       },
       save: async (data) => {
@@ -1119,17 +1123,86 @@ test('Should tell of nobody when signing out while the sign-in is being written 
   expect(pc.account.saved).toBeNull()
 })
 
-test('Should revoke the sign-in and forget it on sign-out, leaving the file in Drive', async () => {
+test('Should forget the sign-in of this computer on sign-out without telling Google, leaving the file in Drive', async () => {
   const { google, pc } = await synced()
   await pc.sync.start()
   expect(await pc.sync.signOut()).toMatchObject({ sync: 'signedOut', email: null, lastSyncAt: null, replacedRev: null })
-  expect(google.revoked).toEqual(['refresh-secret'])
+  expect(google.revoked).toEqual([])
   expect(pc.account.saved).toBeNull()
+  expect(pc.base.saved).toBeNull()
   expect(google.stored()).toBe(driveTextOf(stateWith('KO')))
   expect(pc.delays()).toEqual([])
   pc.edit('MSFT')
   await pc.fire(3_000)
   expect(google.uploads).toEqual([])
+  expect(pc.account.saved).toBeNull()
+})
+
+// Two computers with the same account, both signed in.
+const twoComputers = async () => {
+  const { google, pc: pcA } = await synced()
+  const pcB = computer(google, stateWith('KO'))
+  await pcB.signIn()
+  google.uploads.splice(0)
+  return { google, pcA, pcB }
+}
+
+test('Should leave the other computers syncing when one signs out', async () => {
+  const { google, pcA, pcB } = await twoComputers()
+  await pcA.sync.signOut()
+  expect(google.revoked).toEqual([])
+  pcB.edit('MSFT')
+  await pcB.fire(3_000)
+  expect(google.uploads).toEqual([driveTextOf(stateWith('MSFT'))])
+  // Its access token runs out and it asks for another.
+  const before = google.refreshes.length
+  pcB.clock.at += 61 * MINUTE
+  expect(await pcB.sync.syncNow()).toMatchObject({ sync: 'idle', email: 'ana@example.com' })
+  expect(google.refreshes.length).toBeGreaterThan(before)
+})
+
+test('Should revoke access for every computer, telling Google first', async () => {
+  const { google, pcA, pcB } = await twoComputers()
+  expect(await pcA.sync.revokeAccess()).toMatchObject({ sync: 'signedOut', email: null })
+  expect(google.revoked).toEqual(['refresh-secret'])
+  expect(pcA.account.saved).toBeNull()
+  expect(pcA.base.saved).toBeNull()
+  pcB.clock.at += 61 * MINUTE
+  expect(await pcB.sync.syncNow()).toMatchObject({ sync: 'expired', email: 'ana@example.com' })
+  expect(pcB.local.state?.symbol).toBe('KO')
+})
+
+test('Should stay signed in when Google cannot be told to revoke', async () => {
+  const { google, pc } = await synced()
+  google.box.revokeDown = 'offline'
+  await expect(pc.sync.revokeAccess()).rejects.toSatisfy((error: unknown) => isGoogleError(error) && error.kind === 'offline')
+  expect(pc.account.saved).toMatchObject({ email: 'ana@example.com', refreshToken: 'refresh-secret' })
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle', email: 'ana@example.com' })
+  expect(google.box.expired).toBe(false)
+  pc.edit('MSFT')
+  await pc.fire(3_000)
+  expect(google.uploads).toEqual([driveTextOf(stateWith('MSFT'))])
+})
+
+test('Should not revoke when the sign-in record cannot be read', async () => {
+  const { google, pc } = await synced()
+  pc.account.failReads = 1
+  await expect(pc.sync.revokeAccess()).rejects.toThrow('cannot read')
+  expect(google.revoked).toEqual([])
+  expect(pc.account.saved).not.toBeNull()
+  expect(await pc.sync.status()).toMatchObject({ sync: 'idle' })
+})
+
+test('Should only sign out when there is no sign-in record at all', async () => {
+  const pc = computer(fakeGoogle(), stateWith('KO'))
+  expect(await pc.sync.revokeAccess()).toMatchObject({ sync: 'signedOut', email: null })
+  expect(pc.account.saved).toBeNull()
+})
+
+test('Should only sign out when there is no sign-in left to revoke', async () => {
+  const { google, pc } = await expired()
+  expect(await pc.sync.revokeAccess()).toMatchObject({ sync: 'signedOut' })
+  expect(google.revoked).toEqual([])
   expect(pc.account.saved).toBeNull()
 })
 

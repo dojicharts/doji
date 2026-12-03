@@ -33,7 +33,8 @@ export type SecretRecord = {
 // Keys and sessions, each kept apart from the settings and from the other files.
 export type Secrets = (name: SecretName) => SecretRecord
 
-export type HttpRequest = { method?: string; headers?: Record<string, string>; body?: string }
+// The parts of an upload to Drive go as bytes, so a cut never falls inside a character.
+export type HttpRequest = { method?: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> }
 
 export type HttpAnswer = {
   status: number

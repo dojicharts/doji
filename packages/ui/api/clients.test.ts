@@ -58,6 +58,10 @@ const alert = (id: string): AlertEvent => ({
   text: null,
 })
 
+// Over 5 MB in UTF-8: 700 notes of 5000 "ñ".
+const BIG_NOTES = Object.fromEntries(Array.from({ length: 700 }, (_, index) => [`N${index}`, 'ñ'.repeat(5000)]))
+const BIG: AppState = { ...DEFAULT_STATE, notes: BIG_NOTES }
+
 const symbols = (count: number): string[] => Array.from({ length: count }, (_, index) => `S${index}`)
 
 describe.each(CONNECTIONS)('%s', (way, connect) => {
@@ -262,6 +266,34 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(await client.google.choose('local', asking.choice?.id ?? '')).toMatchObject({ sync: 'idle', choice: null })
     expect((await client.getState()).notes.KO).toBe('from here')
     expect(await client.google.signOut()).toMatchObject({ sync: 'signedOut', email: null })
+  })
+
+  test('Should revoke access to Google Drive', async () => {
+    const { client, doji } = await setup({ driveHolds: { ...DEFAULT_STATE, symbol: 'KO' } })
+    const { url } = await client.google.signIn()
+    await doji.finishSignIn(new URLSearchParams({ state: new URL(url).searchParams.get('state') ?? '', code: 'code' }))
+    expect(await client.google.status()).toMatchObject({ email: GOOGLE_EMAIL })
+    expect(await client.google.revokeAccess()).toMatchObject({ sync: 'signedOut', email: null })
+    expect(await client.google.status()).toMatchObject({ sync: 'signedOut', email: null })
+  })
+
+  test('Should sync settings of more than 5 MB with Google Drive both ways', async () => {
+    const { client, doji, google } = await setup()
+    expect(await client.putState(BIG)).toMatchObject({ kind: 'saved' })
+    expect(Object.keys((await client.getState()).notes)).toHaveLength(700)
+    const { url } = await client.google.signIn()
+    await doji.finishSignIn(new URLSearchParams({ state: new URL(url).searchParams.get('state') ?? '', code: 'code' }))
+    await client.google.syncNow()
+    expect(JSON.parse(google.text() ?? '{}')).toMatchObject({ notes: BIG_NOTES })
+    expect(google.chunks()).toBeGreaterThanOrEqual(2)
+    expect(google.multiparts()).toBe(0)
+
+    // Another computer that has nothing yet and signs in to the account.
+    const other = await setup({ driveHolds: BIG })
+    const arrived = await other.client.google.signIn()
+    await other.doji.finishSignIn(new URLSearchParams({ state: new URL(arrived.url).searchParams.get('state') ?? '', code: 'code' }))
+    await other.client.google.syncNow()
+    expect(await other.client.getState()).toMatchObject({ notes: BIG_NOTES })
   })
 
   // Reads the prices a client is told, once doji has been asked for them.
