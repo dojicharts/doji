@@ -155,6 +155,9 @@ const OTHER_DOJI_SHOWN_MS = 14 * 24 * 60 * 60_000
 // Runs of doji, and copies of an earlier one, that a copy names at most. One left out costs a question.
 const MAX_RUNS = 500
 const MAX_UNTOLD = 100
+// Copies it is built on that a copy names at most, each by the start of its checksum. One further back costs a question.
+const MAX_BUILT_ON = 500
+const CHECKSUM_DIGITS = 12
 // Looks begun again because Drive changed while its copy was being read.
 const LOOK_TRIES = 3
 // Recorded in place of a lineage when this computer had no settings. doji gives no file this one.
@@ -257,20 +260,33 @@ const hashOfDoc = (doc: StateDoc): string => hashOf(driveTextOf(normalizeState(d
 type Read = Held & { doc: StateDoc; made: Made | null }
 
 // The copies of Drive this computer's settings come from: those kept here, and the uploads that went into them.
-type Line = { current: Read; before: Read | null; seen: Map<string, number>; untold: string[] }
+type Line = {
+  current: Read
+  before: Read | null
+  seen: Map<string, number>
+  steps: Map<string, number>
+  untold: string[]
+  cut: number | undefined
+}
 
 const readOf = (held: Held): Read[] => {
   const copy = driveCopyFrom(held.text)
   return copy ? [{ ...held, doc: { holds: copy.doc.holds, fields: completeFields(copy.doc) }, made: copy.made }] : []
 }
 
-// The last upload of each run in any of them, in the order the runs first appear.
+// The highest number of each run in any of them, in the order the runs first appear.
 const latestOf = (...several: Map<string, number>[]): Map<string, number> => {
   const latest = new Map<string, number>()
-  for (const uploads of several) {
-    for (const [run, upload] of uploads) latest.set(run, Math.max(upload, latest.get(run) ?? 0))
+  for (const numbers of several) {
+    for (const [run, number] of numbers) latest.set(run, Math.max(number, latest.get(run) ?? 0))
   }
   return latest
+}
+
+// The highest of those that are told, if any is.
+const highestOf = (...numbers: (number | undefined)[]): number | undefined => {
+  const told = numbers.filter((number) => number !== undefined)
+  return told.length > 0 ? Math.max(...told) : undefined
 }
 
 // Kept copies of another moment than the last sync, as when their file could not be written, say nothing about it.
@@ -279,8 +295,9 @@ const lineOf = (copies: SyncedCopies | null, syncedHash: string): Line | null =>
   if (!current || ![current.hash, before?.hash].includes(syncedHash)) return null
   const kept = before ? [current, before] : [current]
   const seen = latestOf(...kept.map(({ made }) => made?.seen ?? new Map()))
+  const steps = latestOf(...kept.map(({ made }) => made?.steps ?? new Map()))
   const untold = [...new Set(kept.flatMap(({ hash, made }) => made?.untold ?? [hash]))]
-  return { current, before, seen, untold }
+  return { current, before, seen, steps, untold, cut: highestOf(...kept.map(({ made }) => made?.cut)) }
 }
 
 const numberOf = ({ by, seen }: Made): number => seen.get(by) ?? 0
@@ -291,14 +308,60 @@ const includes = (seen: Map<string, number>, made: Made): boolean => (seen.get(m
 const comesFrom = (theirs: Made, { hash, made }: Read): boolean =>
   made ? includes(theirs.seen, made) : theirs.untold.includes(hash)
 
-// What both sides come from. Null when nothing tells, so that neither can be merged into the other.
-const baseOf = (
+const shortOf = (hash: string): string => hash.slice(0, CHECKSUM_DIGITS)
+
+// Whether theirs has the settings of this copy. The uploads it names do not say: who writes over a version put back names
+// too those it had seen, which that version does not come from.
+const isBuiltOn = (theirs: Made, { hash }: Read): boolean => theirs.builtOn.includes(shortOf(hash))
+
+// What a copy written over `under` is built on, where `from` is what that one says, and `back` a copy merged back into it.
+const builtOnOf = (under: string | undefined, from: Made | null | undefined, back: Read | null): string[] => {
+  const latest = [under, back?.hash].flatMap((hash) => (hash === undefined ? [] : [shortOf(hash)]))
+  return [...new Set([...latest, ...(from?.builtOn ?? []), ...(back?.made?.builtOn ?? [])])].slice(0, MAX_BUILT_ON)
+}
+
+// Whether their copy may come from this one and not name its run: left out for being among the oldest.
+const mayLack = (theirs: Made, { made }: Read): boolean =>
+  made !== null && theirs.cut !== undefined && !theirs.seen.has(made.by) && (made.steps.get(made.by) ?? 0) <= theirs.cut
+
+// What happened in Drive after the last copy kept here.
+type After = 'putBack' | 'overwritten' | 'unknown'
+
+// By the checksums of the history of the file, oldest first. `mine` is that of the last copy kept here, `older` that of
+// the one before it, `unstamped` those of copies of an earlier doji, and `sameFile` whether the file is still the one
+// this computer knows.
+const judged = (
+  history: string[] | null,
+  mine: string,
+  older: string | undefined,
+  unstamped: Set<string>,
+  sameFile: boolean,
+): After => {
+  if (!history) return 'unknown'
+  const at = history.lastIndexOf(mine)
+  // This doji never uploads the same text twice, so one that comes again was put back, unless an earlier doji wrote it:
+  // that one may well write it once more. Drive drops the oldest versions first: when it no longer lists ours, all it
+  // does list came later.
+  const putBack = history.some(
+    (hash, index) => index > at && !unstamped.has(hash) && (history.indexOf(hash) < index || (at >= 0 && hash === older)),
+  )
+  if (putBack) return 'putBack'
+  // A version put back after the copy before ours, as it first was, is surely listed only while that copy is.
+  const whole = at >= 0 && (older === undefined || history.includes(older))
+  // Only doji creates a file it can see, so one created again went over whatever the lost one held.
+  return whole || !sameFile ? 'overwritten' : 'unknown'
+}
+
+// What both sides come from. Null when nothing tells, so that neither can be merged into the other. `since` is asked only
+// when their copy was made without the last one kept here.
+const baseOf = async (
   theirs: DriveCopy,
   remoteHash: string,
   synced: NonNullable<SyncSides['synced']>,
   mine: { doc: StateDoc; hash: string },
   line: Line | null,
-): StateDoc | null => {
+  since: (line: Line, theirsUntold: string[]) => Promise<After>,
+): Promise<StateDoc | null> => {
   if (remoteHash === synced.remote) return theirs.doc
   const unchanged = mine.hash === synced.local || mine.hash === synced.remote ? mine.doc : null
   const latest = line ? line.current.doc : unchanged
@@ -312,11 +375,18 @@ const baseOf = (
   }
   // Also a copy already taken in here, which someone put back.
   if (line && (comesFrom(made, line.current) || includes(line.seen, made))) return latest
-  // Whoever wrote theirs had not seen what came after this copy, which is then ours to bring back. Not so if theirs
-  // went over a copy of an earlier doji since, or over this very one when it is such a copy: that doji may have seen it,
-  // and removed it.
-  const before = line?.before
-  if (before && before.made?.overEarlier === made.overEarlier && comesFrom(made, before)) return before.doc
+  if (line) {
+    const after = await since(line, made.untold)
+    // Someone went back to an earlier version after our last copy: theirs stands, as when it is that very copy.
+    if (after === 'putBack') return latest
+    // Whoever wrote theirs had not seen what came after the copy before our last one, which is then ours to bring back:
+    // only if theirs is built on that copy, the history shows nothing was put back, and our last one cannot be among
+    // those theirs left out. Not so either if theirs went over a copy of an earlier doji since, or over this very one
+    // when it is such a copy: that doji may have seen it, and removed it.
+    const { current, before } = line
+    const unseen = before && after === 'overwritten' && !mayLack(made, current)
+    if (unseen && before.made?.overEarlier === made.overEarlier && isBuiltOn(made, before)) return before.doc
+  }
   // Made without seeing them, unless a copy of an earlier doji came in between, and that one tells nothing.
   const [untold] = made.untold
   return untold !== undefined && !line?.untold.includes(untold) ? latest : null
@@ -356,6 +426,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   const newRun = (): string => newId().slice(-12)
   let run = newRun()
   let uploads = 0
+  // The step of the latest upload from here, which the next one comes after even if nothing else tells.
+  let lastStep = 0
   // The generation of the sign-in in force. Signing out moves past it at once, so no look starts until the next one.
   let session = 0
   let access: AccessToken | null = null
@@ -492,8 +564,8 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return remember(mine, { otherWriter, otherDojiAt }).catch(() => undefined)
   }
 
-  // `line` is what the settings of this computer come from, and `over` the copy written over, when its settings were
-  // read.
+  // `line` is what the settings of this computer come from, `over` the copy written over, when its settings were read,
+  // and `back` one of this computer that the other had not seen, whose changes are merged into these settings.
   const upload = async (
     drive: Drive,
     mine: number,
@@ -502,6 +574,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     local: Uploading,
     line: Line | null,
     over?: DriveCopy,
+    back: Read | null = null,
   ) => {
     if (mine !== generation) return false
     uploads += 1
@@ -509,11 +582,22 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     const overUntold = file && over && !over.made ? [file.hash] : (over?.made?.untold ?? [])
     // What the copy is made from: the one written over, or where there is none to read, the last one synced here.
     const from = over ?? line?.current
+    const under = over ? file?.hash : line?.current.hash
+    const steps = latestOf(over?.made?.steps ?? new Map(), line?.steps ?? new Map())
+    const inherited = highestOf(over?.made?.cut, line?.cut)
+    lastStep = Math.max(lastStep, inherited ?? 0, ...steps.values()) + 1
+    steps.set(run, lastStep)
+    // The runs with the latest uploads are named, so that a copy can tell how recent any it leaves out may be.
+    const stepOf = (name: string): number => steps.get(name) ?? 0
+    const ranked = [...seen].sort(([a], [b]) => stepOf(b) - stepOf(a))
     const made: Made = {
       by: run,
-      seen: new Map([...seen].slice(0, MAX_RUNS)),
+      seen: new Map(ranked.slice(0, MAX_RUNS)),
+      steps,
+      builtOn: builtOnOf(under, from?.made, back),
       untold: [...new Set([...overUntold, ...(line?.untold ?? [])])].slice(0, MAX_UNTOLD),
       overEarlier: from && !from.made ? `${run} ${uploads}` : from?.made?.overEarlier,
+      cut: highestOf(inherited, ...ranked.slice(MAX_RUNS).map(([name]) => stepOf(name))),
     }
     const text = driveFileText(doc, deps.version, made)
     moves()
@@ -582,6 +666,20 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return true
   }
 
+  // What the history of the file in Drive says. Null when Drive has changed since the file was looked at.
+  const sinceKept = async (
+    drive: Drive,
+    file: DriveFile,
+    line: Line,
+    theirsUntold: string[],
+    sameFile: boolean,
+  ): Promise<After | null> => {
+    const history = await drive.revisions(file.id)
+    // One that does not end in the copy looked at says nothing about it.
+    if (history && history.at(-1) !== file.hash) return (await drive.fileInfo(file.id))?.hash === file.hash ? 'unknown' : null
+    return judged(history, line.current.hash, line.before?.hash, new Set([...line.untold, ...theirsUntold]), sameFile)
+  }
+
   // Resolves to true once this computer and Drive have been compared and the outcome dealt with.
   const reconcile = async (mine: number, account: GoogleAccount, tries = LOOK_TRIES): Promise<boolean> => {
     const drive = deps.makeDrive(tokenFor(mine))
@@ -645,7 +743,16 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     if (changedAt === null || answered?.keep === 'drive') return apply(mine, theirs, file.hash, current.rev, seen.lostId)
     // A copy that cannot be read in full is not merged: what it lacks would pass for removed.
     if (synced && (theirs.whole || file.hash === synced.remote)) {
-      const base = baseOf(theirs, file.hash, synced, { doc: seen.doc, hash }, line)
+      let changed = false
+      const base = await baseOf(theirs, file.hash, synced, { doc: seen.doc, hash }, line, async (kept, untold) => {
+        const after = await sinceKept(drive, file, kept, untold, file.id === account.fileId)
+        changed = after === null
+        return after ?? 'unknown'
+      })
+      if (changed) {
+        if (tries <= 1) throw googleError('unavailable')
+        return reconcile(mine, account, tries - 1)
+      }
       const merged = base && mergeDocs(base, seen.doc, theirs.doc, file.changedAt > changedAt ? 'theirs' : 'mine')
       if (merged) {
         let after = here
@@ -667,7 +774,9 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
             const taken = { ...inStep(file.hash, theirs.made, hashOfDoc(theirs.doc)), lineage: lineageNow }
             await remember(mine, taken).catch(() => undefined)
           }
-          return upload(drive, mine, place, going, { ...after, changedAt: at }, line, theirs)
+          // Merged from the copy before our last one: what the last one added to it goes back up.
+          const back = line && base === line.before?.doc ? line.current : null
+          return upload(drive, mine, place, going, { ...after, changedAt: at }, line, theirs, back)
         }
         await keepSynced(mine, { hash: file.hash, text: theirs.text })
         await settle(mine, { ...inStep(file.hash, theirs.made, after.hash), lineage: after.lineage ?? NO_SETTINGS })

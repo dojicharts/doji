@@ -6,7 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
-- Con Google Drive y todos tus ordenadores actualizados, doji intenta juntar lo que cambias en cada uno (por ejemplo, una nota en uno y una bandera en otro) en vez de quedarse con una sola copia entera.
+- Con Google Drive y todos tus ordenadores actualizados, doji intenta juntar lo que cambias en cada uno (por ejemplo, una nota en uno y una bandera en otro) en vez de quedarse con una sola copia entera; y si en Drive vuelves a una versión anterior, se queda esa en todos.
 - Un ordenador sin configuración ya no sube nada a Drive hasta que cambias algo en él.
 - Si doji no puede leer entera tu configuración (por ejemplo, tras editarla a mano), ya no la toma por la de fábrica, ni la cambia ni la sube a Drive: te dice qué falla y espera a que la corrijas o le pidas seguir sin eso, guardando antes una copia; solo si no se lee nada de ella y en Drive hay una copia buena, la recupera sin preguntar.
 - El aviso de que Drive ha cambiado tu configuración ya no se pierde al reiniciar doji, y "Settings" puede avisarte de que otro de tus ordenadores usa un doji más nuevo o más antiguo.
