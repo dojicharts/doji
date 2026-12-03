@@ -332,7 +332,7 @@ test('Should watch the alerts of the settings it is told to open without a part 
 
 // One Google Drive, for every computer that is given these answers, and a Telegram that notes what it is told.
 const fakeGoogleHttp = () => {
-  const drive = { folder: false, file: null as { text: string; changedAt: string } | null }
+  const drive = { folder: false, file: null as { text: string; changedAt: string } | null, versions: [] as string[] }
   const told: string[] = []
   // The chat of each message told, and the token it came with.
   const sent: { chat: number; token: string }[] = []
@@ -343,6 +343,7 @@ const fakeGoogleHttp = () => {
   const store = (body: string) => {
     const lines = body.split('\r\n')
     drive.file = { text: lines.at(-3) as string, changedAt: (JSON.parse(lines[3]) as { modifiedTime: string }).modifiedTime }
+    drive.versions.push(md5Hex(drive.file.text))
     return answerOf(infoOf(drive.file))
   }
 
@@ -367,6 +368,9 @@ const fakeGoogleHttp = () => {
     if (pathname === '/drive/v3/files') {
       if (searchParams.get('q')?.includes("name = 'state.json'")) return answerOf({ files: drive.file ? [infoOf(drive.file)] : [] })
       return answerOf({ files: drive.folder ? [{ id: 'folder' }] : [] })
+    }
+    if (pathname === '/drive/v3/files/file/revisions' && drive.file) {
+      return answerOf({ revisions: drive.versions.map((md5Checksum) => ({ md5Checksum })) })
     }
     if (pathname === '/drive/v3/files/file' && drive.file) {
       if (searchParams.get('alt') !== 'media') return answerOf(infoOf(drive.file))
