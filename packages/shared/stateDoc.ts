@@ -35,23 +35,45 @@ export const writerOf = (raw: unknown): Writer | null => {
 }
 
 // Which upload a copy is and what it comes from. Each run of doji numbers its uploads: `seen` has the last one of each
-// run that went into this copy, its own included. `untold` are the hashes of the copies it was made over that tell none
-// of this, as those of an earlier doji, latest first. `overEarlier` is the latest upload, going back along the copies
-// each was written over, that was made from one of those.
-export type Made = { by: string; seen: Map<string, number>; untold: string[]; overEarlier?: string }
+// run that went into this copy, its own included. `steps` tells where each of those comes in the order of all uploads:
+// after every upload it was made from. `cut` is the latest step among the runs left out of `seen`, here or in a copy
+// this one was made from. `builtOn` are the checksums, shortened, of the copies whose settings this one has, the latest
+// first: those written over one after another to reach it, and those merged back into it after being written over.
+// Unlike `seen`, it names none that the writer had seen and left aside, as when a version was put back. `untold` are
+// the hashes of the copies it was made over that tell none of this, as those of an earlier doji, latest first.
+// `overEarlier` is the latest upload, going back along the copies each was written over, that was made from one of
+// those.
+export type Made = {
+  by: string
+  seen: Map<string, number>
+  steps: Map<string, number>
+  builtOn: string[]
+  untold: string[]
+  overEarlier?: string
+  cut?: number
+}
 
 const textsIn = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((text): text is string => typeof text === 'string') : []
 
 // Null for a copy that does not say.
 export const madeOf = (raw: unknown): Made | null => {
-  const { by, seen, untold, overEarlier } = stampOf(raw)
+  const { by, seen, builtOn, untold, overEarlier, cut } = stampOf(raw)
   const entries = textsIn(seen).map((entry) => entry.split(' '))
   const numbered = entries.filter(([, upload]) => Number(upload) > 0)
   const uploads = new Map(numbered.map(([run, upload]) => [run, Number(upload)]))
   if (typeof by !== 'string' || !uploads.has(by)) return null
-  const made = { by, seen: uploads, untold: textsIn(untold) }
-  return typeof overEarlier === 'string' ? { ...made, overEarlier } : made
+  const placed = numbered.filter(([, , step]) => Number.isInteger(Number(step)) && Number(step) > 0)
+  const steps = new Map(placed.map(([run, , step]) => [run, Number(step)]))
+  return {
+    by,
+    seen: uploads,
+    steps,
+    builtOn: textsIn(builtOn),
+    untold: textsIn(untold),
+    ...(typeof overEarlier === 'string' ? { overEarlier } : {}),
+    ...(typeof cut === 'number' && Number.isInteger(cut) && cut >= 0 ? { cut } : {}),
+  }
 }
 
 // A copy that names no writer comes from a doji that kept none.
@@ -119,8 +141,8 @@ export const withUnknownFrom = (doc: StateDoc, other: StateDoc): StateDoc => ({
   fields: { ...unknownOf(other.fields), ...doc.fields },
 })
 
-export const driveFileText = (doc: StateDoc, version: string, { seen, ...made }: Made): string => {
-  const uploads = [...seen].map(([run, upload]) => `${run} ${upload}`)
+export const driveFileText = (doc: StateDoc, version: string, { seen, steps, ...made }: Made): string => {
+  const uploads = [...seen].map(([run, upload]) => [run, upload, steps.get(run)].filter((part) => part !== undefined).join(' '))
   const stamp = { format: STATE_FORMAT, version, holds: Math.max(STATE_FORMAT, doc.holds), ...made, seen: uploads }
   return JSON.stringify({ ...completeFields(doc), doji: stamp }, null, 2)
 }

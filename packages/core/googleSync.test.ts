@@ -31,26 +31,32 @@ const bare = (text: string): string => {
   }
 }
 
-type StoredFile = { id: string; folderId: string; text: string; changedAt: number; trashed: boolean }
+// `versions` are the texts a file has had, oldest first, as its history in Drive keeps them.
+type StoredFile = { id: string; folderId: string; text: string; changedAt: number; trashed: boolean; versions: string[] }
 
 const fakeGoogle = () => {
-  const box = { down: null as GoogleErrorKind | null, expired: false, email: 'ana@example.com', checksum: '' }
+  // `noHistory`: the versions of a file cannot be told. `historyFrom`: how many of the oldest ones Drive no longer lists.
+  const box = { down: null as GoogleErrorKind | null, expired: false, email: 'ana@example.com', checksum: '', noHistory: false, historyFrom: 0 }
   const folders: string[] = []
   const files: StoredFile[] = []
   const uploads: string[] = []
   const revoked: string[] = []
   const refreshes: string[] = []
-  const infoOf = (file: StoredFile): DriveFile => ({
-    id: file.id,
-    hash: createHash('md5').update(box.checksum + file.text).digest('hex'),
-    changedAt: file.changedAt,
-  })
+  // As in Drive, an id is not given again after its file is gone.
+  let ids = 0
+  const newFileId = (): string => `file-${(ids += 1)}`
+  const checksumOf = (text: string): string => createHash('md5').update(box.checksum + text).digest('hex')
+  const infoOf = (file: StoredFile): DriveFile => ({ id: file.id, hash: checksumOf(file.text), changedAt: file.changedAt })
+  const keep = (file: StoredFile, text: string, changedAt: number): void => {
+    Object.assign(file, { text, changedAt })
+    file.versions.push(text)
+  }
   const found = (id: string) => files.find((file) => file.id === id && !file.trashed)
   const put = (text: string, changedAt: number): void => {
     if (folders.length === 0) folders.push('folder-1')
     const file = files.find((candidate) => !candidate.trashed)
-    if (file) Object.assign(file, { text, changedAt })
-    else files.push({ id: `file-${files.length + 1}`, folderId: folders[0], text, changedAt, trashed: false })
+    if (file) keep(file, text, changedAt)
+    else files.push({ id: newFileId(), folderId: folders[0], text, changedAt, trashed: false, versions: [text] })
   }
   const raw = (): string | undefined => files.find((file) => !file.trashed)?.text
   const stored = (): string | undefined => {
@@ -64,7 +70,7 @@ const fakeGoogle = () => {
       if (box.down) throw googleError(box.down)
     }
     const write = async (file: StoredFile, text: string, changedAt: number): Promise<DriveFile> => {
-      Object.assign(file, { text, changedAt })
+      keep(file, text, changedAt)
       uploads.push(bare(text))
       return infoOf(file)
     }
@@ -98,13 +104,18 @@ const fakeGoogle = () => {
       },
       create: async (folderId, text, changedAt) => {
         await reach()
-        const file = { id: `file-${files.length + 1}`, folderId, text: '', changedAt, trashed: false }
+        const file = { id: newFileId(), folderId, text: '', changedAt, trashed: false, versions: [] }
         files.push(file)
         return write(file, text, changedAt)
       },
       update: async (id, text, changedAt) => {
         await reach()
         return write(found(id) as StoredFile, text, changedAt)
+      },
+      revisions: async (id) => {
+        await reach()
+        const file = found(id)
+        return box.noHistory || !file ? null : file.versions.slice(box.historyFrom).map(checksumOf)
       },
     }
   }
@@ -299,9 +310,12 @@ const computer = (google: Google, initial: AppState | null = null, saved: unknow
 const SECRETS = /refresh-secret|access-secret/
 
 // What the copy in Drive says about the upload it is.
-type Stamp = { by: string; seen: string[]; untold: string[]; overEarlier?: string }
+type Stamp = { by: string; seen: string[]; builtOn: string[]; untold: string[]; overEarlier?: string; cut?: number }
 
 const stampIn = (google: Google) => (JSON.parse(google.raw() as string) as { doji: Stamp }).doji
+
+// The run and number of the upload the copy in Drive is, without where it comes among all uploads.
+const uploadIn = (google: Google): string => stampIn(google).seen[0].split(' ').slice(0, 2).join(' ')
 
 const file = (hash: string) => ({ hash })
 
@@ -2746,7 +2760,7 @@ test('Should reach the same on the next look when the upload of a merge fails', 
   expect(pc.local.state).toMatchObject(merged)
   expect(google.uploads).toEqual([])
   expect(await pc.sync.status()).toMatchObject({ sync: 'offline', replaced: 'merge' })
-  expect(pc.account.saved).toMatchObject({ syncedHash: hashOf(google.raw() as string), syncedAs: stampIn(google).seen[0] })
+  expect(pc.account.saved).toMatchObject({ syncedHash: hashOf(google.raw() as string), syncedAs: uploadIn(google) })
   google.box.down = null
   const replaced = pc.replaced.length
   await pc.sync.syncNow()
@@ -2859,17 +2873,75 @@ test('Should leave removed a note another computer saw and then removed, however
   expect([pc.local.state?.notes, inDrive(google).notes]).toEqual([{}, {}])
 })
 
-test('Should name in a copy at most 500 runs, its own first and then those of the copy written over', async () => {
+test('Should name in a copy at most 500 runs, those with the latest uploads, and the last step it left out', async () => {
   const { google, pc } = await synced()
   const { by } = stampIn(google)
-  const older = Array.from({ length: 600 }, (_, index) => `r${index} 1`)
+  // Runs that do not tell where their upload comes, and then runs that do, the later in the list the later their upload.
+  const unplaced = Array.from({ length: 5 }, (_, index) => `u${index} 1`)
+  const older = Array.from({ length: 600 }, (_, index) => `r${index} 1 ${index + 2}`)
   const untold = Array.from({ length: 150 }, (_, index) => `h${index}`)
-  const doji = { format: 1, version: '0.1.0', holds: 1, by: 'r0', seen: [older[0], `${by} 1`, ...older.slice(1)], untold }
+  const seen = [older[0], ...unplaced, `${by} 1 1`, ...older.slice(1)]
+  const doji = { format: 1, version: '0.1.0', holds: 1, by: 'r0', seen, untold, cut: 7 }
   google.put(withField(driveTextOf(stateWith('NVDA')), { doji }), NOW + MINUTE)
   await pc.sync.syncNow()
   await sends(pc, 'MSFT', NOW + 2 * MINUTE)
-  expect(stampIn(google).seen).toEqual([`${by} 2`, ...older.slice(0, 499)])
+  expect(stampIn(google).seen).toEqual([`${by} 2 602`, ...older.slice(101).reverse()])
+  // The latest of those left out is r100, whose step is 102.
+  expect(stampIn(google).cut).toBe(102)
   expect(stampIn(google).untold).toEqual(untold.slice(0, 100))
+  // Once no copy kept here names the runs left out, only what the copies say of them is left.
+  await sends(pc, 'AAPL', NOW + 3 * MINUTE)
+  await sends(pc, 'TSLA', NOW + 4 * MINUTE)
+  expect(stampIn(google).cut).toBe(102)
+})
+
+test.each([
+  [499, 'idle'],
+  [500, 'choose'],
+])('Should give back what was uploaded over, however many uploads came after, up to the copies a copy names: %i more', async (more, sync) => {
+  const { google, pc, other } = await pair()
+  const through = await slowUpload(other, { flags: { KO: 'red' } }, NOW + 2 * MINUTE)
+  await sends(pc, noted('from the first'), NOW + MINUTE)
+  await through()
+  await uploadsFrom(other, more, NOW + 3 * MINUTE)
+  expect(stampIn(google).builtOn).toHaveLength(Math.min(more + 1, 500))
+  pc.clock.at = NOW + 10 * MINUTE
+  expect(await pc.sync.syncNow()).toMatchObject({ sync })
+}, 30_000)
+
+test('Should name in a merge of what was written over the copy it brings back', async () => {
+  const { google, pc, other } = await pair()
+  const through = await slowUpload(other, { flags: { KO: 'red' } }, NOW + 2 * MINUTE)
+  await sends(pc, noted('from the first'), NOW + MINUTE)
+  const mine = google.raw() as string
+  await through()
+  const theirs = google.raw() as string
+  pc.clock.at = NOW + 3 * MINUTE
+  await pc.sync.syncNow()
+  expect(stampIn(google).builtOn.slice(0, 2)).toEqual([hashOf(theirs).slice(0, 12), hashOf(mine).slice(0, 12)])
+})
+
+// A copy that went over the one before the last of the first computer, naming neither the run of its last one nor
+// anything of it: as when whoever wrote it had seen it, and then its run was left out for being among the oldest.
+test.each([
+  [3, 'choose'],
+  [2, 'idle'],
+])('Should not take a copy for unseen once its run may be among those left out, up to the step %i: %s', async (cut, sync) => {
+  const { google, pc, other } = await pair()
+  await sends(pc, 'MSFT', NOW + MINUTE)
+  const first = google.raw() as string
+  other.clock.at = NOW + 2 * MINUTE
+  await other.sync.syncNow()
+  await sends(other, noted('gone later'), NOW + 3 * MINUTE)
+  pc.clock.at = NOW + 4 * MINUTE
+  await pc.sync.syncNow()
+  const { doji } = JSON.parse(first) as { doji: Stamp }
+  const seen = ['later 1 100', ...doji.seen]
+  const builtOn = [hashOf(first).slice(0, 12)]
+  google.put(withField(first, { doji: { ...doji, by: 'later', seen, builtOn, cut } }), NOW + 5 * MINUTE)
+  pc.clock.at = NOW + 6 * MINUTE
+  expect(await pc.sync.syncNow()).toMatchObject({ sync })
+  expect(inDrive(google).notes).toEqual(sync === 'choose' ? {} : { KO: 'gone later' })
 })
 
 test('Should give back what a computer merged into the very copy another uploads over', async () => {
@@ -3022,6 +3094,68 @@ test.each([
   expect(await other.sync.syncNow()).toMatchObject({ sync })
 })
 
+// The first computer is never started again, and uploads half way through the many restarts of the second one, so that
+// the copies keep naming it. The third computer was last in step with a note that the second one removed before them.
+test.each([
+  [400, 'idle'],
+  [501, 'choose'],
+])('Should never bring back a removed note on a computer back after %i runs of another: %s', async (runs, sync) => {
+  const { google, pc, other } = await pair()
+  const third = computer(google)
+  await third.signIn()
+  await sends(pc, 'MSFT', NOW + 1000)
+  other.clock.at = third.clock.at = NOW + 2000
+  await other.sync.syncNow()
+  await third.sync.syncNow()
+  await sends(other, noted('gone later'), NOW + 3000)
+  third.clock.at = NOW + 4000
+  await third.sync.syncNow()
+  await sends(other, { notes: {} }, NOW + 5000)
+  let last = other
+  for (let turn = 0; turn < runs; turn += 1) {
+    const at = NOW + MINUTE + turn * 100
+    if (turn === 250) {
+      pc.clock.at = at
+      await pc.sync.syncNow()
+      await sends(pc, 'AMD', at)
+    }
+    last = restarted(google, last)
+    await sends(last, turn % 2 ? 'NVDA' : 'MSFT', at + 50)
+  }
+  pc.clock.at = NOW + 10 * MINUTE
+  await pc.sync.syncNow()
+  await sends(pc, { theme: 'light' }, NOW + 11 * MINUTE)
+  expect(inDrive(google)).toMatchObject({ theme: 'light', notes: {} })
+  const theirs = google.raw()
+  third.clock.at = NOW + 12 * MINUTE
+  expect(await third.sync.syncNow()).toMatchObject({ sync })
+  expect(inDrive(google).notes).toEqual({})
+  if (sync === 'choose') {
+    expect(google.raw()).toBe(theirs)
+    expect(third.local.state).toMatchObject(noted('gone later'))
+  } else expect(third.local.state?.notes).toEqual({})
+}, 30_000)
+
+test('Should give back, without asking, what was uploaded over after more than 500 runs of doji', async () => {
+  const { google, pc } = await pair()
+  let last = pc
+  for (let turn = 0; turn < 501; turn += 1) {
+    last = restarted(google, last)
+    await sends(last, turn % 2 ? 'NVDA' : 'MSFT', NOW + (turn + 1) * 100)
+  }
+  const other = computer(google)
+  other.clock.at = NOW + 2 * MINUTE
+  await other.signIn()
+  const through = await slowUpload(other, { flags: { KO: 'red' } }, NOW + 4 * MINUTE)
+  await sends(last, noted('from the first'), NOW + 3 * MINUTE)
+  await through()
+  expect(inDrive(google).notes).toEqual({})
+  last.clock.at = NOW + 10 * MINUTE
+  expect(await last.sync.syncNow()).toMatchObject({ sync: 'idle', choice: null })
+  expect(last.local.state).toMatchObject(merged)
+  expect(inDrive(google)).toMatchObject(merged)
+}, 30_000)
+
 test('Should not take the uploads of a doji started again for those it made before', async () => {
   const { google, pc, other } = await pair()
   await uploadsFrom(pc, 2, NOW + 1000)
@@ -3069,7 +3203,8 @@ test('Should name its uploads anew after one that fails', async () => {
   await pc.sync.syncNow()
   const after = stampIn(google)
   expect(after.by).not.toBe(by)
-  expect(after.seen).toEqual([`${after.by} 1`, `${by} 1`])
+  // The upload after the failed one still comes after it among all uploads.
+  expect(after.seen).toEqual([`${after.by} 1 3`, `${by} 1 1`])
 })
 
 // An upload the computer gives up before Drive applies it. What is returned has Drive apply it then.
@@ -3258,7 +3393,7 @@ test.each<[string, () => Promise<{ google: Google; pc: Computer }>]>([
 ])('Should record which upload it is in step with after %s', async (_name, inStep) => {
   const { google, pc } = await inStep()
   expect(await pc.sync.status()).toMatchObject({ sync: 'idle', choice: null })
-  expect(pc.account.saved).toMatchObject({ syncedHash: hashOf(google.raw() as string), syncedAs: stampIn(google).seen[0] })
+  expect(pc.account.saved).toMatchObject({ syncedHash: hashOf(google.raw() as string), syncedAs: uploadIn(google) })
 })
 
 test('Should keep a version put back in Drive on a computer that saw the later ones, with what was changed over it', async () => {
@@ -3466,6 +3601,193 @@ test('Should keep a version put back in Drive after a merge whose upload failed'
   for (const state of [pc.local.state as AppState, inDrive(google)]) {
     expect([state.notes, state.flags]).toEqual([{ KO: 'from the first' }, {}])
   }
+})
+
+// The first two computers each upload a change after a copy. That copy is put back in Drive, and the third computer,
+// which saw neither change, uploads one over it.
+const putBackUnder = async () => {
+  const { google, pc, other } = await pair()
+  const third = computer(google)
+  await third.signIn()
+  const first = google.raw() as string
+  await sends(pc, noted('after it'), NOW + MINUTE)
+  other.clock.at = NOW + 2 * MINUTE
+  await other.sync.syncNow()
+  await sends(other, { flags: { KO: 'red' } }, NOW + 3 * MINUTE)
+  google.put(first, NOW + 4 * MINUTE)
+  await sends(third, { theme: 'light' }, NOW + 5 * MINUTE)
+  return { google, pc, other, third }
+}
+
+test.each([
+  ['first', false],
+  ['second', false],
+  ['first', true],
+  ['second', true],
+])('Should leave in every computer a version put back under an upload, when the %s looks first (a change waiting: %s)', async (who, waiting) => {
+  const { google, pc, other, third } = await putBackUnder()
+  if (waiting) other.edit({ timeframe: 'W' }, NOW + 6 * MINUTE)
+  pc.clock.at = other.clock.at = third.clock.at = NOW + 7 * MINUTE
+  const order = who === 'first' ? [pc, other] : [other, pc]
+  for (const computer of [...order, third, ...order, third]) {
+    expect(await computer.sync.syncNow()).toMatchObject({ sync: 'idle', choice: null })
+  }
+  const back = { theme: 'light', timeframe: waiting ? 'W' : DEFAULT_STATE.timeframe }
+  for (const state of [pc.local.state, other.local.state, third.local.state, inDrive(google)]) {
+    expect(state).toMatchObject(back)
+    expect([state?.notes, state?.flags]).toEqual([{}, {}])
+  }
+})
+
+test('Should still know a version was put back once Drive no longer lists the first time it had it', async () => {
+  const { google, pc } = await putBackUnder()
+  // What is listed starts at the upload of the first computer: the version put back is the one before it.
+  google.box.historyFrom = google.files[0].versions.length - 4
+  pc.clock.at = NOW + 7 * MINUTE
+  expect(await pc.sync.syncNow()).toMatchObject({ sync: 'idle', choice: null })
+  expect([pc.local.state?.notes, inDrive(google).notes]).toEqual([{}, {}])
+})
+
+// A version put back that is older than the copy before the last one of the computer that looks, and is no longer listed
+// as it first was. Whoever uploaded over it had seen that copy, so its upload names it, though it was not made over it.
+const olderPutBack: [string, () => Promise<{ google: Google; late: Computer }>][] = [
+  [
+    'a note added after it',
+    async () => {
+      const { google, pc, other } = await pair()
+      const first = google.raw() as string
+      await sends(other, 'MSFT', NOW + MINUTE)
+      pc.clock.at = NOW + 2 * MINUTE
+      await pc.sync.syncNow()
+      await sends(pc, noted('after it'), NOW + 3 * MINUTE)
+      google.put(first, NOW + 4 * MINUTE)
+      await sends(other, { theme: 'light' }, NOW + 5 * MINUTE)
+      google.box.historyFrom = 1
+      return { google, late: pc }
+    },
+  ],
+  [
+    'a note removed after it',
+    async () => {
+      const { google, pc, other } = await pair()
+      await sends(pc, noted('kept'), NOW + MINUTE)
+      const back = google.raw() as string
+      await sends(pc, { flags: { KO: 'red' } }, NOW + 2 * MINUTE)
+      other.clock.at = NOW + 3 * MINUTE
+      await other.sync.syncNow()
+      await sends(pc, { notes: {} }, NOW + 4 * MINUTE)
+      google.put(back, NOW + 5 * MINUTE)
+      await sends(other, { theme: 'light' }, NOW + 6 * MINUTE)
+      google.box.historyFrom = google.files[0].versions.indexOf(back) + 1
+      return { google, late: pc }
+    },
+  ],
+  [
+    'a flag, with a change merged over it by another computer',
+    async () => {
+      const { google, pc, other } = await putBackUnder()
+      pc.edit({ timeframe: 'W' }, NOW + 6 * MINUTE)
+      pc.clock.at = other.clock.at = NOW + 7 * MINUTE
+      await pc.sync.syncNow()
+      google.box.historyFrom = 1
+      return { google, late: other }
+    },
+  ],
+  [
+    'notes added after it, when Drive lists 100 versions and the oldest is put back',
+    async () => {
+      const { google, pc, other } = await pair()
+      const notes = (count: number) => ({ notes: Object.fromEntries(Array.from({ length: count }, (_, index) => [`N${index}`, 'x'])) })
+      for (let count = 1; count <= 118; count += 1) await sends(pc, notes(count), NOW + count * 1000)
+      other.clock.at = NOW + 200_000
+      await other.sync.syncNow()
+      await sends(pc, notes(119), NOW + 201_000)
+      const back = google.files[0].versions.slice(-100)[0]
+      google.put(back, NOW + 300_000)
+      await sends(other, { theme: 'light' }, NOW + 301_000)
+      google.box.historyFrom = google.files[0].versions.length - 100
+      return { google, late: pc }
+    },
+  ],
+]
+
+test.each(olderPutBack)('Should ask, not bring back what came after a version put back that Drive trimmed: %s', async (_name, trimmed) => {
+  const { google, late } = await trimmed()
+  const theirs = google.raw()
+  late.clock.at = NOW + 10 * MINUTE
+  expect(await late.sync.syncNow()).toMatchObject({ sync: 'choose' })
+  expect(google.raw()).toBe(theirs)
+}, 30_000)
+
+// Another computer has uploaded over the first one without having seen its last upload, and the first has not looked yet.
+const overwritten = async () => {
+  const { google, pc, other } = await pair()
+  const through = await slowUpload(other, { flags: { KO: 'red' } }, NOW + 2 * MINUTE)
+  await sends(pc, noted('from the first'), NOW + MINUTE)
+  await through()
+  pc.clock.at = NOW + 10 * MINUTE
+  return { google, pc }
+}
+
+test('Should bring nothing back once Drive no longer lists the version put back as it first was', async () => {
+  const { google, pc, other } = await pair()
+  const third = computer(google)
+  await third.signIn()
+  // The first computer never sees the version that is put back later, only the ones before and after it.
+  await sends(other, 'MSFT', NOW + MINUTE)
+  const back = google.raw() as string
+  third.clock.at = NOW + 2 * MINUTE
+  await third.sync.syncNow()
+  await sends(other, noted('after it'), NOW + 3 * MINUTE)
+  pc.clock.at = NOW + 4 * MINUTE
+  await pc.sync.syncNow()
+  google.put(back, NOW + 5 * MINUTE)
+  await sends(third, { theme: 'light' }, NOW + 6 * MINUTE)
+  // Drive has dropped the two oldest versions: the one both started from, and the one put back as it first was.
+  google.box.historyFrom = 2
+  const theirs = google.raw()
+  pc.clock.at = NOW + 10 * MINUTE
+  expect(await pc.sync.syncNow()).toMatchObject({ sync: 'choose' })
+  expect(google.raw()).toBe(theirs)
+})
+
+test.each<[string, (google: Google) => void]>([
+  ['cannot be read', (google) => (google.box.noHistory = true)],
+  ['no longer lists the last copy of this computer', (google) => (google.box.historyFrom = google.files[0].versions.length - 1)],
+])('Should ask, bringing nothing back, when the history of Drive %s', async (_name, lose) => {
+  const { google, pc } = await overwritten()
+  lose(google)
+  const theirs = google.raw()
+  expect(await pc.sync.syncNow()).toMatchObject({ sync: 'choose' })
+  expect(pc.local.state).toMatchObject(noted('from the first'))
+  expect(pc.local.state?.flags).toEqual({})
+  expect(google.raw()).toBe(theirs)
+})
+
+test('Should look again when Drive changes before its history is read', async () => {
+  const { google, pc } = await overwritten()
+  const later = withField(google.raw() as string, { timeframe: 'W' })
+  let calls = 0
+  // The file is found and its copy read, and another upload lands before the history is.
+  pc.gate.wait = async () => {
+    if ((calls += 1) === 3) google.put(later, NOW + 9 * MINUTE)
+  }
+  expect(await pc.sync.syncNow()).toMatchObject({ sync: 'idle', choice: null })
+  expect(pc.local.state).toMatchObject({ ...merged, timeframe: 'W' })
+  expect(inDrive(google)).toMatchObject({ ...merged, timeframe: 'W' })
+})
+
+test('Should ask when the history of Drive does not end in the copy it holds', async () => {
+  const { google, pc } = await overwritten()
+  const theirs = google.raw()
+  const { drive } = google
+  // As a history that lags behind the file.
+  google.drive = (...args) => {
+    const real = drive(...args)
+    return { ...real, revisions: async (id) => (await real.revisions(id))?.slice(0, -1) ?? null }
+  }
+  expect(await pc.sync.syncNow()).toMatchObject({ sync: 'choose' })
+  expect(google.raw()).toBe(theirs)
 })
 
 test('Should upload a merge even if the record of what it took cannot be written', async () => {
@@ -3801,8 +4123,8 @@ test('Should give back what a computer changed when the one that crosses it had 
   await first()
   const drive = held()
   let calls = 0
-  // The second computer has found and read the copy, and its upload waits.
-  other.gate.wait = () => ((calls += 1) === 3 ? drive.wait : Promise.resolve())
+  // The second computer has found and read the copy and its history, and its upload waits.
+  other.gate.wait = () => ((calls += 1) === 4 ? drive.wait : Promise.resolve())
   other.clock.at = NOW + 4 * MINUTE
   const merging = other.sync.syncNow()
   await idle()
@@ -3837,13 +4159,13 @@ const madeAnew = async (google: Google, pc: Computer) => {
 test('Should name in a file made anew the upload as made from the copy of the earlier doji last synced', async () => {
   const { google, pc } = await takenFromEarlier()
   const stamp = await madeAnew(google, pc)
-  expect(stamp.overEarlier).toBe(stamp.seen[0])
+  expect(stamp.overEarlier).toBe(uploadIn(google))
 })
 
 test('Should hand on to a file made anew which upload was made over a copy of the earlier doji', async () => {
   const { google, pc } = await takenFromEarlier()
   await sends(pc, { theme: 'light' }, NOW + 3 * MINUTE)
-  const over = stampIn(google).seen[0]
+  const over = uploadIn(google)
   expect(stampIn(google).overEarlier).toBe(over)
   expect((await madeAnew(google, pc)).overEarlier).toBe(over)
 })
@@ -4014,10 +4336,11 @@ test('Should sign each upload with its version, its number and the copies of an 
   const { google, pc } = await synced()
   const first = google.raw() as string
   const { by } = stampIn(google)
-  expect(JSON.parse(first).doji).toEqual({ format: 1, version: '0.1.0', holds: 1, by, seen: [`${by} 1`], untold: [] })
+  const signed = { format: 1, version: '0.1.0', holds: 1, by, seen: [`${by} 1 1`], builtOn: [], untold: [] }
+  expect(JSON.parse(first).doji).toEqual(signed)
   await sends(pc, 'MSFT', NOW + MINUTE)
   const second = google.raw() as string
-  expect(stampIn(google)).toMatchObject({ by, seen: [`${by} 2`], untold: [] })
+  expect(stampIn(google)).toMatchObject({ by, seen: [`${by} 2 2`], builtOn: [hashOf(first).slice(0, 12)], untold: [] })
   expect(pc.base.saved).toEqual({
     current: { hash: hashOf(second), text: second },
     before: { hash: hashOf(first), text: first },
@@ -4028,11 +4351,11 @@ test('Should sign each upload with its version, its number and the copies of an 
   await pc.sync.syncNow()
   expect(pc.account.saved).not.toHaveProperty('syncedAs')
   await sends(pc, 'TSLA', NOW + 3 * MINUTE)
-  expect(stampIn(google)).toMatchObject({ seen: [`${by} 3`], untold: [hashOf(copyOf('NVDA'))] })
+  expect(stampIn(google)).toMatchObject({ seen: [`${by} 3 3`], untold: [hashOf(copyOf('NVDA'))] })
   google.put(copyOf('AMD'), NOW + 4 * MINUTE)
   await pc.sync.syncNow()
   await sends(pc, 'KO', NOW + 5 * MINUTE)
-  expect(stampIn(google)).toMatchObject({ seen: [`${by} 4`], untold: [hashOf(copyOf('AMD')), hashOf(copyOf('NVDA'))] })
+  expect(stampIn(google)).toMatchObject({ seen: [`${by} 4 4`], untold: [hashOf(copyOf('AMD')), hashOf(copyOf('NVDA'))] })
 })
 
 test('Should forget the copies to merge from on signing out and for another account', async () => {
@@ -4218,7 +4541,7 @@ test.each([
 
 test('Should ask before taking a copy of Drive with an alert written as text, and keep it when taken', async () => {
   const { google, pc } = await synced()
-  const made = { by: 'a', seen: new Map([['a', 1]]), untold: [] }
+  const made = { by: 'a', seen: new Map([['a', 1]]), steps: new Map(), builtOn: [], untold: [] }
   const text = withAlertAsText(driveFileText(docOf(stateWith('KO', { lines: armedLine })), '0.1.0', made))
   expect(text).toContain('"alert": "true"')
   google.put(text, NOW + MINUTE)
@@ -4446,7 +4769,7 @@ test.each([
   expect(requests).toBeLessThanOrEqual(3 * oneLook)
   // A copy that turns up is still brought back.
   google.files.splice(0)
-  google.files.push({ id: 'file-9', folderId: 'folder-1', text: '', changedAt: NOW, trashed: false })
+  google.files.push({ id: 'file-9', folderId: 'folder-1', text: '', changedAt: NOW, trashed: false, versions: [''] })
   google.put(driveTextOf(stateWith('NVDA')), NOW)
   pc.clock.at += 2 * MINUTE
   await pc.saves.save(shown, shown.rev)

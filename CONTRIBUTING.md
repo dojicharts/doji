@@ -23,6 +23,8 @@ npm install
 npm run dev   # servidor y Vite con recarga en caliente: http://127.0.0.1:5173
 ```
 
+Para tocar `apps/native` (la app de escritorio) necesitas además Rust y los requisitos de Tauri para tu sistema, que están en [`apps/native/README.md`](apps/native/README.md#requisitos). El resto no los necesita.
+
 Los comandos se ejecutan siempre desde la raíz. Para añadir un paquete a una de las partes: `npm install <paquete> -w packages/ui` (o la carpeta de la parte que lo use).
 
 doji guarda en `data/`. Para no tocar tus datos mientras pruebas: `DOJI_DATA_DIR=/tmp/doji-prueba npm run dev`. Si otro doji ya usa el puerto 4780, `npm run dev` no arranca, para no enseñar ni cambiar sus datos: ciérralo, o usa otro puerto y otra carpeta con `PORT=4790 DOJI_DATA_DIR=/tmp/doji-dev-4790 npm run dev`.
@@ -33,16 +35,17 @@ Qué hay en cada carpeta, en el [README](README.md#desarrollo).
 
 ```bash
 npm test        # Vitest
-npm run build   # tipos (tsc) y compilación (Vite)
+npm run build   # tipos (tsc) y compilación (Vite), de la app web y de la ventana de la app de escritorio
 ```
 
 Son las dos comprobaciones de código que hace GitHub Actions en cada pull request.
 
 - Los tests van junto al código que prueban: `*.test.ts` corre en Node y `*.test.tsx` en jsdom. Sus nombres empiezan por «Should».
-- `apps/server/boundaries.test.ts` falla si una parte importa de otra que no debe: `packages/core/` solo importa de sí misma y de `packages/shared/` (ni Node ni paquetes; sus tests aparte), `packages/shared/` solo de sí misma, `apps/server/` no importa de `packages/ui/`, `apps/mcp/` no importa de `apps/server/` ni de `packages/core/`, y `packages/ui/` no importa de `apps/mcp/` ni de `mcp/`, de `packages/core/` solo importa tipos (con `import type`, en `packages/ui/api/inProcessClient.ts`) y no habla con doji más que por su cliente (`packages/ui/api/`).
+- `apps/server/boundaries.test.ts` falla si una parte importa de otra que no debe: `packages/core/` solo importa de sí misma y de `packages/shared/` (ni Node ni paquetes; sus tests aparte), `packages/shared/` solo de sí misma, `apps/server/` no importa de `packages/ui/`, `apps/mcp/` no importa de `apps/server/` ni de `packages/core/`, `apps/native/` no importa de `apps/server/` ni de `apps/mcp/` y lo que corre en su ventana (todo menos `src-tauri/` y `vite.config.ts`) solo importa de `packages/` y de los paquetes de Tauri y React, y `packages/ui/` no importa de `apps/mcp/` ni de `mcp/`, de `packages/core/` solo importa tipos (con `import type`, en `packages/ui/api/inProcessClient.ts`) y no habla con doji más que por su cliente (`packages/ui/api/`).
 - Esas reglas comparan la carpeta a la que lleva cada ruta, así que las partes se importan entre sí por rutas relativas. El mismo test falla si alguna importa a otra por su nombre (`@doji/…`).
 - `npm run build` falla además si `packages/core/` usa algo que solo existe en Node, como `Buffer` o `process` (`tsconfig.core.json`).
 - `npm run smoke` recorre la app en Google Chrome. No corre en GitHub Actions: pásala en tu ordenador si cambias la interfaz, las alertas, las fuentes de datos o el servidor MCP, siempre con una carpeta de datos de prueba. Los pasos están en la [guía](docs/guia.md#prueba-completa-en-chrome).
+- Rust no se compila en GitHub Actions. Si cambias `apps/native`, pasa en tu ordenador `npm run native:build && npm run smoke:native` (la segunda arranca la app compilada, en una carpeta de datos de prueba y sin abrir ningún puerto) y, tras `npm run build`, `cargo fmt --manifest-path apps/native/src-tauri/Cargo.toml -- --check`, `cargo clippy --manifest-path apps/native/src-tauri/Cargo.toml --all-targets -- -D warnings` y `cargo test --manifest-path apps/native/src-tauri/Cargo.toml`.
 
 Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md) en el mismo pull request y, si se puede comprobar en Chrome, añade un paso a `scripts/smoke.ts`. Apúntalo también en [CHANGELOG.md](CHANGELOG.md), bajo `## Sin publicar` (si no está, créalo encima de la versión más nueva), en una línea en español llano, sin nombres de archivos ni de funciones.
 

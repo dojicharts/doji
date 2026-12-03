@@ -12,6 +12,8 @@ export type Drive = {
   download: (id: string) => Promise<string>
   create: (folderId: string, text: string, changedAt: number) => Promise<DriveFile>
   update: (id: string, text: string, changedAt: number) => Promise<DriveFile>
+  // The checksums of the versions Drive keeps of a file, oldest first. Null when it cannot tell them all, or will not.
+  revisions: (id: string) => Promise<string[] | null>
 }
 
 type DriveDeps = { fetch: GoogleFetch; api: string; token: (fresh?: boolean) => Promise<string> }
@@ -28,6 +30,8 @@ const FOLDER_TYPE = 'application/vnd.google-apps.folder'
 const FILE_NAME = 'state.json'
 const FILE_TYPE = 'application/json'
 const MAX_PAGES = 100
+// A refusal for asking too often, which passes.
+const TOO_OFTEN = /limit_?exceeded/i
 
 export const multipartBody = (metadata: object, text: string, boundary: string): string =>
   [
@@ -51,6 +55,9 @@ const jsonOf = <T>(answer: Answer): T => {
     throw googleError('unavailable')
   }
 }
+
+// Whether Drive will not answer this, now or later.
+const refused = ({ status, text }: Answer): boolean => status === 400 || (status === 403 && !TOO_OFTEN.test(text))
 
 const textIn = (value: unknown): string => {
   if (typeof value !== 'string' || value === '') throw googleError('unavailable')
@@ -151,5 +158,23 @@ export const createDrive = (deps: DriveDeps): Drive => {
       ),
     update: (id, text, changedAt) =>
       upload('PATCH', `/upload${filePath(id)}`, { modifiedTime: new Date(changedAt).toISOString() }, text),
+    revisions: async (id) => {
+      const checksums: string[] = []
+      let pageToken = ''
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const query = { fields: 'nextPageToken,revisions(md5Checksum)', pageSize: '1000', ...(pageToken ? { pageToken } : {}) }
+        const answer = await call(`${filePath(id)}/revisions`, query)
+        if (answer.status === 404 || refused(answer)) return null
+        const { revisions, nextPageToken } = jsonOf<{ revisions?: unknown; nextPageToken?: unknown }>(answer)
+        if (!Array.isArray(revisions)) throw googleError('unavailable')
+        for (const revision of revisions as ({ md5Checksum?: unknown } | null)[]) {
+          if (typeof revision?.md5Checksum !== 'string') return null
+          checksums.push(revision.md5Checksum)
+        }
+        if (typeof nextPageToken !== 'string' || nextPageToken === '') return checksums
+        pageToken = nextPageToken
+      }
+      throw googleError('unavailable')
+    },
   }
 }

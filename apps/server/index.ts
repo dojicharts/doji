@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import sirv from 'sirv'
-import { createDoji } from '../../packages/core/createDoji'
+import { DEFAULT_APIS, createDoji } from '../../packages/core/createDoji'
 import { GOOGLE_CALLBACK_PATH, googleClientFrom, googleUrlsFrom } from '../../packages/core/googleClient'
 import { withTimeout } from '../../packages/core/net'
 import packageJson from '../../package.json' with { type: 'json' }
@@ -37,10 +37,10 @@ const doji = createDoji(
       redirectUri: `http://${HOST}:${PORT}${GOOGLE_CALLBACK_PATH}`,
     },
     apis: {
-      telegram: process.env.DOJI_TELEGRAM_API ?? 'https://api.telegram.org',
-      twelveData: process.env.DOJI_TWELVE_API ?? 'https://api.twelvedata.com',
-      alphaVantage: process.env.DOJI_ALPHA_VANTAGE_API ?? 'https://www.alphavantage.co',
-      finnhub: process.env.DOJI_FINNHUB_API ?? 'https://finnhub.io/api/v1',
+      telegram: process.env.DOJI_TELEGRAM_API ?? DEFAULT_APIS.telegram,
+      twelveData: process.env.DOJI_TWELVE_API ?? DEFAULT_APIS.twelveData,
+      alphaVantage: process.env.DOJI_ALPHA_VANTAGE_API ?? DEFAULT_APIS.alphaVantage,
+      finnhub: process.env.DOJI_FINNHUB_API ?? DEFAULT_APIS.finnhub,
     },
     offline: offlineFrom(process.env),
     testHooks: testHooksOn(process.env),

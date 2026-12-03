@@ -198,3 +198,55 @@ test('Should give up, rather than say nothing is there, when the pages never end
   await expect(drive.findFolder()).rejects.toSatisfy(failsWith('unavailable'))
   expect(calls.length).toBeLessThan(200)
 })
+
+test('Should list the checksums of the versions of a file, oldest first, page after page', async () => {
+  const { drive, asked, calls } = setup(
+    { body: { revisions: [{ md5Checksum: 'a' }, { md5Checksum: 'b' }], nextPageToken: 'page-2' } },
+    { body: { revisions: [], nextPageToken: 'page-3' } },
+    { body: { revisions: [{ md5Checksum: 'a' }] } },
+  )
+  expect(await drive.revisions('file-1')).toEqual(['a', 'b', 'a'])
+  const query = { fields: 'nextPageToken,revisions(md5Checksum)', pageSize: '1000' }
+  expect(asked()).toEqual({ method: 'GET', path: `${API}/drive/v3/files/file-1/revisions`, query })
+  expect(asked(1).query).toEqual({ ...query, pageToken: 'page-2' })
+  expect(asked(2).query).toEqual({ ...query, pageToken: 'page-3' })
+  expect(calls).toHaveLength(3)
+})
+
+test.each([
+  ['a file Drive no longer has', { status: 404 }],
+  ['a file with a version whose checksum it does not give', { body: { revisions: [{ md5Checksum: 'a' }, {}] } }],
+])('Should tell nothing of the versions of %s', async (_name, answer) => {
+  const { drive } = setup(answer)
+  expect(await drive.revisions('file-1')).toBeNull()
+})
+
+test.each<[string, Answer, GoogleErrorKind]>([
+  ['Drive fails', { status: 500 }, 'unavailable'],
+  ['the answer holds no list', { body: {} }, 'unavailable'],
+])('Should say it cannot read the versions of a file when %s', async (_name, answer, kind) => {
+  const { drive } = setup(answer)
+  await expect(drive.revisions('file-1')).rejects.toSatisfy(failsWith(kind))
+})
+
+test('Should give up, rather than list some versions only, when their pages never end', async () => {
+  const { drive, calls } = setup(...Array.from({ length: 200 }, () => ({ body: { revisions: [], nextPageToken: 'again' } })))
+  await expect(drive.revisions('file-1')).rejects.toSatisfy(failsWith('unavailable'))
+  expect(calls.length).toBeLessThan(200)
+})
+
+const refused = (reason: string): Answer => ({ status: 403, body: { error: { errors: [{ reason }] } } })
+
+test.each<[string, Answer]>([
+  ['the request', { status: 400 }],
+  ['the permission', refused('insufficientFilePermissions')],
+  ['without saying why', { status: 403, text: 'Forbidden' }],
+])('Should tell nothing of the versions of a file when Drive refuses %s', async (_name, answer) => {
+  const { drive } = setup(answer)
+  expect(await drive.revisions('file-1')).toBeNull()
+})
+
+test.each(['rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED'])('Should try the versions of a file again later after %s', async (reason) => {
+  const { drive } = setup(refused(reason))
+  await expect(drive.revisions('file-1')).rejects.toSatisfy(failsWith('unavailable'))
+})
