@@ -113,13 +113,15 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 2. [#56](https://github.com/dojicharts/doji/issues/56) Entrar con Google desde la app
 3. [#57](https://github.com/dojicharts/doji/issues/57) Conectar tu IA (MCP) a la app instalada
 4. [dojicharts.github.io#5](https://github.com/dojicharts/dojicharts.github.io/issues/5) Explicar en la guía cómo conectar tu IA a la app instalada
-5. [#58](https://github.com/dojicharts/doji/issues/58) Instaladores para Mac, Windows y Linux en GitHub Releases
-6. [#59](https://github.com/dojicharts/doji/issues/59) Actualizaciones automáticas firmadas
-7. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows
-8. [#60](https://github.com/dojicharts/doji/issues/60) Pasar los datos del doji del repo a la app
-9. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad
-10. [dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6) Enlazar la descarga a la última versión de cada sistema
-11. [#62](https://github.com/dojicharts/doji/issues/62) Interfaz en inglés y español
+5. [#58](https://github.com/dojicharts/doji/issues/58) Instalador para Mac en GitHub Releases
+6. [#121](https://github.com/dojicharts/doji/issues/121) Instalador para Windows en GitHub Releases
+7. [#122](https://github.com/dojicharts/doji/issues/122) Instaladores para Linux en GitHub Releases
+8. [#59](https://github.com/dojicharts/doji/issues/59) Actualizaciones automáticas firmadas
+9. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows
+10. [#60](https://github.com/dojicharts/doji/issues/60) Pasar los datos del doji del repo a la app
+11. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad
+12. [dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6) Enlazar la descarga a la última versión de cada sistema
+13. [#62](https://github.com/dojicharts/doji/issues/62) Interfaz en inglés y español
 
 **Hecha cuando:** alguien que no programa descarga doji desde la web en Mac, Windows o Linux, lo abre, ve gráficos, le llegan alertas con la ventana cerrada y se actualiza solo.
 
