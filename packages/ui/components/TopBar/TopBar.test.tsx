@@ -7,7 +7,9 @@ import { SMA_COLORS } from '../../../shared/limits'
 import type { GoogleStatus } from '../../api/client'
 import { DojiProvider } from '../../api/DojiContext'
 import { createHttpClient } from '../../api/httpClient'
+import type { DriveNews } from '../../domain/driveLook'
 import { renderWithTheme } from '../../test/render'
+import { declared } from '../../test/styleRules'
 import { themes } from '../../theme/tokens'
 import { TopBar } from '.'
 
@@ -307,7 +309,7 @@ test('Should ask for the theme picked and close the list', async () => {
 test('Should show the doji mark at the start of the bar', () => {
   setup()
   const bar = screen.getByRole('img', { name: 'doji' }).closest('header')
-  expect(bar?.firstElementChild?.getAttribute('aria-label')).toBe('doji')
+  expect(bar?.firstElementChild?.firstElementChild?.getAttribute('aria-label')).toBe('doji')
 })
 
 test('Should show a notice about saving when there is one', () => {
@@ -793,4 +795,313 @@ test('Should switch the RSI divergences on', async () => {
   await openIndicators(user)
   await user.click(screen.getByRole('checkbox', { name: 'RSI divergences' }))
   expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ divergences: { visible: true } }))
+})
+
+const SIGNED_OUT: GoogleStatus = {
+  configured: true,
+  email: null,
+  sync: 'signedOut',
+  signInUrl: null,
+  lastSyncAt: null,
+  choice: null,
+  replacedRev: null,
+  replaced: null,
+  replacedAt: null,
+  otherDoji: null,
+}
+const SYNCED: GoogleStatus = { ...SIGNED_OUT, email: 'ana@example.com', sync: 'idle', lastSyncAt: '2026-11-27T14:05:00' }
+const NEWS: DriveNews = { rev: 5, how: 'copy', refused: false, at: '2026-11-27T14:05:00' }
+const NARROW = '(max-width: 600px)'
+
+type Shown = { status: GoogleStatus | null; news?: DriveNews | null; hidden?: boolean; notice?: string }
+
+// The bar with an account, and a doji whose panel of Google Drive is told the same status.
+const withAccount = (initial: Shown) => {
+  const box = { ...initial }
+  const http = createHttpClient()
+  const doji = { ...http, google: { ...http.google, status: vi.fn(async () => box.status as GoogleStatus) } }
+  const onSeen = vi.fn()
+  const onAccountHidden = vi.fn()
+  const noop = () => undefined
+  const bar = ({ status, news = null, hidden = false, notice }: Shown) => (
+    <ThemeProvider theme={themes.midnight}>
+      <DojiProvider value={doji}>
+        <TopBar
+          symbol="AAPL"
+          timeframe="D"
+          theme="midnight"
+          indicators={DEFAULT_STATE.indicators}
+          chart={DEFAULT_STATE.chart}
+          notice={notice ?? null}
+          drive={{ status, news, onSeen }}
+          accountHidden={hidden}
+          onAccountHidden={onAccountHidden}
+          onReplay={noop}
+          onToggleList={noop}
+          onOpenSearch={noop}
+          onTimeframe={noop}
+          onTheme={noop}
+          onIndicators={noop}
+          onChart={noop}
+          onScreenshot={noop}
+          onExportConfig={noop}
+          onImportConfig={noop}
+          split={false}
+          onSplit={noop}
+        />
+      </DojiProvider>
+    </ThemeProvider>
+  )
+  const view = render(bar(initial))
+  const again = (next: Shown) => {
+    Object.assign(box, next)
+    view.rerender(bar(next))
+  }
+  return { ...view, again, onSeen, onAccountHidden, user: userEvent.setup() }
+}
+
+const found = (name: string) => screen.queryByRole('button', { name })
+const named = (name: string) => screen.getByRole('button', { name })
+const word = () => screen.queryByTitle('Google Drive')
+const menuTitle = () => screen.queryByText('Google Drive')
+const comesAfter = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+test.each([
+  ['nothing is known of Google Drive', null],
+  ['signing in is not configured', { ...SIGNED_OUT, configured: false }],
+])('Should add nothing to the bar while %s', (_name, status) => {
+  withAccount({ status })
+  expect(found('Sign in with Google')).toBeNull()
+  expect(screen.getByRole('banner').querySelector('[data-account-control]')).toBeNull()
+  expect(word()).toBeNull()
+})
+
+test('Should offer to sign in at the end of the bar, apart from what gives way', async () => {
+  const { user } = withAccount({ status: SIGNED_OUT })
+  const control = named('Sign in with Google')
+  expect(control.textContent).toBe('Sign in')
+  const list = named('Hide watchlist')
+  expect(comesAfter(list, control)).toBe(true)
+  const main = list.parentElement as HTMLElement
+  expect(main.contains(control)).toBe(false)
+  expect(control.getAttribute('aria-expanded')).toBe('false')
+  await user.click(control)
+  expect(control.getAttribute('aria-expanded')).toBe('true')
+  expect(await screen.findByRole('button', { name: 'Hide from the bar' })).toBeTruthy()
+  expect(word()).toBeNull()
+})
+
+test('Should say what the button of the account is when the cursor rests on it', () => {
+  withAccount({ status: SIGNED_OUT })
+  expect(named('Sign in with Google').getAttribute('title')).toBe('Sign in with Google')
+})
+
+test('Should name the account and how Drive stands when the cursor rests on its mark', () => {
+  withAccount({ status: SYNCED })
+  expect(named('Google Drive: synced, ana@example.com').getAttribute('title')).toBe('Google Drive: synced, ana@example.com')
+})
+
+test.each([
+  [SYNCED, 'synced', 'synced', null],
+  [{ ...SYNCED, sync: 'syncing' as const }, 'syncing', 'syncing', null],
+  [{ ...SYNCED, sync: 'offline' as const }, 'offline', 'offline', 'Drive offline'],
+  [{ ...SYNCED, sync: 'failed' as const }, 'error', 'not syncing', 'Drive not syncing'],
+  [{ ...SYNCED, sync: 'expired' as const }, 'error', 'sign-in expired', 'Drive sign-in expired'],
+  [{ ...SYNCED, sync: 'choose' as const }, 'error', 'choose which settings to keep', 'Drive not syncing'],
+])('Should show the initial of the account with the mark of how it stands (%#)', (status, mark, said, words) => {
+  withAccount({ status })
+  const control = named(`Google Drive: ${said}, ana@example.com`)
+  expect(control.textContent).toBe('A')
+  expect(control.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe(mark)
+  expect(word()?.textContent ?? null).toBe(words)
+})
+
+test('Should show the gold mark and say so while Drive has news', () => {
+  withAccount({ status: SYNCED, news: NEWS })
+  expect(named('Google Drive: settings replaced, ana@example.com').querySelector('[data-mark="replaced"]')).toBeTruthy()
+  expect(word()?.textContent).toBe('Settings replaced by Drive')
+})
+
+test('Should show a ring while doji ends the return from Google', () => {
+  withAccount({ status: { ...SIGNED_OUT, sync: 'waiting' } })
+  expect(named('Google Drive: signing in').querySelector('[data-mark]')).toBeNull()
+  expect(word()?.textContent).toBe('Signing in to Drive…')
+})
+
+test('Should say the state in words after the notice and before the icons, out of reach of the keyboard', () => {
+  withAccount({ status: { ...SYNCED, sync: 'offline' }, notice: 'Could not load the euro exchange rate' })
+  const words = word() as HTMLElement
+  expect(words.getAttribute('aria-hidden')).toBe('true')
+  expect(words.tabIndex).toBe(-1)
+  expect(comesAfter(screen.getByRole('status'), words)).toBe(true)
+  expect(comesAfter(words, named('Replay'))).toBe(true)
+  expect(declared(words, 'display', NARROW)).toBe('none')
+})
+
+test('Should open the menu of the account from the words too, and close it from them without opening it again', async () => {
+  const { user } = withAccount({ status: { ...SYNCED, sync: 'offline' } })
+  const control = named('Google Drive: offline, ana@example.com')
+  await user.click(word() as HTMLElement)
+  expect(control.getAttribute('aria-expanded')).toBe('true')
+  expect(document.activeElement).toBe(control)
+  expect(await screen.findByRole('button', { name: 'Try now' })).toBeTruthy()
+  await user.click(word() as HTMLElement)
+  expect(control.getAttribute('aria-expanded')).toBe('false')
+  expect(menuTitle()).toBeNull()
+})
+
+test('Should give the focus back to the control on Escape, and close on a press elsewhere', async () => {
+  const { user } = withAccount({ status: SYNCED })
+  const control = named('Google Drive: synced, ana@example.com')
+  control.focus()
+  await user.keyboard('{Enter}')
+  const sync = await screen.findByRole('button', { name: 'Sync now' })
+  sync.focus()
+  await user.keyboard('{Escape}')
+  expect(menuTitle()).toBeNull()
+  expect(document.activeElement).toBe(control)
+  await user.click(control)
+  await user.click(named('AAPL'))
+  expect(menuTitle()).toBeNull()
+})
+
+test('Should hide the account from its menu and leave the keyboard on Settings', async () => {
+  const { user, onAccountHidden } = withAccount({ status: SIGNED_OUT })
+  await user.click(named('Sign in with Google'))
+  await user.click(await screen.findByRole('button', { name: 'Hide from the bar' }))
+  expect(onAccountHidden.mock.calls).toEqual([[true]])
+  expect(menuTitle()).toBeNull()
+  expect(document.activeElement).toBe(named('Settings'))
+})
+
+test('Should leave a hidden account out of the bar, with Settings to show it again', async () => {
+  const { user, onAccountHidden } = withAccount({ status: { ...SYNCED, sync: 'offline' }, hidden: true })
+  expect(screen.getByRole('banner').querySelector('[data-account-control]')).toBeNull()
+  expect(word()).toBeNull()
+  await user.click(named('Settings'))
+  await user.click(await screen.findByRole('button', { name: 'Show in the bar' }))
+  expect(onAccountHidden.mock.calls).toEqual([[false]])
+  expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('true')
+})
+
+test('Should take the news as seen once the menu of the account that showed them closes', async () => {
+  const { user, onSeen, again } = withAccount({ status: SYNCED, news: NEWS })
+  await user.click(named('Google Drive: settings replaced, ana@example.com'))
+  await screen.findByRole('button', { name: 'OK' })
+  again({ status: { ...SYNCED }, news: { ...NEWS } })
+  expect(onSeen).not.toHaveBeenCalled()
+  await user.keyboard('{Escape}')
+  expect(onSeen).toHaveBeenCalledTimes(1)
+  await user.click(named('Indicators'))
+  await user.keyboard('{Escape}')
+  expect(onSeen).toHaveBeenCalledTimes(1)
+})
+
+// Google Drive is at the end of a long menu, out of sight unless scrolled to.
+test('Should not take as seen news that Settings holds out of sight', async () => {
+  const { user, onSeen } = withAccount({ status: SYNCED, news: NEWS })
+  await user.click(named('Settings'))
+  await screen.findByRole('button', { name: 'OK' })
+  await user.keyboard('{Escape}')
+  expect(onSeen).not.toHaveBeenCalled()
+  await user.click(named('Settings'))
+  await user.click(await screen.findByRole('button', { name: 'OK' }))
+  expect(onSeen).toHaveBeenCalledTimes(1)
+})
+
+test('Should not take as seen news that no menu showed', async () => {
+  const { user, onSeen, again } = withAccount({ status: SYNCED })
+  const control = named('Google Drive: synced, ana@example.com')
+  await user.click(control)
+  await screen.findByRole('button', { name: 'Sync now' })
+  await user.keyboard('{Escape}')
+  again({ status: SYNCED, news: NEWS })
+  await user.click(named('Indicators'))
+  await user.keyboard('{Escape}')
+  expect(onSeen).not.toHaveBeenCalled()
+})
+
+test('Should keep the account in sight on a narrow screen, with its menu as a sheet under the bar', async () => {
+  const { user } = withAccount({ status: SIGNED_OUT })
+  const control = named('Sign in with Google')
+  expect(declared(control.parentElement?.parentElement as HTMLElement, 'flex')).toBe('0 0 auto')
+  await user.click(control)
+  const menu = (await screen.findByText('Google Drive')).parentElement?.parentElement as HTMLElement
+  // Placed against the screen, as what holds the control is not as wide.
+  expect(['position', 'top', 'left', 'right'].map((property) => declared(menu, property, NARROW))).toEqual(['fixed', '38px', '8px', '8px'])
+  expect(declared(menu, 'width')).toBe('300px')
+  expect(declared(await screen.findByRole('button', { name: 'Hide from the bar' }), 'display', NARROW)).toBe('none')
+})
+
+const COMPACT = '(max-width: 900px)'
+const main = () => named('Hide watchlist').parentElement as HTMLElement
+
+// A menu cut by what holds it could not be used: the account lies over what does not fit instead.
+test('Should lie over what does not fit rather than cut it, which would cut the menus too', () => {
+  withAccount({ status: SIGNED_OUT })
+  expect([declared(main(), 'overflow-x'), declared(main(), 'overflow')]).toEqual([undefined, undefined])
+  const pin = named('Sign in with Google').parentElement?.parentElement as HTMLElement
+  expect(declared(pin, 'position')).toBe('relative')
+  // The colour of the bar, as jsdom writes it.
+  expect(declared(pin, 'background')).toBe('rgb(0, 0, 0)')
+  expect(declared(pin, 'align-self')).toBe('stretch')
+})
+
+const padding = (name: string) => declared(named(name), 'padding-left', COMPACT)
+
+test('Should make room for the account by drawing the rest of the bar closer, on screens that need it', () => {
+  withAccount({ status: SIGNED_OUT })
+  expect([padding('AAPL'), padding('Settings'), padding('Replay'), padding('Hide watchlist')]).toEqual(['4px', '4px', '4px', '4px'])
+  expect(declared(main(), 'gap', COMPACT)).toBe('2px')
+  expect(declared(screen.getByRole('banner'), 'padding', COMPACT)).toBe('0px 4px')
+})
+
+test.each([
+  ['signing in is not configured', { status: { ...SIGNED_OUT, configured: false } }],
+  ['the account is hidden', { status: SIGNED_OUT, hidden: true }],
+])('Should leave the bar as it was while %s', (_name, shown) => {
+  withAccount(shown)
+  expect([padding('AAPL'), padding('Settings'), padding('Replay')]).toEqual([undefined, undefined, undefined])
+  expect(declared(main(), 'gap', COMPACT)).toBeUndefined()
+})
+
+// Narrower than this, the words make the control need more room than the bar has without it.
+test('Should show the cloud alone, without «Sign in», before the words would hide an icon of the bar', () => {
+  withAccount({ status: SIGNED_OUT })
+  expect(declared(screen.getByText('Sign in'), 'display', '(max-width: 760px)')).toBe('none')
+})
+
+const WIDE = '(min-width: 601px)'
+
+test('Should drop the words rather than move an icon when they do not fit, once the notice is down to an ellipsis', () => {
+  withAccount({ status: { ...SYNCED, sync: 'offline' }, notice: 'Could not save your changes' })
+  const words = word() as HTMLElement
+  const notice = screen.getByRole('status')
+  const slot = words.parentElement as HTMLElement
+  expect(notice.parentElement).toBe(slot)
+  // What does not fit beside the notice goes to a second line, which is out of sight.
+  expect(['display', 'flex-wrap', 'overflow', 'height', 'min-width'].map((property) => declared(slot, property, WIDE))).toEqual(['flex', 'wrap', 'hidden', '38px', '16px'])
+  // It gives way before any button does.
+  expect(declared(slot, 'flex-shrink', WIDE)).toBe('1000')
+  // The notice has the gap before it, as it does without words.
+  expect(declared(slot, 'margin-left')).toBeUndefined()
+  // The notice itself never goes there: it asks for no more room than there is.
+  expect([declared(notice, 'flex', WIDE), declared(notice, 'min-width', WIDE)]).toEqual(['1 1 0px', 'min(96px, 100%)'])
+  // A narrow screen has no words, and is left as it was.
+  expect(declared(slot, 'display')).toBe('contents')
+})
+
+// With the bar full, the gap before an empty slot would move the icons by that much.
+test('Should take no room for the words while they do not fit, not even a gap', () => {
+  withAccount({ status: { ...SYNCED, sync: 'offline' } })
+  const slot = (word() as HTMLElement).parentElement as HTMLElement
+  expect([declared(slot, 'margin-left'), declared(slot, 'margin-left', COMPACT)]).toEqual(['-4px', '-2px'])
+})
+
+test('Should leave the notice as it was while there are no words beside it', () => {
+  withAccount({ status: SYNCED, notice: 'Could not save your changes' })
+  const notice = screen.getByRole('status')
+  const slot = notice.parentElement as HTMLElement
+  expect([declared(slot, 'display'), declared(slot, 'display', WIDE)]).toEqual(['contents', undefined])
+  expect([declared(notice, 'flex', WIDE), declared(notice, 'flex-shrink')]).toEqual([undefined, undefined])
 })

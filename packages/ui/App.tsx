@@ -23,8 +23,9 @@ import { NewsPanel } from './components/NewsPanel'
 import { NotesPanel } from './components/NotesPanel'
 import { PositionPanel } from './components/PositionPanel'
 import { SymbolSearch } from './components/SymbolSearch'
+import { DriveChoice } from './components/DriveChoice'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
-import { SignedInToast } from './components/SignedInToast'
+import { NoticeToast, SignedInToast } from './components/SignedInToast'
 import { TimeframePicker } from './components/TimeframePicker'
 import { TopBar } from './components/TopBar'
 import { UnreadableState } from './components/UnreadableState'
@@ -41,13 +42,16 @@ import { mergeShown, visibleLines } from './domain/visibleLines'
 import { euroLive } from './domain/euroView'
 import { convertHistory, fxPairOf } from '../shared/currency'
 import { tabTitle } from './domain/tabTitle'
+import { newsText } from './domain/driveLook'
 import { METRIC_FIELDS, allSymbols, filterItems } from './domain/filters'
 import { onlyFlagged } from './domain/flags'
 import { nextSort, sortItems } from './domain/watchlistSort'
 import { adjustLinesForSplits } from './domain/splits'
+import { useAccountHidden } from './hooks/useAccountHidden'
 import { askToNotify, useAlerts } from './hooks/useAlerts'
 import { useArrival } from './hooks/useArrival'
 import { useCompanyProfile } from './hooks/useCompanyProfile'
+import { useDriveNews } from './hooks/useDriveNews'
 import { shownNotice, useDriveQuestion } from './hooks/useDriveQuestion'
 import { useEarnings } from './hooks/useEarnings'
 import { useFxBars } from './hooks/useFxBars'
@@ -62,7 +66,7 @@ import { useListImport } from './hooks/useListImport'
 import { useReplay } from './hooks/useReplay'
 import { useShortcuts } from './hooks/useShortcuts'
 import { type Action, type Tool, activeWatchlist } from './state/appReducer'
-import { useAppState } from './state/useAppState'
+import { type DriveReload, useAppState } from './state/useAppState'
 import * as Styles from './styles'
 import { GlobalStyle } from './theme/GlobalStyle'
 import { themes } from './theme/tokens'
@@ -71,10 +75,13 @@ type WorkspaceProps = {
   state: AppState
   dispatch: (action: Action) => void
   notice: string | null
+  // Whether that notice is about what Google Drive did, which the account in the bar tells better.
+  noticeFromDrive: boolean
+  driveReload: DriveReload | null
   unsaved: boolean
   replaced: number
   refresh: () => void
-  dismissNews: () => void
+  dismissNews: (seen?: boolean) => void
   saveNow: () => Promise<boolean>
 }
 
@@ -94,7 +101,7 @@ const NEW_FILTER: Omit<SavedFilter, 'id'> = { name: '', scope: 'list', condition
 
 type FilterDraft = { filter: SavedFilter; editing: boolean }
 
-const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismissNews, saveNow }: WorkspaceProps) => {
+const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsaved, replaced, refresh, dismissNews, saveNow }: WorkspaceProps) => {
   const [tool, setTool] = useState<Tool>('cursor')
   const [searchMode, setSearchMode] = useState<SearchMode>(null)
   const [searchText, setSearchText] = useState('')
@@ -177,6 +184,19 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
     },
     [drive.told, arrival.told],
   )
+  const driveNews = useDriveNews(drive.status, driveReload)
+  const newsSeen = useCallback(() => {
+    driveNews.seen()
+    dismissNews(true)
+  }, [driveNews.seen, dismissNews])
+  const account = useAccountHidden()
+  const barShowsDrive = drive.status?.configured === true && !account.hidden
+  const saidByAccount = barShowsDrive && noticeFromDrive
+  // The question left unanswered by closing its window, which stays in the menu of the account and in Settings.
+  const [dismissedChoice, setDismissedChoice] = useState<string | null>(null)
+  const choice = drive.status?.sync === 'choose' ? drive.status.choice : null
+  const asked = choice && choice.id !== dismissedChoice ? choice : null
+  const toldNews = driveNews.toast ? driveNews.news : null
 
   useEffect(() => {
     const bars = history?.info.symbol === state.symbol ? history.bars : []
@@ -250,7 +270,10 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
           timeframe={state.timeframe}
           theme={state.theme}
           indicators={state.indicators}
-          notice={shownNotice(notice, unsaved, drive.notice, fxNotice)}
+          notice={shownNotice(saidByAccount ? null : notice, saidByAccount ? false : unsaved, barShowsDrive ? null : drive.notice, fxNotice)}
+          drive={{ status: drive.status, news: driveNews.news, onSeen: newsSeen }}
+          accountHidden={account.hidden}
+          onAccountHidden={account.setHidden}
           driveAsking={drive.asking}
           onDriveStatus={toldBySettings}
           onSaveNow={saveNow}
@@ -345,7 +368,13 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
           )}
         </Styles.Panes>
         <AlertToasts fired={fired} onDismiss={dismiss}>
-          {arrival.email && <SignedInToast email={arrival.email} onDismiss={arrival.dismiss} />}
+          {/* Nothing at all, and not a list of nothings, while there is no notice: the stack lays itself out by that. */}
+          {(arrival.email || toldNews) && (
+            <>
+              {arrival.email && <SignedInToast email={arrival.email} onDismiss={arrival.dismiss} />}
+              {toldNews && <NoticeToast text={newsText(toldNews)} onDismiss={newsSeen} />}
+            </>
+          )}
         </AlertToasts>
         {replay.status !== 'off' && (
           <ReplayBar
@@ -483,13 +512,33 @@ const Workspace = ({ state, dispatch, notice, unsaved, replaced, refresh, dismis
           onClose={() => setCalendarOpen(false)}
         />
       )}
+      {/* Last, so that it lies over any other window: nothing syncs until it is answered. */}
+      {asked && drive.status?.email && (
+        <DriveChoice email={drive.status.email} choice={asked} onClose={setDismissedChoice} told={toldBySettings} />
+      )}
     </Styles.Layout>
   )
 }
 
 export const App = () => {
-  const { state, dispatch, loadFailed, problem, repair, repairing, repairFailed, notice, unsaved, retry, replaced, refresh, dismissNews, saveNow } =
-    useAppState()
+  const {
+    state,
+    dispatch,
+    loadFailed,
+    problem,
+    repair,
+    repairing,
+    repairFailed,
+    notice,
+    noticeFromDrive,
+    driveReload,
+    unsaved,
+    retry,
+    replaced,
+    refresh,
+    dismissNews,
+    saveNow,
+  } = useAppState()
 
   if (problem) {
     return (
@@ -525,6 +574,8 @@ export const App = () => {
         state={state}
         dispatch={dispatch}
         notice={notice}
+        noticeFromDrive={noticeFromDrive}
+        driveReload={driveReload}
         unsaved={unsaved}
         replaced={replaced}
         refresh={refresh}

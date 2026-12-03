@@ -279,7 +279,9 @@ test('Should not save settings it only picked up when newer ones arrive before R
 const DRIVE_NOTICE = 'Your settings were replaced by the copy in Google Drive.'
 const RELOADED_NOTICE = 'The settings changed in another tab and were reloaded'
 
-const withReason = (whyReloaded: (rev: number, since: number, refused: boolean) => Promise<string | null>) => {
+type Why = { text: string; rev: number } | null
+
+const withReason = (whyReloaded: (rev: number, since: number, refused: boolean) => Promise<Why>) => {
   const setup = makeApi()
   return { ...setup, api: { ...setup.api, whyReloaded: vi.fn(whyReloaded) } }
 }
@@ -288,7 +290,7 @@ const UNSAVED_NOTICE = 'Replaced by Google Drive. Last change not saved.'
 
 const driveReplaced = (replacedRev: number) => async (rev: number, since: number, refused: boolean) => {
   if (replacedRev <= since || replacedRev > rev) return null
-  return refused ? UNSAVED_NOTICE : DRIVE_NOTICE
+  return { text: refused ? UNSAVED_NOTICE : DRIVE_NOTICE, rev: replacedRev }
 }
 
 const openedOn = async (rev: number, setup = withReason(driveReplaced(5))) => {
@@ -397,11 +399,11 @@ test('Should say that Google Drive replaced the settings and the last change was
 })
 
 const slowReason = () => {
-  let answer: (notice: string | null) => void = () => undefined
-  const setup = withReason(() => new Promise<string | null>((done) => (answer = done)))
+  let answer: (why: Why) => void = () => undefined
+  const setup = withReason(() => new Promise<Why>((done) => (answer = done)))
   const arrive = () =>
     act(async () => {
-      answer(UNSAVED_NOTICE)
+      answer({ text: UNSAVED_NOTICE, rev: 9 })
       await vi.advanceTimersByTimeAsync(0)
     })
   return { setup, arrive }
@@ -445,10 +447,10 @@ test('Should reload as before when it cannot find out why', async () => {
 })
 
 test('Should not bring up an old reason after the settings were reloaded again', async () => {
-  let answer: (notice: string | null) => void = () => undefined
+  let answer: (why: Why) => void = () => undefined
   const setup = withReason(
     (rev) =>
-      new Promise<string | null>((done) => {
+      new Promise<Why>((done) => {
         if (rev === 5) answer = done
         else done(null)
       }),
@@ -459,7 +461,7 @@ test('Should not bring up an old reason after the settings were reloaded again',
   box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 6 }
   await wait(5_000)
   await act(async () => {
-    answer(DRIVE_NOTICE)
+    answer({ text: DRIVE_NOTICE, rev: 5 })
     await vi.advanceTimersByTimeAsync(0)
   })
   expect(result.current.notice).toBe(null)
@@ -505,6 +507,81 @@ test('Should keep the notice of a change not saved when asked to put news aside'
   await wait(300)
   act(() => result.current.dismissNews())
   expect(result.current.notice).toBe('Could not save your changes')
+})
+
+test('Should take away the notice of a change lost to Google Drive once the news are seen, and keep any other not saved', async () => {
+  const lost = await mount(withReason(driveReplaced(8)))
+  lost.box.reply = 'conflict'
+  lost.box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 8 }
+  act(() => lost.result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect([lost.result.current.notice, lost.result.current.unsaved]).toEqual([UNSAVED_NOTICE, true])
+  act(() => lost.result.current.dismissNews())
+  expect(lost.result.current.notice).toBe(UNSAVED_NOTICE)
+  act(() => lost.result.current.dismissNews(true))
+  expect(lost.result.current.notice).toBeNull()
+  lost.unmount()
+  const failed = await mount()
+  failed.box.reply = 'failed'
+  act(() => failed.result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  act(() => failed.result.current.dismissNews(true))
+  expect(failed.result.current.notice).toBe('Could not save your changes')
+})
+
+test('Should report a reload by Google Drive as news, live only when it happens with the page open', async () => {
+  const opening = await openedOn(5)
+  expect(opening.result.current.driveReload).toEqual({ rev: 5, refused: false, live: false, seq: 1 })
+  opening.unmount()
+  localStorage.clear()
+  const replacing = withReason(driveReplaced(5))
+  const setup = (rev: number) => replacing.api.whyReloaded.mockImplementation(driveReplaced(rev))
+  const { result, box } = await mount(replacing)
+  expect(result.current.driveReload).toBeNull()
+  box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 5 }
+  await wait(5_000)
+  expect(result.current.driveReload).toEqual({ rev: 5, refused: false, live: true, seq: 1 })
+  setup(8)
+  box.reply = 'conflict'
+  box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 8 }
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect(result.current.driveReload).toEqual({ rev: 8, refused: true, live: true, seq: 2 })
+  act(() => result.current.dismissNews())
+  expect(result.current.driveReload).toEqual({ rev: 8, refused: true, live: true, seq: 2 })
+})
+
+test('Should report nothing to Google Drive of a reload that is another tab’s doing', async () => {
+  const { result, box } = await openedOn(5)
+  const opened = result.current.driveReload
+  box.reply = 'conflict'
+  box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect(result.current.driveReload).toBe(opened)
+})
+
+test('Should mark the notice as one from Google Drive', async () => {
+  const { result, box } = await mount(withReason(driveReplaced(5)))
+  box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 5 }
+  await wait(5_000)
+  expect(result.current.noticeFromDrive).toBe(true)
+  box.reply = 'failed'
+  act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
+  await wait(300)
+  expect([result.current.notice, result.current.noticeFromDrive]).toEqual(['Could not save your changes', false])
+})
+
+test('Should report a change of Drive though a later save has had its say before the reason arrives', async () => {
+  const { setup, arrive } = slowReason()
+  const { result, box } = await mount(setup)
+  box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
+  await wait(5_000)
+  act(() => result.current.dispatch({ type: 'setTimeframe', timeframe: 'W' }))
+  await wait(300)
+  await arrive()
+  expect(result.current.notice).toBeNull()
+  expect(result.current.driveReload).toMatchObject({ rev: 9, live: true })
 })
 
 const PROBLEM: StateProblem = { id: 'p1', kind: 'parts', parts: ['lines'] }

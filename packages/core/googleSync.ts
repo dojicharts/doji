@@ -51,6 +51,8 @@ export type GoogleStatus = {
   // what had changed there, or brought its copy back over settings that could not be read.
   replacedRev: number | null
   replaced: Replaced | null
+  // When it did, which records written before this was kept do not tell.
+  replacedAt: string | null
   // Another computer writes Drive's copy with a doji of another version.
   otherDoji: OtherDoji | null
 }
@@ -73,6 +75,7 @@ export type GoogleAccount = {
   lastSyncAt?: string
   replacedRev?: number
   replaced?: Replaced
+  replacedAt?: string
   // The doji of another version that last wrote Drive's copy, and when that was seen.
   otherWriter?: string
   otherDojiAt?: string
@@ -101,6 +104,8 @@ export type GoogleSync = {
   lookNow: () => Promise<boolean>
   choose: (keep: GoogleKeep, shown: string) => Promise<GoogleStatus>
   signOut: () => Promise<GoogleStatus>
+  // Forgets a sign-in under way, and nothing of the account there is.
+  cancelSignIn: () => Promise<GoogleStatus>
   localChanged: () => void
   beforeSave: () => Promise<void>
   freshen: () => void
@@ -180,6 +185,7 @@ const KEPT_TEXTS = [
   'lineage',
   'lastSyncAt',
   'replaced',
+  'replacedAt',
   'otherWriter',
   'otherDojiAt',
 ] as const
@@ -438,7 +444,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
   let answer: ({ keep: GoogleKeep } & Pick<Question, 'hash' | 'lineage' | 'copy'>) | null = null
   let phase: 'idle' | 'offline' | 'failed' | 'held' = 'idle'
   // Told even if the record cannot be written.
-  let lastReplaced: { rev: number; how: Replaced } | null = null
+  let lastReplaced: { rev: number; how: Replaced; at: string } | null = null
   let finishing = 0
   // Who signed in and has not been told of yet.
   let arrived: string | null = null
@@ -649,8 +655,9 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       }
       deps.onReplaced({ ...normalizeState(doc.fields), rev: outcome.rev })
       if (how && !outcome.quiet) {
-        lastReplaced = { rev: outcome.rev, how }
-        await remember(mine, { replacedRev: outcome.rev, replaced: how }).catch(() => undefined)
+        const at = new Date(deps.now()).toISOString()
+        lastReplaced = { rev: outcome.rev, how, at }
+        await remember(mine, { replacedRev: outcome.rev, replaced: how, replacedAt: at }).catch(() => undefined)
       }
       return outcome
     })()
@@ -952,6 +959,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       choice: null,
       replacedRev: null,
       replaced: null,
+      replacedAt: null,
       otherDoji: null,
     }
     if (!deps.client) return signedOut
@@ -960,11 +968,12 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     const signInUrl = deps.auth.pendingUrl()
     const replacedRev = lastReplaced?.rev ?? account?.replacedRev ?? null
     const replaced = replacedRev === null ? null : (lastReplaced?.how ?? account?.replaced ?? 'copy')
+    const replacedAt = replacedRev === null ? null : (lastReplaced?.at ?? account?.replacedAt ?? null)
     const recent = deps.now() - Date.parse(account?.otherDojiAt ?? '') < OTHER_DOJI_SHOWN_MS
     const writer = recent ? account?.otherWriter : undefined
     const otherDoji = writer === undefined ? null : otherDojiOf(writerFrom(writer), deps.version)
     const email = account?.email ?? null
-    const known = { ...signedOut, email, signInUrl, lastSyncAt: account?.lastSyncAt ?? null, replacedRev, replaced, otherDoji }
+    const known = { ...signedOut, email, signInUrl, lastSyncAt: account?.lastSyncAt ?? null, replacedRev, replaced, replacedAt, otherDoji }
     if (signInUrl || wasFinishing || finishing > 0) return { ...known, sync: 'waiting' }
     if (!account) return known
     if (!account.refreshToken) return { ...known, sync: 'expired' }
@@ -1082,10 +1091,15 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return status()
   }
 
+  const cancelSignIn = async (): Promise<GoogleStatus> => {
+    deps.auth.cancel()
+    return status()
+  }
+
   const start = (): Promise<void> => {
     if (deps.client) pullLater()
     return requestCycle()
   }
 
-  return { status, signIn, finishSignIn, takeArrival, syncNow, lookNow, choose, signOut, localChanged, beforeSave, freshen, start, stop: cancelAll }
+  return { status, signIn, finishSignIn, takeArrival, syncNow, lookNow, choose, signOut, cancelSignIn, localChanged, beforeSave, freshen, start, stop: cancelAll }
 }

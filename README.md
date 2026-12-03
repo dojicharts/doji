@@ -59,7 +59,7 @@ Todo se guarda en la carpeta `data/`, que no se versiona:
 
 "Export settings", en "Settings", hace la misma copia desde la app. Para usar otra carpeta: `DOJI_DATA_DIR=/otra/carpeta npm start`.
 
-Con "Sign in with Google", en "Settings", doji guarda una copia de `state.json` en la carpeta `doji` de tu Google Drive y la mantiene al día entre ordenadores. Las claves de Telegram, las de las fuentes de reserva y `cache/` nunca se suben. Es opcional y necesita un cliente de Google: cómo funciona y cómo se crea, en la [guía](docs/guia.md#guardar-en-google-drive).
+Si entras con Google ("Sign in", al final de la barra de arriba, o en "Settings"), doji guarda una copia de `state.json` en la carpeta `doji` de tu Google Drive y la mantiene al día entre ordenadores. Las claves de Telegram, las de las fuentes de reserva y `cache/` nunca se suben. Esa misma barra enseña con qué cuenta has entrado y si Drive está al día, y se puede ocultar. Es opcional y necesita un cliente de Google: cómo funciona y cómo se crea, en la [guía](docs/guia.md#guardar-en-google-drive).
 
 ## De dónde salen los precios
 

@@ -643,6 +643,7 @@ const GOOGLE_STATUS: GoogleStatus = {
   choice: null,
   replacedRev: null,
   replaced: null,
+  replacedAt: null,
   otherDoji: null,
 }
 
@@ -666,6 +667,7 @@ const fakeGoogle = (over: Partial<GoogleSync> = {}) => {
     syncNow: answer('sync'),
     choose: async (keep, shown) => answer(`keep ${keep} of ${shown}`)(),
     signOut: answer('sign out'),
+    cancelSignIn: answer('cancel sign in'),
     localChanged: () => undefined,
     beforeSave: async () => undefined,
     freshen: () => undefined,
@@ -685,8 +687,9 @@ test('Should say how Google Drive stands, sign in, sync, choose and sign out', a
   expect(await call('POST', '/api/google/sync')).toEqual({ status: 200, body: GOOGLE_STATUS })
   expect(await call('PUT', '/api/google/choice', { keep: 'local', choice: 'copy-1' })).toEqual({ status: 200, body: GOOGLE_STATUS })
   expect(await call('PUT', '/api/google/choice', { keep: 'drive', choice: 'copy-2' })).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(await call('DELETE', '/api/google/sign-in')).toEqual({ status: 200, body: GOOGLE_STATUS })
   expect(await call('DELETE', '/api/google')).toEqual({ status: 200, body: GOOGLE_STATUS })
-  expect(asked).toEqual(['status', 'sign in', 'sync', 'keep local of copy-1', 'keep drive of copy-2', 'sign out'])
+  expect(asked).toEqual(['status', 'sign in', 'sync', 'keep local of copy-1', 'keep drive of copy-2', 'cancel sign in', 'sign out'])
   expect(expectsBody('PUT')).toBe(true)
 })
 
@@ -739,6 +742,7 @@ test('Should have no Google routes when doji runs without Google', async () => {
     call('POST', '/api/google/sync'),
     call('PUT', '/api/google/choice', { keep: 'local', choice: 'copy-1' }),
     call('DELETE', '/api/google'),
+    call('DELETE', '/api/google/sign-in'),
     call('POST', '/api/google/arrival'),
   ])
   expect(results).toEqual(results.map(() => ({ status: 404, body: { error: 'not_found' } })))

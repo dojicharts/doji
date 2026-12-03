@@ -484,6 +484,7 @@ test('Should do nothing without a Google client', async () => {
     choice: null,
     replacedRev: null,
     replaced: null,
+    replacedAt: null,
     otherDoji: null,
   })
   await expect(sync.signIn()).rejects.toSatisfy((error: unknown) => isGoogleError(error) && error.kind === 'not_configured')
@@ -546,6 +547,7 @@ test('Should create doji/state.json from this computer the first time, with no s
     choice: null,
     replacedRev: null,
     replaced: null,
+    replacedAt: null,
     otherDoji: null,
   })
   expect(JSON.stringify(status)).not.toMatch(SECRETS)
@@ -964,6 +966,38 @@ test('Should get a new access token only when the last one is about to expire', 
   await pc.sync.syncNow()
   expect(google.refreshes).toEqual(['refresh-secret'])
   expect(pc.tokens.at(-1)).toBe('access-secret-2')
+})
+
+test('Should forget a sign-in under way on cancel, and keep an expired account as it was', async () => {
+  const google = fakeGoogle()
+  const fresh = computer(google, stateWith('KO'))
+  await fresh.sync.signIn()
+  expect(await fresh.sync.cancelSignIn()).toMatchObject({ sync: 'signedOut', signInUrl: null })
+  await expect(fresh.sync.finishSignIn(new URLSearchParams({ code: 'c1', state: 's1' }))).rejects.toSatisfy(
+    (error: unknown) => isGoogleError(error) && error.kind === 'invalid_state',
+  )
+  const { pc } = await expired()
+  const record = pc.account.saved
+  await pc.sync.signIn()
+  expect(await pc.sync.cancelSignIn()).toMatchObject({ sync: 'expired', email: 'ana@example.com', signInUrl: null })
+  expect(pc.account.saved).toEqual(record)
+})
+
+test('Should tell when Drive last replaced the settings, also after a restart', async () => {
+  const { google, pc } = await synced()
+  expect(await pc.sync.status()).toMatchObject({ replacedRev: null, replacedAt: null })
+  const other = computer(google)
+  await other.signIn()
+  other.clock.at = NOW + MINUTE
+  other.edit('NVDA')
+  await other.fire(3_000)
+  pc.clock.at = NOW + 2 * MINUTE
+  const status = await pc.sync.syncNow()
+  expect(status).toMatchObject({ replaced: 'copy', replacedAt: '2026-11-27T12:02:00.000Z' })
+  expect(pc.account.saved).toMatchObject({ replacedAt: '2026-11-27T12:02:00.000Z' })
+  const restarted = computer(google, pc.local.state, pc.account.saved)
+  expect(await restarted.sync.status()).toMatchObject({ replacedRev: status.replacedRev, replacedAt: '2026-11-27T12:02:00.000Z' })
+  expect(await pc.sync.signOut()).toMatchObject({ replacedRev: null, replacedAt: null })
 })
 
 test('Should use the saved sign-in after a restart', async () => {

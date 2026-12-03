@@ -239,6 +239,14 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(await client.getQuotes(['KO'])).toMatchObject([{ symbol: 'KO', price: FINNHUB_PRICE, source: 'Finnhub' }])
   })
 
+  test('Should cancel a sign-in to Google that is under way', async () => {
+    const { client } = await setup()
+    await client.google.signIn()
+    expect(await client.google.status()).toMatchObject({ sync: 'waiting' })
+    expect(await client.google.cancelSignIn()).toMatchObject({ sync: 'signedOut', signInUrl: null })
+    expect(await client.google.status()).toMatchObject({ sync: 'signedOut', signInUrl: null })
+  })
+
   test('Should sign in to Google Drive, answer its question and sign out', async () => {
     const { client, doji } = await setup({ driveHolds: { ...DEFAULT_STATE, symbol: 'KO', notes: { KO: 'from Drive' } } })
     await client.putState({ ...DEFAULT_STATE, notes: { KO: 'from here' } })
