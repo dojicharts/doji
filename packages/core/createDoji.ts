@@ -45,6 +45,14 @@ export type DojiOptions = {
   logError: (message: string, error: unknown) => void
 }
 
+// Where each of these is asked for, unless a test points it elsewhere.
+export const DEFAULT_APIS: DojiOptions['apis'] = {
+  telegram: 'https://api.telegram.org',
+  twelveData: 'https://api.twelvedata.com',
+  alphaVantage: 'https://www.alphavantage.co',
+  finnhub: 'https://finnhub.io/api/v1',
+}
+
 export type Doji = {
   api: ReturnType<typeof createApi>
   // Live prices and fired alerts, for whatever shows them.

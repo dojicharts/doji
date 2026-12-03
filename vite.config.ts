@@ -32,7 +32,7 @@ export default defineConfig({
     // The tests of every part, not only those below the root above.
     root: import.meta.dirname,
     globalSetup: 'packages/ui/test/globalSetup.ts',
-    exclude: [...configDefaults.exclude, 'experimentos/**'],
+    exclude: [...configDefaults.exclude, 'experimentos/**', 'apps/native/src-tauri/target/**'],
     projects: [
       { extends: true, test: { name: 'node', environment: 'node', include: ['**/*.test.ts'] } },
       {

@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos de la ventana principal",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://*.yahoo.com/*" },
+        { "url": "https://fc.yahoo.com/*" },
+        { "url": "https://s.yimg.com/*" },
+        { "url": "https://static2.finnhub.io/*" },
+        { "url": "https://financialmodelingprep.com/*" },
+        { "url": "https://api.telegram.org/*" },
+        { "url": "https://api.twelvedata.com/*" },
+        { "url": "https://www.alphavantage.co/*" },
+        { "url": "https://finnhub.io/*" }
+      ]
+    },
+    "websocket:default"
+  ]
+}
