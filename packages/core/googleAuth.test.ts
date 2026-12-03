@@ -9,7 +9,9 @@ const NOW = Date.parse('2026-11-27T12:00:00.000Z')
 
 const failsWith = (kind: GoogleErrorKind) => (error: unknown) => isGoogleError(error) && error.kind === kind
 
-const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) })
+const NO_HEADERS = { get: () => null }
+
+const reply = (status: number, body: unknown) => ({ status, headers: NO_HEADERS, text: async () => JSON.stringify(body) })
 
 const setup = (answer: GoogleFetch = async () => reply(200, { access_token: 'access-1', expires_in: 3600, refresh_token: 'refresh-1' })) => {
   const calls: { url: string; method: string; headers?: Record<string, string>; form: Record<string, string> }[] = []
@@ -20,7 +22,7 @@ const setup = (answer: GoogleFetch = async () => reply(200, { access_token: 'acc
     urls: URLS,
     redirectUri: REDIRECT,
     fetch: async (url, init) => {
-      calls.push({ url, method: init.method, headers: init.headers, form: Object.fromEntries(new URLSearchParams(init.body)) })
+      calls.push({ url, method: init.method, headers: init.headers, form: Object.fromEntries(new URLSearchParams(init.body as string)) })
       return answer(url, init)
     },
     now: () => clock.at,
@@ -150,7 +152,7 @@ test('Should say when it cannot reach Google or Google does not give a lasting s
   await expect(refused.callback(refused.startedState())).rejects.toSatisfy(failsWith('unavailable'))
   const short = setup(async () => reply(200, { access_token: 'access-1', expires_in: 3600 }))
   await expect(short.callback(short.startedState())).rejects.toSatisfy(failsWith('unavailable'))
-  const garbage = setup(async () => ({ status: 200, text: async () => '<html>' }))
+  const garbage = setup(async () => ({ status: 200, headers: NO_HEADERS, text: async () => '<html>' }))
   await expect(garbage.callback(garbage.startedState())).rejects.toSatisfy(failsWith('unavailable'))
 })
 
@@ -176,16 +178,26 @@ test('Should say when the sign-in expired, apart from other failures', async () 
   await expect(offline.auth.refresh('r')).rejects.toSatisfy(failsWith('offline'))
 })
 
-test('Should ask Google to revoke the token and carry on when it cannot', async () => {
-  const { auth, calls } = setup()
+test('Should ask Google to revoke the token', async () => {
+  const { auth, calls } = setup(async () => reply(200, {}))
   await auth.revoke('refresh-1')
   expect(calls).toEqual([
     { url: URLS.revoke, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, form: { token: 'refresh-1' } },
   ])
+})
+
+test('Should take a token Google no longer knows for revoked', async () => {
+  const { auth } = setup(async () => reply(400, { error: 'invalid_token' }))
+  await expect(auth.revoke('refresh-1')).resolves.toBeUndefined()
+})
+
+test('Should say when Google could not be reached to revoke or did not revoke', async () => {
   const offline = setup(async () => {
     throw new Error('no network')
   })
-  await expect(offline.auth.revoke('refresh-1')).resolves.toBeUndefined()
+  await expect(offline.auth.revoke('refresh-1')).rejects.toSatisfy(failsWith('offline'))
+  await expect(setup(async () => reply(500, {})).auth.revoke('refresh-1')).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(setup(async () => reply(400, { error: 'invalid_request' })).auth.revoke('refresh-1')).rejects.toSatisfy(failsWith('unavailable'))
 })
 
 test('Should not start anything without a Google client', async () => {

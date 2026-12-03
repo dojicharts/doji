@@ -362,6 +362,17 @@ export const LineButton = styled(TextButton)`
   white-space: nowrap;
 `
 
+// The action that takes the access away is smaller than the others, and red.
+export const RevokeButton = styled(TextButton)`
+  font-size: 12px;
+`
+
+// Actions one under the other, each lined up with the text above.
+export const ActionList = styled(ConfirmActions)`
+  flex-direction: column;
+  align-items: flex-start;
+`
+
 export const TypeButton = styled.button`
   flex: 1;
   height: 24px;

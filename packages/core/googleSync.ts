@@ -23,6 +23,7 @@ import type { GoogleClient } from './googleClient'
 import type { Drive, DriveFile } from './googleDrive'
 import { md5Hex } from './hash'
 import { newId } from './random'
+import { isMissingSecret } from './secrets'
 import { type LocalStateFile, type StateStore, isUnreadableState } from './stateStore'
 
 export type SyncAction = 'none' | 'upload' | 'download' | 'merge' | 'choose'
@@ -97,7 +98,10 @@ export type GoogleSync = {
   takeArrival: () => string | null
   syncNow: () => Promise<GoogleStatus>
   choose: (keep: GoogleKeep, shown: string) => Promise<GoogleStatus>
+  // Forgets the sign-in of this computer only: the other computers go on, and Google is not told.
   signOut: () => Promise<GoogleStatus>
+  // Takes the access of doji away in the whole Google account, so every computer has to sign in again.
+  revokeAccess: () => Promise<GoogleStatus>
   localChanged: () => void
   beforeSave: () => Promise<void>
   freshen: () => void
@@ -1051,7 +1055,6 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     forget()
     lastReplaced = null
     failedFast = false
-    const refreshToken = (await load())?.refreshToken
     await inStore(async () => {
       await deps.store.clear()
       await deps.base.clear().catch(() => undefined)
@@ -1064,8 +1067,19 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
       }
       throw error
     })
-    if (refreshToken) await deps.auth.revoke(refreshToken)
     return status()
+  }
+
+  // Google is told first: when it cannot be, this computer stays signed in and nothing changes. A record that cannot be
+  // read fails the same way, instead of signing out without having taken anything away.
+  const revokeAccess = async (): Promise<GoogleStatus> => {
+    const account = await deps.store.load().then(accountFrom, (error: unknown) => {
+      // No sign-in at all has no access to take away.
+      if (isMissingSecret(error)) return null
+      throw error
+    })
+    if (account?.refreshToken) await deps.auth.revoke(account.refreshToken)
+    return signOut()
   }
 
   const start = (): Promise<void> => {
@@ -1073,5 +1087,5 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
     return requestCycle()
   }
 
-  return { status, signIn, finishSignIn, takeArrival, syncNow, choose, signOut, localChanged, beforeSave, freshen, start, stop: cancelAll }
+  return { status, signIn, finishSignIn, takeArrival, syncNow, choose, signOut, revokeAccess, localChanged, beforeSave, freshen, start, stop: cancelAll }
 }

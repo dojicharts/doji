@@ -665,6 +665,7 @@ const fakeGoogle = (over: Partial<GoogleSync> = {}) => {
     syncNow: answer('sync'),
     choose: async (keep, shown) => answer(`keep ${keep} of ${shown}`)(),
     signOut: answer('sign out'),
+    revokeAccess: answer('revoke'),
     localChanged: () => undefined,
     beforeSave: async () => undefined,
     freshen: () => undefined,
@@ -686,6 +687,26 @@ test('Should say how Google Drive stands, sign in, sync, choose and sign out', a
   expect(await call('DELETE', '/api/google')).toEqual({ status: 200, body: GOOGLE_STATUS })
   expect(asked).toEqual(['status', 'sign in', 'sync', 'keep local of copy-1', 'keep drive of copy-2', 'sign out'])
   expect(expectsBody('PUT')).toBe(true)
+})
+
+test('Should revoke the access of doji to Google, apart from signing out of this computer', async () => {
+  const { google, asked } = fakeGoogle()
+  const { call } = makeApi({ google })
+  expect(await call('POST', '/api/google/revoke')).toEqual({ status: 200, body: GOOGLE_STATUS })
+  expect(asked).toEqual(['revoke'])
+})
+
+test('Should say when Google could not be told to revoke the access', async () => {
+  const { google } = fakeGoogle({
+    revokeAccess: async () => {
+      throw googleError('offline')
+    },
+  })
+  expect(await makeApi({ google }).call('POST', '/api/google/revoke')).toEqual({ status: 502, body: { error: 'offline' } })
+})
+
+test('Should not revoke anything without Google', async () => {
+  expect(await makeApi().call('POST', '/api/google/revoke')).toEqual({ status: 404, body: { error: 'not_found' } })
 })
 
 test('Should refuse to choose anything but this computer or Drive, about a copy it names', async () => {

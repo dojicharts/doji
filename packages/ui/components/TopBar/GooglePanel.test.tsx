@@ -48,6 +48,7 @@ const fakeApi = (initial: GoogleStatus, over: Partial<GoogleApi> = {}) => {
     syncNow: vi.fn(becomes(SIGNED_IN)),
     choose: vi.fn(becomes(SIGNED_IN)),
     signOut: vi.fn(becomes(SIGNED_OUT)),
+    revokeAccess: vi.fn(becomes(SIGNED_OUT)),
     arrival: vi.fn(async () => ({ email: null as string | null })),
     ...over,
   }
@@ -382,7 +383,7 @@ test('Should show the account, the last sync, and sync or sign out', async () =>
   const user = userEvent.setup()
   await user.click(button('Sync now'))
   expect(api.syncNow).toHaveBeenCalled()
-  await user.click(button('Sign out'))
+  await user.click(button('Sign out of this computer'))
   expect(api.signOut).toHaveBeenCalled()
   expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
 })
@@ -403,7 +404,7 @@ test('Should not offer to sync while it is syncing', async () => {
   const { api } = mount({ ...SIGNED_IN, sync: 'syncing' })
   expect(await screen.findByText('Syncing…')).toBeTruthy()
   expect(button('Sync now').getAttribute('aria-disabled')).toBe('true')
-  expect(button('Sign out').getAttribute('aria-disabled')).toBe('false')
+  expect(button('Sign out of this computer').getAttribute('aria-disabled')).toBe('false')
   await userEvent.setup().click(button('Sync now'))
   expect(api.syncNow).not.toHaveBeenCalled()
 })
@@ -421,7 +422,7 @@ test('Should ask which copy to keep, describing both', async () => {
 test('Should say whose account is asking and let the person leave without choosing', async () => {
   const { api } = mount(CHOOSE)
   expect(await screen.findByText('Signed in as ana@example.com.')).toBeTruthy()
-  await userEvent.setup().click(button('Sign out'))
+  await userEvent.setup().click(button('Sign out of this computer'))
   expect(api.signOut).toHaveBeenCalled()
   expect(api.choose).not.toHaveBeenCalled()
   expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeTruthy()
@@ -441,11 +442,11 @@ test.each([
 test('Should say when the sign-in expired and offer to sign in again or out', async () => {
   const { api, leave } = mount({ ...SIGNED_IN, sync: 'expired' })
   expect(await screen.findByText('Your Google sign-in expired. Sign in again to keep syncing.')).toBeTruthy()
-  expect(button('Sign out')).toBeTruthy()
+  expect(button('Sign out of this computer')).toBeTruthy()
   await userEvent.setup().click(button('Sign in with Google'))
   expect(api.signIn).toHaveBeenCalled()
   expect(leave).toHaveBeenCalled()
-  expect(button('Sign out').getAttribute('aria-disabled')).toBe('true')
+  expect(button('Sign out of this computer').getAttribute('aria-disabled')).toBe('true')
 })
 
 test('Should say when it could not reach Google Drive', async () => {
@@ -466,7 +467,7 @@ test.each([
   ['choosing', CHOOSE],
 ])('Should let the buttons move to another line rather than break their text when %s', async (_name, status) => {
   mount(status)
-  const row = (await screen.findByRole('button', { name: 'Sign out' })).parentElement as HTMLElement
+  const row = (await screen.findByRole('button', { name: 'Sign out of this computer' })).parentElement as HTMLElement
   expect(getComputedStyle(row).flexWrap).toBe('wrap')
 })
 
@@ -478,7 +479,7 @@ test('Should say it is syncing from the moment sync is asked for until Google an
   await user.click(await screen.findByRole('button', { name: 'Sync now' }))
   expect(screen.getByRole('status').textContent).toBe('Syncing…')
   expect(button('Sync now').getAttribute('aria-disabled')).toBe('true')
-  expect(button('Sign out').getAttribute('aria-disabled')).toBe('true')
+  expect(button('Sign out of this computer').getAttribute('aria-disabled')).toBe('true')
   await user.click(button('Sync now'))
   expect(syncNow).toHaveBeenCalledTimes(1)
   await act(async () => answer({ ...SIGNED_IN, sync: 'failed' }))
@@ -592,7 +593,7 @@ test('Should show a question that comes up while it is open', async () => {
   expect(button("Keep this computer's")).toBeTruthy()
 })
 
-test.each(["Keep this computer's", "Use Google Drive's", 'Sign out'])(
+test.each(["Keep this computer's", "Use Google Drive's", 'Sign out of this computer'])(
   'Should take the notice off the top bar at once after %s',
   async (name) => {
     const { api } = fakeApi(CHOOSE)
@@ -711,7 +712,7 @@ test('Should go on looking after an action, though a look from before it is stil
   await advance(0)
   vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>(() => undefined))
   await advance(1_000)
-  await act(async () => button('Sign out').click())
+  await act(async () => button('Sign out of this computer').click())
   await advance(1_000)
   expect(api.status).toHaveBeenCalledTimes(3)
 })
@@ -749,11 +750,11 @@ test.each([
     expect(api.status).toHaveBeenCalledTimes(2)
   }
   if (before) await askAndHold()
-  await act(async () => button('Sign out').click())
+  await act(async () => button('Sign out of this computer').click())
   if (!before) await askAndHold()
   await act(async () => signedOut())
   await act(async () => late())
-  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Sign out of this computer' })).toBeNull()
   expect(button('Sign in with Google')).toBeTruthy()
 })
 
@@ -764,7 +765,7 @@ test('Should ignore an answer asked for before an action that arrives while it i
   let late: () => void = () => undefined
   vi.mocked(api.status).mockImplementationOnce(() => new Promise<GoogleStatus>((done) => (late = () => done(OFFLINE))))
   await advance(1_000)
-  await act(async () => button('Sign out').click())
+  await act(async () => button('Sign out of this computer').click())
   await act(async () => late())
   expect(screen.getByRole('status').textContent).toMatch(/^Last synced /)
 })
@@ -814,9 +815,9 @@ const pressByKeyboard = async (name: string) => {
 }
 
 test.each([
-  ['signing out', SIGNED_IN, 'Sign out', {}, signInButton],
-  ['signing out once the sign-in expired', EXPIRED, 'Sign out', {}, signInButton],
-  ['signing out instead of choosing', CHOOSE, 'Sign out', {}, signInButton],
+  ['signing out', SIGNED_IN, 'Sign out of this computer', {}, signInButton],
+  ['signing out once the sign-in expired', EXPIRED, 'Sign out of this computer', {}, signInButton],
+  ['signing out instead of choosing', CHOOSE, 'Sign out of this computer', {}, signInButton],
   ["keeping this computer's copy", CHOOSE, "Keep this computer's", {}, syncButton],
   ["taking Google Drive's copy", CHOOSE, "Use Google Drive's", {}, syncButton],
   ['a sync that finds the sign-in expired', SIGNED_IN, 'Sync now', { syncNow: async () => EXPIRED }, signInButton],
@@ -875,11 +876,11 @@ test('Should leave the keyboard on a button that stays as the view changes', asy
   vi.useFakeTimers()
   const { box } = mount(SIGNED_IN)
   await advance(0)
-  button('Sign out').focus()
+  button('Sign out of this computer').focus()
   box.status = OFFLINE
   await advance(1_000)
   expect(screen.getByRole('status').textContent).toMatch(/^Offline\./)
-  expect(document.activeElement).toBe(button('Sign out'))
+  expect(document.activeElement).toBe(button('Sign out of this computer'))
 })
 
 test.each([
@@ -913,7 +914,7 @@ test('Should leave the keyboard where it was moved to while an action was under 
       <GooglePanel api={api} />
     </>,
   )
-  await pressByKeyboard('Sign out')
+  await pressByKeyboard('Sign out of this computer')
   screen.getByRole('textbox').focus()
   await act(async () => signedOut())
   expect(await signInButton()).toBeTruthy()
@@ -921,7 +922,7 @@ test('Should leave the keyboard where it was moved to while an action was under 
 })
 
 test.each([
-  ['Sign out', SIGNED_IN, 'signOut'],
+  ['Sign out of this computer', SIGNED_IN, 'signOut'],
   ["Keep this computer's", CHOOSE, 'choose'],
   ["Use Google Drive's", CHOOSE, 'choose'],
 ] as const)('Should keep the keyboard on %s while it is under way, and if it fails', async (name, status, action) => {
@@ -1162,4 +1163,157 @@ test('Should leave the keyboard where it was moved to while a sync that fails wa
   await act(async () => fail())
   expect(screen.getByRole('alert')).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('textbox'))
+})
+
+const REVOKE = 'Revoke access…'
+const REVOKE_TEXT =
+  "Remove doji's access to your Google Drive? Every computer you use doji on stops syncing and has to sign in again. Your file stays in your Drive."
+
+test('Should offer to sign out of this computer and, apart, to revoke access', async () => {
+  const signedIn = mount(SIGNED_IN)
+  expect(await screen.findByRole('button', { name: REVOKE })).toBeTruthy()
+  expect(button('Sign out of this computer')).toBeTruthy()
+  signedIn.unmount()
+  for (const status of [CHOOSE, EXPIRED]) {
+    const view = mount(status)
+    expect(await screen.findByRole('button', { name: 'Sign out of this computer' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: REVOKE })).toBeNull()
+    view.unmount()
+  }
+})
+
+test('Should ask before revoking access and revoke only once confirmed', async () => {
+  const { api } = mount(SIGNED_IN)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  const dialog = screen.getByRole('dialog', { name: 'Revoke access?' })
+  expect(dialog.textContent).toContain(REVOKE_TEXT)
+  expect(dialog.getAttribute('aria-modal')).toBe('true')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  expect(api.revokeAccess).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(api.revokeAccess).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(button(REVOKE))
+
+  await user.click(button(REVOKE))
+  await user.click(screen.getByRole('button', { name: 'Revoke access' }))
+  expect(api.revokeAccess).toHaveBeenCalledTimes(1)
+  expect(api.signOut).not.toHaveBeenCalled()
+  expect(await signInButton()).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(button('Sign in with Google'))
+})
+
+test('Should close the revoke window with Escape and nothing else', async () => {
+  const { api } = mount(SIGNED_IN)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  const outside = vi.fn()
+  window.addEventListener('keydown', outside)
+  onTestFinished(() => window.removeEventListener('keydown', outside))
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(outside).not.toHaveBeenCalled()
+  expect(api.revokeAccess).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(button(REVOKE))
+})
+
+test('Should keep the keyboard inside the revoke window', async () => {
+  mount(SIGNED_IN)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke access' }))
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  await user.tab({ shift: true })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke access' }))
+})
+
+test('Should not let access be revoked while offline', async () => {
+  mount(OFFLINE)
+  const user = userEvent.setup()
+  const revoke = await screen.findByRole('button', { name: REVOKE })
+  expect(revoke.getAttribute('aria-disabled')).toBe('true')
+  expect((revoke as HTMLButtonElement).disabled).toBe(false)
+  await user.click(revoke)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('Should say that access is still there when revoking fails', async () => {
+  const revokeAccess = vi.fn(async (): Promise<GoogleStatus> => {
+    throw new Error('network')
+  })
+  mount(SIGNED_IN, { revokeAccess })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  await user.click(screen.getByRole('button', { name: 'Revoke access' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Could not reach Google, so doji still has access to your Google Drive. Try again.',
+  )
+  expect(screen.getByText('Signed in as ana@example.com.')).toBeTruthy()
+  expect(document.activeElement).toBe(button(REVOKE))
+})
+
+test.each([
+  ['a question comes up', CHOOSE],
+  ['the sign-in expires', EXPIRED],
+  ['someone signs out elsewhere', SIGNED_OUT],
+])('Should close the revoke window when %s, and keep the keyboard out from behind it', async (_name, next) => {
+  vi.useFakeTimers()
+  const { box } = mount(SIGNED_IN)
+  await advance(0)
+  await act(async () => button('Revoke access…').click())
+  expect(screen.getByRole('dialog', { name: 'Revoke access?' })).toBeTruthy()
+  box.status = next
+  await advance(1_000)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull()
+})
+
+test('Should not say that access is still there when revoking fails for another reason than Google not answering', async () => {
+  const revokeAccess = vi.fn(async (): Promise<GoogleStatus> => {
+    throw Object.assign(new Error('internal'), { code: 'internal' })
+  })
+  mount(SIGNED_IN, { revokeAccess })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  await user.click(screen.getByRole('button', { name: 'Revoke access' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not reach Google Drive. Try again.')
+})
+
+test('Should bring into view the warning of a revoke that failed for another reason', async () => {
+  const scroll = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+  onTestFinished(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+  })
+  const revokeAccess = vi.fn(async (): Promise<GoogleStatus> => {
+    throw Object.assign(new Error('internal'), { code: 'internal' })
+  })
+  mount(SIGNED_IN, { revokeAccess })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  await user.click(screen.getByRole('button', { name: 'Revoke access' }))
+  const alert = await screen.findByRole('alert')
+  expect(scroll.mock.contexts).toContain(alert)
+})
+
+test.each(['offline', 'unavailable', 'network'])('Should say that access is still there when Google could not be told, with a %s failure', async (code) => {
+  const revokeAccess = vi.fn(async (): Promise<GoogleStatus> => {
+    throw Object.assign(new Error(code), { code })
+  })
+  mount(SIGNED_IN, { revokeAccess })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: REVOKE }))
+  await user.click(screen.getByRole('button', { name: 'Revoke access' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('doji still has access')
+})
+
+test('Should make the revoke action smaller than the others', async () => {
+  mount(SIGNED_IN)
+  await screen.findByRole('button', { name: REVOKE })
+  expect(getComputedStyle(button(REVOKE)).fontSize).toBe('12px')
 })

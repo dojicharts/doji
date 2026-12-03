@@ -1,7 +1,8 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { GoogleApi, GoogleStatus, GoogleSummary } from '../../api/client'
+import { type GoogleApi, type GoogleStatus, type GoogleSummary, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import { leaveFor } from '../../domain/leaveFor'
+import { RevokeAccessDialog } from '../RevokeAccessDialog'
 import * as Styles from './styles'
 
 type GooglePanelProps = {
@@ -29,6 +30,9 @@ const PROBLEMS = {
   action: UNREACHED,
   address: UNREACHED,
   unsaved: 'Could not save your last changes, so doji did not go to Google. Try again.',
+  // Revoking failed for a reason that may come after Google took the access away, so it does not say that it is still there.
+  revokeFailed: UNREACHED,
+  revoke: 'Could not reach Google, so doji still has access to your Google Drive. Try again.',
 }
 
 const OTHER_DOJI = {
@@ -37,6 +41,15 @@ const OTHER_DOJI = {
 }
 
 const SIGNED_IN: GoogleStatus['sync'][] = ['choose', 'idle', 'syncing', 'offline', 'failed', 'held']
+
+// The views that offer to revoke access.
+const REVOKABLE: GoogleStatus['sync'][] = ['idle', 'syncing', 'offline', 'failed', 'held']
+
+// Whether Google was not told, so that the access is still there. Any other failure may come after it was taken away.
+const GOOGLE_NOT_TOLD = ['offline', 'unavailable', 'network']
+
+const revokeProblem = (error: unknown): keyof typeof PROBLEMS =>
+  isApiError(error) && !GOOGLE_NOT_TOLD.includes(error.code) ? 'revokeFailed' : 'revoke'
 
 // What a person does to a menu on moving or using it.
 const HANDS = ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']
@@ -91,6 +104,7 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
   const [leaving, setLeaving] = useState<'readying' | 'gone' | null>(null)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [revoking, setRevoking] = useState(false)
   const configured = status?.configured === true
   const choosing = status?.sync === 'choose'
   const moving = status?.sync === 'waiting' || status?.sync === 'syncing'
@@ -179,6 +193,12 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
     }
   }, [status, syncing])
 
+  // The window asks about something the view no longer offers once it changes, as when another computer takes the access away.
+  const offersRevoke = status !== null && REVOKABLE.includes(status.sync)
+  useEffect(() => {
+    if (!offersRevoke) setRevoking(false)
+  }, [offersRevoke])
+
   const asHome = (element: HTMLElement | null) => {
     home.current = element
   }
@@ -210,14 +230,14 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
     return leave
   }, [])
 
-  const run = async (work: () => Promise<GoogleStatus>) => {
+  const run = async (work: () => Promise<GoogleStatus>, failure: (error: unknown) => keyof typeof PROBLEMS = () => 'action') => {
     turn.current += 1
     setBusy(true)
     setProblem(null)
     try {
       show(await work())
-    } catch {
-      setProblem('action')
+    } catch (error) {
+      setProblem(failure(error))
     } finally {
       turn.current += 1
       setBusy(false)
@@ -293,9 +313,16 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
   const keepButton = (keep: 'local' | 'drive', shown: string, label: string) =>
     textButton(label, () => run(() => api.choose(keep, shown)))
   const signOutButton = (
-    <Styles.TextButton type="button" $danger aria-disabled={held} onClick={() => !held && run(() => api.signOut())}>
-      Sign out
+    <Styles.TextButton type="button" aria-disabled={held} onClick={() => !held && run(() => api.signOut())}>
+      Sign out of this computer
     </Styles.TextButton>
+  )
+  // Taking the access away needs Google, so it waits for a connection.
+  const unreachable = held || status.sync === 'offline'
+  const revokeButton = (
+    <Styles.RevokeButton type="button" $danger aria-disabled={unreachable} onClick={() => !unreachable && setRevoking(true)}>
+      Revoke access…
+    </Styles.RevokeButton>
   )
   const { signInUrl } = status
 
@@ -344,12 +371,13 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
         <>
           <Styles.MenuNote>{`Signed in as ${status.email}.`}</Styles.MenuNote>
           <Styles.MenuNote role="status">{syncLine(syncing ? { ...status, sync: 'syncing' } : status)}</Styles.MenuNote>
-          <Styles.ConfirmActions>
+          <Styles.ActionList>
             <Styles.TextButton ref={asHome} type="button" aria-disabled={cannotSync} onClick={() => !cannotSync && syncNow()}>
               Sync now
             </Styles.TextButton>
             {signOutButton}
-          </Styles.ConfirmActions>
+            {revokeButton}
+          </Styles.ActionList>
         </>
       )}
       {status.sync === 'expired' && (
@@ -362,6 +390,15 @@ export const GooglePanel = ({ api: given, leave = leaveFor, saveFirst = nothingP
         </>
       )}
       {status.otherDoji && SIGNED_IN.includes(status.sync) && <Styles.MenuNote>{OTHER_DOJI[status.otherDoji]}</Styles.MenuNote>}
+      {revoking && offersRevoke && (
+        <RevokeAccessDialog
+          onCancel={() => setRevoking(false)}
+          onConfirm={() => {
+            setRevoking(false)
+            run(() => api.revokeAccess(), revokeProblem)
+          }}
+        />
+      )}
       {problem && (
         <Styles.MenuNote ref={problem === 'action' ? undefined : intoView} role="alert" $danger>
           {PROBLEMS[problem]}

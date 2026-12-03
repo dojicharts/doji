@@ -76,7 +76,10 @@ export type GoogleApi = {
   signIn: () => Promise<{ url: string }>
   syncNow: () => Promise<GoogleStatus>
   choose: (keep: 'local' | 'drive', choice: string) => Promise<GoogleStatus>
+  // Of this computer only.
   signOut: () => Promise<GoogleStatus>
+  // Takes the access of doji away in the whole Google account, so it ends the sign-in of every computer.
+  revokeAccess: () => Promise<GoogleStatus>
   // Who the last sign-in let in, answered once.
   arrival: () => Promise<{ email: string | null }>
 }
@@ -233,6 +236,7 @@ export const createDojiClient = (connection: Connection): DojiClient => {
       syncNow: () => request('POST', '/api/google/sync'),
       choose: (keep, choice) => request('PUT', '/api/google/choice', { keep, choice }),
       signOut: () => request('DELETE', '/api/google'),
+      revokeAccess: () => request('POST', '/api/google/revoke'),
       arrival: () => request('POST', '/api/google/arrival'),
     },
     logo: connection.logo,

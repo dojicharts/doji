@@ -18,9 +18,9 @@ export type Drive = {
 
 type DriveDeps = { fetch: GoogleFetch; api: string; token: (fresh?: boolean) => Promise<string> }
 
-type Request = { method: string; headers?: Record<string, string>; body?: string }
+type Request = { method: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> }
 
-type Answer = { status: number; text: string }
+type Answer = { status: number; text: string; header: (name: string) => string | null }
 
 type StoredFile = { id?: unknown; md5Checksum?: unknown; modifiedTime?: unknown; trashed?: unknown } | null
 
@@ -30,6 +30,11 @@ const FOLDER_TYPE = 'application/vnd.google-apps.folder'
 const FILE_NAME = 'state.json'
 const FILE_TYPE = 'application/json'
 const MAX_PAGES = 100
+// Drive takes up to 5 MB in one multipart request. This is under that however the 5 MB are counted (5 MB or 5 MiB).
+const MULTIPART_MAX_BYTES = 5_000_000
+// Drive asks for the parts of a resumable upload in multiples of 256 KiB. No request carries more bytes than the largest
+// one doji sent before (a copy of 5 MB), so the time a request may take does not get worse as the copy grows.
+const CHUNK_BYTES = 4 * 1024 * 1024
 // A refusal for asking too often, which passes.
 const TOO_OFTEN = /limit_?exceeded/i
 
@@ -75,17 +80,20 @@ export const createDrive = (deps: DriveDeps): Drive => {
     const headers = { ...request.headers, Authorization: `Bearer ${await deps.token(fresh)}` }
     try {
       const answer = await deps.fetch(url, { ...request, headers })
-      return { status: answer.status, text: await answer.text() }
+      return { status: answer.status, text: await answer.text(), header: (name) => answer.headers.get(name) }
     } catch {
       throw googleError('offline')
     }
   }
 
-  const call = async (path: string, query: Record<string, string> = {}, request: Request = { method: 'GET' }): Promise<Answer> => {
-    const search = new URLSearchParams(query).toString()
-    const url = `${deps.api}${path}${search ? `?${search}` : ''}`
+  const callAt = async (url: string, request: Request): Promise<Answer> => {
     const first = await attempt(url, request, false)
     return first.status === 401 ? attempt(url, request, true) : first
+  }
+
+  const call = (path: string, query: Record<string, string> = {}, request: Request = { method: 'GET' }): Promise<Answer> => {
+    const search = new URLSearchParams(query).toString()
+    return callAt(`${deps.api}${path}${search ? `?${search}` : ''}`, request)
   }
 
   // Drive may answer with empty pages before the one that holds the match, so none is found only after the last.
@@ -102,7 +110,50 @@ export const createDrive = (deps: DriveDeps): Drive => {
     throw googleError('unavailable')
   }
 
+  // The session Drive opens for a copy over 5 MB, and then the copy in parts. A failure fails the upload: the next try of
+  // doji opens a new session, and Drive applies none that was left unfinished.
+  const resumable = async (method: string, path: string, metadata: object, bytes: Uint8Array<ArrayBuffer>): Promise<DriveFile> => {
+    const start = await call(
+      path,
+      { uploadType: 'resumable', fields: FILE_FIELDS },
+      {
+        method,
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': FILE_TYPE,
+          'X-Upload-Content-Length': String(bytes.length),
+        },
+        body: JSON.stringify(metadata),
+      },
+    )
+    const location = start.header('Location')
+    if (start.status !== 200 || !location) throw googleError('unavailable')
+    // Neither the token nor the copy go anywhere but to Google.
+    const session = new URL(location, deps.api)
+    if (session.origin !== new URL(deps.api).origin) throw googleError('unavailable')
+
+    let from = 0
+    while (from < bytes.length) {
+      const to = Math.min(from + CHUNK_BYTES, bytes.length)
+      const answer = await callAt(session.href, {
+        method: 'PUT',
+        headers: { 'Content-Range': `bytes ${from}-${to - 1}/${bytes.length}` },
+        body: bytes.subarray(from, to),
+      })
+      if (answer.status === 200 || answer.status === 201) return fileFrom(jsonOf<StoredFile>(answer))
+      if (answer.status !== 308) throw googleError('unavailable')
+      // Drive says up to which byte it has the copy, and the next part goes on from there.
+      const received = /^bytes=0-(\d+)$/.exec(answer.header('Range') ?? '')
+      const next = received ? Number(received[1]) + 1 : 0
+      if (next <= from || next > to) throw googleError('unavailable')
+      from = next
+    }
+    throw googleError('unavailable')
+  }
+
   const upload = async (method: string, path: string, metadata: object, text: string): Promise<DriveFile> => {
+    const bytes = new TextEncoder().encode(text)
+    if (bytes.length > MULTIPART_MAX_BYTES) return resumable(method, path, metadata, bytes)
     const boundary = `doji-${newId()}`
     const answer = await call(
       path,

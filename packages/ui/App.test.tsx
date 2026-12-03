@@ -254,7 +254,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const notice = `Signed in as ${GOOGLE_EMAIL}. doji will keep your settings in your Drive.`
     await screen.findByText(notice)
     await test.user.click(screen.getByRole('button', { name: 'Settings' }))
-    await test.user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await test.user.click(await screen.findByRole('button', { name: 'Sign out of this computer' }))
     await screen.findByRole('button', { name: 'Sign in with Google' })
     await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
   })

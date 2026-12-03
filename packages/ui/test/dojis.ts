@@ -33,9 +33,12 @@ const DAY_S = 86_400
 // The one day of prices the backups of histories know.
 const BACKUP_DAY = '2026-11-20'
 
-type Fakes = { startedAt: number; driveText: string | null }
+// What Drive has of a copy being uploaded in parts, and how many parts and multipart requests it has been sent.
+type Fakes = { startedAt: number; driveText: string | null; session: Uint8Array[] | null; sessionSize: number; chunks: number; multiparts: number }
 
 const missing = (): HttpAnswer => answerOf({}, 404)
+
+const fileFor = (fakes: Fakes, text: string) => ({ id: 'file', md5Checksum: md5Hex(text), modifiedTime: new Date(fakes.startedAt).toISOString() })
 
 const chartOf = (symbol: string): unknown => {
   const [result] = chart.chart.result
@@ -109,16 +112,47 @@ const backup = (url: URL, { startedAt }: Fakes): HttpAnswer => {
   return answerOf({ c: FINNHUB_PRICE, pc: 300, t: Math.floor(startedAt / 1000) - 30 })
 }
 
+const bytesOf = (body: HttpRequest['body']): Uint8Array => (typeof body === 'string' ? new TextEncoder().encode(body) : (body ?? new Uint8Array()))
+
+// A part of a copy sent to the session Drive opened: it has to follow the last byte it received.
+const resumed = (fakes: Fakes, request?: HttpRequest): HttpAnswer => {
+  const part = bytesOf(request?.body)
+  const held = fakes.session?.reduce((sum, one) => sum + one.length, 0) ?? 0
+  const [, from, to, total] = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(request?.headers?.['Content-Range'] ?? '') ?? []
+  if (!fakes.session || Number(from) !== held || Number(to) - Number(from) + 1 !== part.length || Number(total) !== fakes.sessionSize) {
+    return answerOf({}, 400)
+  }
+  fakes.chunks += 1
+  fakes.session.push(part)
+  if (held + part.length < fakes.sessionSize) return answerOf({}, 308, 'application/json', { Range: `bytes=0-${held + part.length - 1}` })
+  const all = new Uint8Array(fakes.sessionSize)
+  let at = 0
+  for (const one of fakes.session) {
+    all.set(one, at)
+    at += one.length
+  }
+  fakes.session = null
+  fakes.driveText = new TextDecoder().decode(all)
+  return answerOf(fileFor(fakes, fakes.driveText))
+}
+
 // A Google that signs anyone in, and a Drive that holds one folder with at most one file in it.
 const google = (url: URL, fakes: Fakes, request?: HttpRequest): HttpAnswer => {
   const method = request?.method ?? 'GET'
-  const fileOf = (text: string) => ({ id: 'file', md5Checksum: md5Hex(text), modifiedTime: new Date(fakes.startedAt).toISOString() })
+  const fileOf = (text: string) => fileFor(fakes, text)
   if (url.pathname === '/token') return answerOf({ access_token: 'access', expires_in: 3600, refresh_token: 'refresh' })
   if (url.pathname === '/revoke') return answerOf({})
   if (url.pathname === '/drive/v3/about') return answerOf({ user: { emailAddress: GOOGLE_EMAIL } })
+  if (url.pathname.startsWith('/upload/session/') && method === 'PUT') return resumed(fakes, request)
+  if (url.pathname.startsWith('/upload/') && url.searchParams.get('uploadType') === 'resumable') {
+    fakes.session = []
+    fakes.sessionSize = Number(request?.headers?.['X-Upload-Content-Length'])
+    return answerOf({}, 200, 'application/json', { Location: `${GOOGLE}/upload/session/1` })
+  }
   if (url.pathname.startsWith('/upload/')) {
+    fakes.multiparts += 1
     // The file is the second part of the body, between its headers and the closing line.
-    const [, text] = /\r\nContent-Type: application\/json\r\n\r\n([\s\S]*)\r\n--[\w-]+--\r\n$/.exec(request?.body ?? '') ?? []
+    const [, text] = /\r\nContent-Type: application\/json\r\n\r\n([\s\S]*)\r\n--[\w-]+--\r\n$/.exec(typeof request?.body === 'string' ? request.body : '') ?? []
     if (text === undefined) return answerOf({}, 400)
     fakes.driveText = text
     return answerOf(fileOf(text))
@@ -155,7 +189,7 @@ type Over = {
 }
 
 export const makeTestDoji = ({ now = Date.now(), driveHolds, withoutGoogle = false }: Over = {}) => {
-  const fakes: Fakes = { startedAt: now, driveText: driveHolds ? driveTextOf(driveHolds) : null }
+  const fakes: Fakes = { startedAt: now, driveText: driveHolds ? driveTextOf(driveHolds) : null, session: null, sessionSize: 0, chunks: 0, multiparts: 0 }
   const platform = createMemoryPorts({ now, answer: answerFrom(fakes) })
   const doji: Doji = createDoji(platform.ports, {
     version: '1.2.3',
@@ -182,5 +216,8 @@ export const makeTestDoji = ({ now = Date.now(), driveHolds, withoutGoogle = fal
     return doji.api({ method, path: url.pathname, query: url.searchParams, body })
   }
 
-  return { doji, platform, quote, ask }
+  // What the Google that is faked holds.
+  const googleDrive = { text: () => fakes.driveText, chunks: () => fakes.chunks, multiparts: () => fakes.multiparts }
+
+  return { doji, platform, quote, ask, google: googleDrive }
 }

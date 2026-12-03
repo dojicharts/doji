@@ -250,7 +250,10 @@ export const createApi = (deps: ApiDeps): Route => {
       if ((keep !== 'local' && keep !== 'drive') || typeof choice !== 'string') return fail(400, 'invalid_choice')
       return ok(await deps.google.choose(keep, choice))
     },
+    // Sign out of this computer only: the access stays in the Google account, and the other computers go on.
     'DELETE /api/google': () => withGoogle((google) => google.signOut()),
+    // The access goes in the whole account, so every computer has to sign in again.
+    'POST /api/google/revoke': () => withGoogle((google) => google.revokeAccess()),
     // A POST because reading it spends it: only one asker is told.
     'POST /api/google/arrival': () => withGoogle(async (google) => ({ email: google.takeArrival() })),
     'GET /api/backup': async () => ok(await deps.backupKeys.status()),
