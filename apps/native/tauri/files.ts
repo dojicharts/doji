@@ -1,19 +1,11 @@
 import type { Files } from '../../../packages/core/ports'
-import { type Invoke, asError, isMissing } from './failure'
+import { type Invoke, asError, isMissing, orFail } from './failure'
 
 const unlessMissing = async <Found, Missing>(work: Promise<Found>, missing: Missing): Promise<Found | Missing> => {
   try {
     return await work
   } catch (error) {
     if (isMissing(error)) return missing
-    throw asError(error)
-  }
-}
-
-const orFail = async <Result>(work: Promise<Result>): Promise<Result> => {
-  try {
-    return await work
-  } catch (error) {
     throw asError(error)
   }
 }

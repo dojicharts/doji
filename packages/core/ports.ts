@@ -1,4 +1,6 @@
 // What the logic needs from the platform it runs on. apps/server/node/ gives each one for Node.
+import type { DailyCloses } from './alertMonitor'
+import type { AlertPlan, FiredElsewhere } from './alertPlan'
 
 // Names are relative to the folder doji keeps its files in, with "/" between folders. In an app, that folder is the one
 // appDataFolder.ts gives.
@@ -72,6 +74,14 @@ export type YahooSession = { crumb: string; headers: Record<string, string> }
 
 export type OpenYahooSession = () => Promise<YahooSession>
 
+export type AlertWatch = {
+  plan: (plan: AlertPlan) => Promise<void>
+  closes: (symbol: string, daily: DailyCloses | null) => Promise<void>
+  pending: () => Promise<FiredElsewhere[]>
+  recorded: (ids: string[], plan: AlertPlan) => Promise<void>
+  onFired: (listener: (fired: FiredElsewhere[]) => void) => () => void
+}
+
 // Everything doji needs from a platform.
 export type Ports = {
   http: Http
@@ -80,4 +90,5 @@ export type Ports = {
   secrets: Secrets
   clock: Clock
   openYahooSession: OpenYahooSession
+  alertWatch?: AlertWatch
 }

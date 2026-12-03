@@ -1,6 +1,10 @@
+mod alerts;
 mod closing;
 mod data;
 mod links;
+mod login;
+mod orders;
+mod window;
 
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
@@ -38,25 +42,38 @@ fn set_menu(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn read_close_orders(app: &tauri::AppHandle) {
-    let handle = app.clone();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lines().map_while(Result::ok) {
-            if line.trim() == "close"
-                && let Some(window) = handle.get_webview_window("main")
-            {
-                let _ = window.close();
-            }
-        }
-    });
+fn starts_hidden() -> bool {
+    test_hooks_on() || login::started_hidden(std::env::args())
+}
+
+fn on_run(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    #[cfg(target_os = "macos")]
+    if let tauri::RunEvent::Reopen { .. } = event {
+        window::show(app);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, event);
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if std::env::var_os("DOJI_DATA_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
+            window::show(app);
+            println!("doji shown: opened again");
+        }));
+    }
+    let app = builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_websocket::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![login::HIDDEN_FLAG]),
+        ))
         .manage(data::DataFolder::default())
         .manage(closing::Closing::default())
+        .manage(window::Tray::default())
         .invoke_handler(tauri::generate_handler![
             data::launch,
             data::use_data_folder,
@@ -71,8 +88,19 @@ pub fn run() {
             data::secret_clear,
             closing::page_ready,
             closing::close_now,
+            alerts::alerts_plan,
+            alerts::alerts_closes,
+            alerts::alerts_pending,
+            alerts::alerts_recorded,
+            login::start_at_login,
+            login::set_start_at_login,
         ])
         .setup(|app| {
+            let hidden = starts_hidden();
+            app.manage(alerts::Alerts::new(
+                app.handle().clone(),
+                alerts::Config::from_vars(|name| std::env::var(name).ok()),
+            ));
             let config = app.config().app.windows[0].clone();
             WebviewWindowBuilder::from_config(app.handle(), &config)?
                 .on_navigation(links::allow)
@@ -83,21 +111,35 @@ pub fn run() {
                 .on_document_title_changed(|window, title| {
                     let _ = window.set_title(&title);
                 })
-                .visible(!test_hooks_on())
+                .visible(!hidden)
                 .build()?;
             #[cfg(target_os = "macos")]
             set_menu(app)?;
+            window::build_tray(app.handle());
+            if hidden {
+                #[cfg(target_os = "macos")]
+                let _ = app
+                    .handle()
+                    .set_activation_policy(tauri::ActivationPolicy::Accessory);
+                println!("doji started hidden");
+            }
             if test_hooks_on() {
-                read_close_orders(app.handle());
+                orders::read_orders(app.handle());
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                closing::begin(window.app_handle());
+                let app = window.app_handle();
+                if app.state::<window::Tray>().is_ready() {
+                    window::hide(app);
+                } else {
+                    closing::begin(app);
+                }
             }
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("doji could not start");
+    app.run(on_run);
 }

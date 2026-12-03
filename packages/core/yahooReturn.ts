@@ -6,7 +6,7 @@ export type SetAlert = { symbol: string; id: string }
 type Placed = { id: string; place: string }
 
 // What decides where the levels of a line are.
-const LEVEL_FIELDS = ['kind', 'value', 'from', 'p1', 'p2', 'date', 'extendRight', 'target', 'stop', 'currency']
+export const LEVEL_FIELDS = ['kind', 'value', 'from', 'p1', 'p2', 'date', 'extendRight', 'target', 'stop', 'currency']
 
 const armedLines = (drawings: Drawing[] = []): Placed[] =>
   drawings.filter(isArmed).map((drawing) => ({ id: drawing.id, place: JSON.stringify(drawing, LEVEL_FIELDS) }))

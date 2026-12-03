@@ -3,7 +3,7 @@
 import type { Doji } from '../../core/createDoji'
 import type { Logo } from '../../core/logoStore'
 import { SYMBOL_PATTERN } from '../../shared/symbols'
-import { type Connection, type DojiClient, createDojiClient } from './client'
+import { type Connection, type DesktopApi, type DojiClient, createDojiClient } from './client'
 import { MAX_READER_SYMBOLS, readAlerts, readTicks } from './messages'
 
 type OwnDoji = Pick<Doji, 'api' | 'hub' | 'alerts'>
@@ -37,7 +37,7 @@ const passedOn = <Message>(
   }
 }
 
-export const createInProcessClient = (doji: OwnDoji): DojiClient => {
+export const createInProcessClient = (doji: OwnDoji, desktop?: DesktopApi): DojiClient => {
   const ask = (method: string, target: string, body: unknown) => {
     const url = new URL(target, 'http://doji')
     return doji.api({ method, path: url.pathname, query: url.searchParams, body })
@@ -78,7 +78,7 @@ export const createInProcessClient = (doji: OwnDoji): DojiClient => {
       },
     )
 
-  return createDojiClient({
+  const client = createDojiClient({
     send,
     // No browser sends a save: there is no limit to what outlives the page.
     leavingBytes: Number.POSITIVE_INFINITY,
@@ -86,4 +86,5 @@ export const createInProcessClient = (doji: OwnDoji): DojiClient => {
     openTicks,
     openAlerts,
   })
+  return desktop ? { ...client, desktop } : client
 }

@@ -4,7 +4,7 @@ import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
 import { SMA_COLORS } from '../../../shared/limits'
-import type { GoogleStatus } from '../../api/client'
+import type { DesktopApi, GoogleStatus } from '../../api/client'
 import { DojiProvider } from '../../api/DojiContext'
 import { createHttpClient } from '../../api/httpClient'
 import type { DriveNews } from '../../domain/driveLook'
@@ -1171,4 +1171,51 @@ test('Should leave the notice as it was while there are no words beside it', () 
   const slot = notice.parentElement as HTMLElement
   expect([declared(slot, 'display'), declared(slot, 'display', WIDE)]).toEqual(['contents', undefined])
   expect([declared(notice, 'flex', WIDE), declared(notice, 'flex-shrink')]).toEqual([undefined, undefined])
+})
+
+const inSettings = async (desktop: DesktopApi | undefined) => {
+  const noop = () => undefined
+  const doji = { ...createHttpClient(), ...(desktop ? { desktop } : {}) }
+  render(
+    <ThemeProvider theme={themes.midnight}>
+      <DojiProvider value={doji}>
+        <TopBar
+          symbol="AAPL"
+          timeframe="D"
+          theme="midnight"
+          indicators={DEFAULT_STATE.indicators}
+          chart={DEFAULT_STATE.chart}
+          notice={null}
+          onReplay={noop}
+          onToggleList={noop}
+          onOpenSearch={noop}
+          onTimeframe={noop}
+          onTheme={noop}
+          onIndicators={noop}
+          onChart={noop}
+          onScreenshot={noop}
+          onExportConfig={noop}
+          onImportConfig={noop}
+          split={false}
+          onSplit={noop}
+          ticker={false}
+          onTicker={noop}
+        />
+      </DojiProvider>
+    </ThemeProvider>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
+}
+
+test('Should offer to open doji when the computer starts only in the app, right after the market ticker', async () => {
+  await inSettings({ startAtLogin: { get: async () => true, set: async (on) => on } })
+  const row = await screen.findByRole('checkbox', { name: 'Open doji when the computer starts' })
+  const ticker = screen.getByRole('checkbox', { name: 'Market ticker' })
+  expect(comesAfter(ticker, row)).toBe(true)
+})
+
+test('Should not offer to open doji when the computer starts outside the app', async () => {
+  await inSettings(undefined)
+  expect(screen.getByRole('checkbox', { name: 'Market ticker' })).toBeTruthy()
+  expect(screen.queryByRole('checkbox', { name: 'Open doji when the computer starts' })).toBeNull()
 })

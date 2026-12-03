@@ -2,6 +2,7 @@ import type { BackupSourceId } from '../shared/backupSources'
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { type AlertBus, createAlertBus } from './alertBus'
 import { createAlertMonitor, followSaves } from './alertMonitor'
+import { createAlertRelay } from './alertRelay'
 import { createBackupHistory } from './backupHistory'
 import { createBackupKeys } from './backupKey'
 import { createBackupQuotes } from './backupQuotes'
@@ -165,27 +166,40 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
 
   const historyCache = createHistoryCache({ provider, files: folder(files, 'cache'), now: today })
 
-  const alertMonitor = createAlertMonitor({
-    read: trackedState.read,
-    save: trackedState.save,
-    join: (symbols, send) => liveHub.join(symbols, send),
-    quotes: (symbols) => quotes.get(symbols),
-    closes: async (symbol) => {
-      const history = await historyCache.get(symbol)
-      const last = history.bars.at(-1)
-      if (!last) return null
-      const days = history.bars.map((bar) => bar.time)
-      return { closes: history.bars.map((bar) => bar.close), lastDay: last.time, timezone: history.timezone, everyDay: tradesOnWeekends(days) }
-    },
-    chat: telegram.chat,
-    announce: (alerts) => {
-      alertBus.publish(alerts)
-      telegramAlerts.tell(alerts)
-    },
-    now: today,
-    every: clock.every,
-    newId,
-  })
+  const dailyCloses = async (symbol: string) => {
+    const history = await historyCache.get(symbol)
+    const last = history.bars.at(-1)
+    if (!last) return null
+    const days = history.bars.map((bar) => bar.time)
+    return { closes: history.bars.map((bar) => bar.close), lastDay: last.time, timezone: history.timezone, everyDay: tradesOnWeekends(days) }
+  }
+
+  const alertMonitor = ports.alertWatch
+    ? createAlertRelay({
+        watch: ports.alertWatch,
+        read: trackedState.read,
+        save: trackedState.save,
+        closes: dailyCloses,
+        chat: telegram.chat,
+        announce: (alerts) => alertBus.publish(alerts),
+        now: today,
+        every: clock.every,
+      })
+    : createAlertMonitor({
+        read: trackedState.read,
+        save: trackedState.save,
+        join: (symbols, send) => liveHub.join(symbols, send),
+        quotes: (symbols) => quotes.get(symbols),
+        closes: dailyCloses,
+        chat: telegram.chat,
+        announce: (alerts) => {
+          alertBus.publish(alerts)
+          telegramAlerts.tell(alerts)
+        },
+        now: today,
+        every: clock.every,
+        newId,
+      })
 
   const watchedState: StateStore & Pick<LocalStateFile, 'repair'> = {
     read: async () => {

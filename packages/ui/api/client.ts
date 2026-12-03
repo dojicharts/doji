@@ -115,6 +115,8 @@ export type EarningsCalendarAnswer = CalendarAnswer
 
 export type WatchMetricsAnswer = { metrics: Record<string, SymbolMetrics>; pending: number }
 
+export type DesktopApi = { startAtLogin: { get: () => Promise<boolean>; set: (on: boolean) => Promise<boolean> } }
+
 export type DojiClient = {
   getState: () => Promise<AppState>
   // Never rejects: the result tells what became of the save.
@@ -138,6 +140,7 @@ export type DojiClient = {
   logo: LogoSource
   openTicks: OpenTicks
   openAlerts: OpenAlerts
+  desktop?: DesktopApi
 }
 
 const isOk = (status: number): boolean => status >= 200 && status < 300

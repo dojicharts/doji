@@ -33,11 +33,26 @@ impl FileError {
         }
     }
 
+    pub fn other(message: impl Into<String>) -> Self {
+        Self {
+            kind: "failed",
+            message: message.into(),
+        }
+    }
+
     fn failed(error: &io::Error) -> Self {
         Self {
             kind: "failed",
             message: error.to_string(),
         }
+    }
+
+    pub fn is_missing(&self) -> bool {
+        self.kind == "missing"
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
     }
 
     fn from_io(error: io::Error, name: &str) -> Self {
@@ -73,7 +88,7 @@ impl DataFolder {
         }
     }
 
-    fn root(&self) -> Result<PathBuf, FileError> {
+    pub(crate) fn root(&self) -> Result<PathBuf, FileError> {
         let chosen = self
             .0
             .lock()
@@ -141,8 +156,13 @@ pub async fn launch(app: AppHandle) -> Result<Launch, FileError> {
 }
 
 #[tauri::command]
-pub async fn use_data_folder(folder: String, data: State<'_, DataFolder>) -> Result<(), FileError> {
+pub async fn use_data_folder(
+    folder: String,
+    data: State<'_, DataFolder>,
+    alerts: State<'_, crate::alerts::Alerts>,
+) -> Result<(), FileError> {
     let chosen = data.choose(&folder)?;
+    alerts.folder_chosen(&chosen);
     println!("data in {}", chosen.display());
     Ok(())
 }

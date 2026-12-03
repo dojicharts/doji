@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import { DEFAULT_APIS } from '../../packages/core/createDoji'
 import { richState } from '../../packages/shared/stateSamples'
-import { createMemoryPorts } from '../../packages/core/memoryPorts'
+import { createMemoryAlertWatch, createMemoryPorts } from '../../packages/core/memoryPorts'
+import type { DesktopApi } from '../../packages/ui/api/client'
 import type { Ports } from '../../packages/core/ports'
 import { type Launch, dataFolderOf, dojiOptionsFor, openDoji } from './openDoji'
 import { createPendingWork } from './pendingWork'
@@ -88,4 +89,23 @@ test('Should not wait for a request that only reads', async () => {
   void client.getHistory('AAPL').catch(() => undefined)
   await pause(10)
   await expect(Promise.race([work.settled().then(() => 'settled'), pause(500).then(() => 'waited')])).resolves.toBe('settled')
+})
+
+test('Should give the interface what only the app has when it is given', () => {
+  const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on } }
+  const memory = createMemoryPorts()
+  const { client } = openDoji(memory.ports, dojiOptionsFor(MAC, '0.1.0'), createPendingWork(), desktop)
+  expect(client.desktop).toBe(desktop)
+  expect(opened().client.desktop).toBeUndefined()
+})
+
+test('Should hand the alerts to the platform when it watches them', async () => {
+  const { watch, box } = createMemoryAlertWatch()
+  const memory = createMemoryPorts({ alertWatch: watch })
+  const state = richState()
+  const line = { id: 'h', kind: 'hline', pane: 'price', timeframe: 'D', value: 60, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true }
+  await memory.ports.files.write('state.json', JSON.stringify({ ...state, lines: { KO: [line] } }), { flushed: true })
+  openDoji(memory.ports, dojiOptionsFor(MAC, '0.1.0'), createPendingWork())
+  await pause(20)
+  expect(box.plans.at(-1)?.lines.map((planned) => planned.id)).toEqual(['h'])
 })
