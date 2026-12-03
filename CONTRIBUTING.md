@@ -45,7 +45,7 @@ Son las dos comprobaciones de código que hace GitHub Actions en cada pull reque
 - Esas reglas comparan la carpeta a la que lleva cada ruta, así que las partes se importan entre sí por rutas relativas. El mismo test falla si alguna importa a otra por su nombre (`@doji/…`).
 - `npm run build` falla además si `packages/core/` usa algo que solo existe en Node, como `Buffer` o `process` (`tsconfig.core.json`).
 - `npm run smoke` recorre la app en Google Chrome. No corre en GitHub Actions: pásala en tu ordenador si cambias la interfaz, las alertas, las fuentes de datos o el servidor MCP, siempre con una carpeta de datos de prueba. Los pasos están en la [guía](docs/guia.md#prueba-completa-en-chrome).
-- Rust no se compila en GitHub Actions. Si cambias `apps/native`, pasa en tu ordenador `npm run native:build && npm run smoke:native` (la segunda arranca la app compilada, en una carpeta de datos de prueba y sin abrir ningún puerto) y, tras `npm run build`, `cargo fmt --manifest-path apps/native/src-tauri/Cargo.toml -- --check`, `cargo clippy --manifest-path apps/native/src-tauri/Cargo.toml --all-targets -- -D warnings` y `cargo test --manifest-path apps/native/src-tauri/Cargo.toml`.
+- Rust no se compila en las comprobaciones de cada pull request, solo al publicar una versión. Si cambias `apps/native`, pasa en tu ordenador `npm run native:build && npm run smoke:native` (la segunda arranca la app compilada, en una carpeta de datos de prueba y sin abrir ningún puerto) y, tras `npm run build`, `cargo fmt --manifest-path apps/native/src-tauri/Cargo.toml -- --check`, `cargo clippy --manifest-path apps/native/src-tauri/Cargo.toml --all-targets -- -D warnings` y `cargo test --manifest-path apps/native/src-tauri/Cargo.toml`.
 
 Si cambia lo que ve o hace quien usa doji, actualiza [docs/guia.md](docs/guia.md) en el mismo pull request y, si se puede comprobar en Chrome, añade un paso a `scripts/smoke.ts`. Apúntalo también en [CHANGELOG.md](CHANGELOG.md), bajo `## Sin publicar` (si no está, créalo encima de la versión más nueva), en una línea en español llano, sin nombres de archivos ni de funciones.
 
@@ -75,4 +75,6 @@ Para subirla, en un pull request (`chore: raise the version to 0.2.0`):
 1. `npm version 0.2.0 --no-git-tag-version` cambia `package.json` y `package-lock.json` sin crear etiqueta.
 2. En [CHANGELOG.md](CHANGELOG.md), `## Sin publicar` pasa a ser `## 0.2.0 (DD/MM/AAAA)`, con la fecha del día.
 
-`npm test` falla si los números no coinciden. Las etiquetas y las descargas aún no existen: son la incidencia [#68](https://github.com/dojicharts/doji/issues/68).
+3. Con ese pull request en `main`, crea la etiqueta en su commit y súbela: `git tag v0.2.0 <commit>` y `git push origin v0.2.0`. GitHub Actions compila el instalador de Mac y publica la versión en GitHub Releases ([cómo](apps/native/README.md#publicar-una-versión)).
+
+`npm test` falla si los números no coinciden. Hacerlo todo con una sola acción, con las actualizaciones y la web, sigue siendo la incidencia [#68](https://github.com/dojicharts/doji/issues/68).

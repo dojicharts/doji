@@ -21,6 +21,15 @@ npm run smoke:native   # arranca la app compilada con una carpeta de datos de pr
 
 En Windows y Linux, `npm run native:build` compila solo el ejecutable (`apps/native/src-tauri/target/release/doji`), sin instalador; está sin probar allí.
 
+Para compilar en macOS el instalador `.dmg` que sube GitHub Actions (un solo archivo para Apple Silicon e Intel):
+
+```bash
+rustup target add x86_64-apple-darwin   # una vez
+CI=true npm run build:app -w apps/native -- --target universal-apple-darwin --bundles app,dmg
+```
+
+Deja `apps/native/src-tauri/target/universal-apple-darwin/release/bundle/dmg/doji_<versión>_universal.dmg`. `CI=true` evita que el empaquetador maneje Finder con AppleScript, que pide permiso de Automatización. Para probar esa app: `DOJI_NATIVE_APP=apps/native/src-tauri/target/universal-apple-darwin/release/bundle/macos/doji.app/Contents/MacOS/doji npm run smoke:native`.
+
 Las comprobaciones de Rust, que GitHub Actions no hace, se pasan después de `npm run build` (la ventana compilada tiene que existir):
 
 ```bash
@@ -28,6 +37,14 @@ cargo fmt --manifest-path apps/native/src-tauri/Cargo.toml -- --check
 cargo clippy --manifest-path apps/native/src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path apps/native/src-tauri/Cargo.toml
 ```
+
+## Publicar una versión
+
+Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/workflows/release.yml`: compila en GitHub Actions el `.dmg` universal y crea la release con las notas de esa versión en `CHANGELOG.md`. Si la etiqueta no coincide con el `package.json`, falla antes de compilar y no publica nada. Con un sufijo (`v0.2.0-prueba`) sale como prerelease, que no pasa a ser la última versión.
+
+Un sistema nuevo es una entrada más en la matriz del job `installer`: el runner, los targets de Rust, los argumentos de `tauri build` y los archivos que sube. El último job reúne los archivos de todos y crea la release.
+
+Sin firma de pago: la app va firmada ad-hoc (`signingIdentity: "-"` en `tauri.macos.conf.json`), que es gratis y no necesita cuenta de Apple. Sin eso, macOS diría en Apple Silicon que la app está dañada. La primera vez avisa de que no puede verificarla y se abre desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».
 
 ## Dónde guarda los datos
 
@@ -67,7 +84,7 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 
 ## Lo que aún no hace
 
-- Instaladores, firma y `dmg` ([#58](https://github.com/dojicharts/doji/issues/58)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)).
+- Instaladores de Windows ([#121](https://github.com/dojicharts/doji/issues/121)) y Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
 - Bandeja, seguir en segundo plano al cerrar la ventana y alertas con la ventana cerrada ([#55](https://github.com/dojicharts/doji/issues/55)).
 - Iniciar sesión con Google, que por ahora no aparece ([#56](https://github.com/dojicharts/doji/issues/56)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).

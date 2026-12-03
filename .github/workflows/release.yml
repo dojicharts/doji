@@ -1,0 +1,164 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against package.json
+        id: check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          pattern='^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$TAG" =~ $pattern ]]; then
+            echo "::error::The tag \"$TAG\" is not a version like v1.2.3 or v1.2.3-name"
+            exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          suffix="${BASH_REMATCH[2]}"
+          current=$(jq -r .version package.json)
+          if [ "$base" != "$current" ]; then
+            echo "::error::The tag $TAG is not the version in package.json ($current)"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [ -n "$suffix" ]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  installer:
+    name: installer (${{ matrix.system }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: mac
+            runner: macos-latest
+            rust-targets: aarch64-apple-darwin x86_64-apple-darwin
+            tauri-args: --target universal-apple-darwin --bundles app,dmg
+            files: apps/native/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Add the Rust targets
+        run: rustup target add ${{ matrix.rust-targets }}
+
+      - name: Build the installer
+        run: npm run build:app -w apps/native -- ${{ matrix.tauri-args }} -- --locked
+
+      - name: Check the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          app=apps/native/src-tauri/target/universal-apple-darwin/release/bundle/macos/doji.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          archs=$(lipo -archs "$app/Contents/MacOS/doji")
+          echo "architectures: $archs"
+          for arch in x86_64 arm64; do
+            if [[ " $archs " != *" $arch "* ]]; then
+              echo "::error::The Mac app has no $arch code (found: $archs)"
+              exit 1
+            fi
+          done
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.system }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: [version, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the installers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: installers
+          merge-multiple: true
+
+      - name: Write the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          base="${VERSION%%-*}"
+          awk -v head="## $base " '
+            found && index($0, "## ") == 1 { exit }
+            found { print }
+            index($0, head) == 1 { found = 1 }
+          ' CHANGELOG.md | sed -E "s|\]\(([^):#][^):]*)\)|](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/\1)|g" > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "Los cambios de esta versión están en [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md)." > notes.md
+          fi
+          cat >> notes.md <<'NOTES'
+
+          ---
+
+          **Mac (Apple Silicon e Intel):** descarga el `.dmg`, ábrelo y arrastra doji a Aplicaciones. doji no paga la firma de Apple, así que la primera vez macOS avisa de que no puede verificarla: abre Ajustes del Sistema, «Privacidad y seguridad», y pulsa «Abrir igualmente».
+          NOTES
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" installers/* --clobber
+          else
+            flags=()
+            if [ "$PRERELEASE" = "true" ]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$TAG" installers/* --verify-tag --title "doji $VERSION" --notes-file notes.md "${flags[@]}"
+          fi
