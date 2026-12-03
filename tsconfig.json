@@ -16,5 +16,6 @@
     "noUnusedParameters": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["apps", "packages", "scripts", "mcp", "vite.config.ts"]
+  "include": ["apps", "packages", "scripts", "mcp", "vite.config.ts"],
+  "exclude": ["**/node_modules", "apps/native/dist", "apps/native/src-tauri/target"]
 }

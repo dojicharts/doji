@@ -1,0 +1,20 @@
+{
+  "name": "@doji/native",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build:app": "tauri build",
+    "dev:ui": "vite --config vite.config.ts",
+    "build:ui": "vite build --config vite.config.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "@tauri-apps/plugin-websocket": "^2.5.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

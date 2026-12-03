@@ -9,8 +9,11 @@ const ROOT = resolve(import.meta.dirname, '../..')
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TEST_SOURCE = /\.test\.[cm]?[jt]sx?$/
 
-// What npm installs is no part of doji.
-const isInstalled = (folder: string): boolean => relative(ROOT, folder).split(sep).includes('node_modules')
+// What npm installs is no part of doji, nor is what the desktop app builds.
+const BUILT = ['apps/native/dist', 'apps/native/src-tauri/target', 'apps/native/src-tauri/gen'].map((folder) => join(ROOT, folder))
+
+const isInstalled = (folder: string): boolean =>
+  relative(ROOT, folder).split(sep).includes('node_modules') || BUILT.some((built) => folder === built || folder.startsWith(built + sep))
 
 const sourcesIn = async (folder: string): Promise<string[]> => {
   const entries = await readdir(join(ROOT, folder), { withFileTypes: true, recursive: true })
@@ -80,14 +83,18 @@ const importersOf = async (folder: string, targets: string[]): Promise<string[]>
   return files.filter((_, index) => importing[index]).map((file) => relative(ROOT, file))
 }
 
-// What the sources of a folder, tests aside, import from anywhere but the folders allowed: Node, a package or another
-// part of doji.
-const straysOf = async (folder: string, allowed: string[]): Promise<string[]> => {
-  const files = (await sourcesIn(folder)).filter((file) => !TEST_SOURCE.test(file))
+// What the sources of a folder, tests aside, import from anywhere but the folders allowed (or the packages by name): Node,
+// a package or another part of doji.
+const straysOf = async (folder: string, allowed: string[], packages: string[] = [], apart: string[] = []): Promise<string[]> => {
+  const files = (await sourcesIn(folder)).filter((file) => !TEST_SOURCE.test(file) && !apart.some((part) => isOrIsWithin(file, part)))
   const strays = await Promise.all(
     files.map(async (file) =>
       specifiersIn(await readFile(file, 'utf8'), file)
-        .filter((name) => !name.startsWith('.') || !allowed.some((inside) => isWithin(resolve(dirname(file), name), inside)))
+        .filter((name) =>
+          name.startsWith('.')
+            ? !allowed.some((inside) => isOrIsWithin(resolve(dirname(file), name), inside))
+            : !packages.some((own) => name === own || name.startsWith(`${own}/`)),
+        )
         .map((name) => `${relative(ROOT, file)} imports ${name}`),
     ),
   )
@@ -114,6 +121,21 @@ test('Should keep the server free of imports from the app code', async () => {
 
 test('Should keep the shared code free of imports from the app and the server', async () => {
   expect(await importersOf('packages/shared', ['packages/ui', 'apps'])).toEqual([])
+})
+
+test('Should keep the desktop app free of the server and of the program for AI apps', async () => {
+  expect((await sourcesIn('apps/native')).length).toBeGreaterThan(0)
+  expect(await importersOf('apps/native', ['apps/server', 'apps/mcp', 'mcp'])).toEqual([])
+})
+
+test('Should keep what runs in the window of the desktop app free of Node', async () => {
+  const allowed = ['apps/native', 'packages/core', 'packages/shared', 'packages/ui', 'package.json']
+  const packages = ['@tauri-apps/api', '@tauri-apps/plugin-http', '@tauri-apps/plugin-websocket', 'react', 'react-dom']
+  expect(await straysOf('apps/native', allowed, packages, ['apps/native/vite.config.ts', 'apps/native/src-tauri'])).toEqual([])
+})
+
+test('Should have the desktop app run doji itself, through the client in the same process', async () => {
+  expect(await importersOf('apps/native', ['packages/ui/api/inProcessClient'])).toContain(join('apps', 'native', 'openDoji.ts'))
 })
 
 test('Should keep the program for AI apps talking to doji only through its API', async () => {

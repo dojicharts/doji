@@ -13,12 +13,15 @@
   },
   "scripts": {
     "dev": "tsx scripts/devGuard.ts && concurrently -k -n api,web \"tsx watch apps/server/index.ts\" \"vite\"",
-    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json && vite build && vite build --config apps/native/vite.config.ts",
     "start": "vite build && tsx apps/server/index.ts",
     "test": "vitest run",
     "test:agent": "vitest run",
     "shot": "tsx scripts/shot.ts",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "native": "npm run dev -w apps/native",
+    "native:build": "npm run build:app -w apps/native",
+    "smoke:native": "tsx scripts/nativeSmoke.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

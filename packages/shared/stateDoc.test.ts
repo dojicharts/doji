@@ -204,10 +204,14 @@ test('Should send back to Drive only the unknown fields some copy of Drive held'
 })
 
 test('Should sign the copy for Drive with its writer and the upload it is', () => {
-  const made = { by: 'b', seen: new Map([['b', 2], ['a', 7]]), untold: ['before', 'first'], overEarlier: 'a 6' }
+  const seen = new Map([['b', 2], ['a', 7], ['c', 1]])
+  // Nothing tells where the upload of the third run comes.
+  const steps = new Map([['b', 12], ['a', 11]])
+  const made = { by: 'b', seen, steps, builtOn: ['abc', 'def'], untold: ['before', 'first'], overEarlier: 'a 6', cut: 3 }
   const text = driveFileText(docOf({ symbol: 'KO', rev: 8, lineage: 'l' }), '1.2.3', made)
   const raw = JSON.parse(text) as Record<string, unknown>
-  const uploads = { by: 'b', seen: ['b 2', 'a 7'], untold: ['before', 'first'], overEarlier: 'a 6' }
+  const signed = { by: 'b', seen: ['b 2 12', 'a 7 11', 'c 1'], builtOn: ['abc', 'def'] }
+  const uploads = { ...signed, untold: ['before', 'first'], overEarlier: 'a 6', cut: 3 }
   expect(raw.doji).toEqual({ format: STATE_FORMAT, version: '1.2.3', holds: STATE_FORMAT, ...uploads })
   expect(raw).not.toHaveProperty('rev')
   expect(raw).not.toHaveProperty('lineage')
@@ -230,10 +234,26 @@ test.each<[string, Record<string, unknown>]>([
 })
 
 test('Should read of a stamp only the uploads and the copies it can', () => {
-  const doji = { by: 'a', seen: ['a 3', 5, 'b x', 'c 2'], untold: ['h', null, 7, 'i'], overEarlier: 7 }
-  expect(madeOf({ doji })).toEqual({ by: 'a', seen: new Map([['a', 3], ['c', 2]]), untold: ['h', 'i'] })
+  const doji = { by: 'a', seen: ['a 3 9', 5, 'b x 4', 'c 2'], builtOn: ['o', 7, 'p'], untold: ['h', null, 7, 'i'], overEarlier: 7 }
+  const read = { by: 'a', seen: new Map([['a', 3], ['c', 2]]), steps: new Map([['a', 9]]), builtOn: ['o', 'p'], untold: ['h', 'i'] }
+  expect(madeOf({ doji })).toEqual(read)
   expect(madeOf({ doji })).not.toHaveProperty('overEarlier')
-  expect(madeOf({ doji: { by: 'a', seen: ['a 1'] } })).toEqual({ by: 'a', seen: new Map([['a', 1]]), untold: [] })
+  expect(madeOf({ doji })).not.toHaveProperty('cut')
+  const bare = { by: 'a', seen: new Map([['a', 1]]), steps: new Map(), builtOn: [], untold: [] }
+  expect(madeOf({ doji: { by: 'a', seen: ['a 1'] } })).toEqual(bare)
+  expect(madeOf({ doji: { by: 'a', seen: ['a 1'], cut: 0 } })).toEqual({ ...bare, cut: 0 })
+})
+
+test.each([
+  ['a step that is no number', { seen: ['a 3 x'] }],
+  ['a step numbered nothing', { seen: ['a 3 0'] }],
+  ['a step that is not whole', { seen: ['a 3 1.5'] }],
+  ['a cut below nothing', { seen: ['a 3'], cut: -1 }],
+  ['a cut written as text', { seen: ['a 3'], cut: '5' }],
+  ['a cut that is not whole', { seen: ['a 3'], cut: 1.5 }],
+])('Should leave out of a stamp %s', (_name, doji) => {
+  const read = { by: 'a', seen: new Map([['a', 3]]), steps: new Map(), builtOn: [], untold: [] }
+  expect(madeOf({ doji: { by: 'a', ...doji } })).toEqual(read)
 })
 
 test.each([
