@@ -23,6 +23,8 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 - Con muchas alertas seguidas, una pestaña ya no guarda por su cuenta una configuración que solo había recargado: deja de salir sin motivo el aviso de que otra pestaña la cambió y ya no deshace lo que una alerta acababa de apuntar.
 - Puedes entrar con Google desde "Sign in", al final de la barra de arriba, y ver ahí con qué cuenta has entrado y si Drive está al día, con un aviso cuando Drive cambia tu configuración y una ventana para elegir copia; si no lo usas, se puede ocultar.
 - Lo que dibujas, tú o tu IA, mientras doji usa una fuente de reserva ya no cambia de precio cuando Yahoo vuelve, aunque doji no tuviera nada guardado de esa acción.
+- Con doji en marcha en dos ordenadores que guardan en Google Drive, cada alerta llega una sola vez a Telegram. Para saberlo, doji espera unos diez segundos y mira Drive antes de mandarla, así que con Drive esos avisos tardan esos segundos de más; si el ordenador que debía mandarla no puede, la manda otro unos segundos después.
+- Una alerta ya no salta sin que el precio la cruce cuando doji vuelve a oír un precio en vivo que ya conocía, ni con el precio que guardaba de una acción que había dejado de vigilar.
 
 ## 0.1.0 (29/11/2026)
 

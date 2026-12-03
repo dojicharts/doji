@@ -1,7 +1,6 @@
 import type { BackupSourceId } from '../shared/backupSources'
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { type AlertBus, createAlertBus } from './alertBus'
-import { alertMessage } from './alertMessage'
 import { createAlertMonitor, followSaves } from './alertMonitor'
 import { createBackupHistory } from './backupHistory'
 import { createBackupKeys } from './backupKey'
@@ -31,6 +30,7 @@ import { newId, randomBytes } from './random'
 import { createApi } from './routes'
 import { type LocalStateFile, type StateStore, createStateStore } from './stateStore'
 import { createTelegram } from './telegram'
+import { createTelegramAlerts, markTold } from './telegramAlerts'
 import { createWatchMetrics } from './watchMetrics'
 
 export type DojiOptions = {
@@ -149,6 +149,20 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
 
   const alertBus = createAlertBus()
 
+  const receipt = markTold(stateStore)
+  const telegramAlerts = createTelegramAlerts({
+    send: telegram.send,
+    synced: async () => ['idle', 'syncing'].includes((await googleSync.status()).sync),
+    look: googleSync.lookNow,
+    history: async () => (await stateStore.read()).alertHistory,
+    // Taken to Drive at once: the upload that follows a save is put off by each later one, while the others wait.
+    told: async (alert) => {
+      if (await receipt(alert)) await googleSync.lookNow()
+    },
+    now: clock.now,
+    setTimer: clock.setTimer,
+  })
+
   const historyCache = createHistoryCache({ provider, files: folder(files, 'cache'), now: today })
 
   const alertMonitor = createAlertMonitor({
@@ -163,11 +177,10 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
       const days = history.bars.map((bar) => bar.time)
       return { closes: history.bars.map((bar) => bar.close), lastDay: last.time, timezone: history.timezone, everyDay: tradesOnWeekends(days) }
     },
+    chat: telegram.chat,
     announce: (alerts) => {
       alertBus.publish(alerts)
-      alerts.forEach((alert) => {
-        telegram.send(alertMessage(alert)).catch(() => undefined)
-      })
+      telegramAlerts.tell(alerts)
     },
     now: today,
     every: clock.every,

@@ -672,6 +672,37 @@ const synced = async (google = fakeGoogle()) => {
   return { google, pc }
 }
 
+test('Should tell whether a look asked for now compared this computer with Drive', async () => {
+  const { google, pc } = await synced()
+  google.put(driveTextOf(stateWith('NVDA')), NOW + MINUTE)
+  expect(await pc.sync.lookNow()).toBe(true)
+  expect(pc.local.state).toMatchObject({ symbol: 'NVDA' })
+  google.box.down = 'offline'
+  expect(await pc.sync.lookNow()).toBe(false)
+  google.box.down = null
+
+  // A look already under way ends well, and says nothing about the one asked for after it.
+  let open: () => void = () => undefined
+  const shut = new Promise<void>((done) => (open = done))
+  let calls = 0
+  pc.gate.wait = () => {
+    if ((calls += 1) === 1) return shut
+    google.box.down = 'offline'
+    return Promise.resolve()
+  }
+  const underWay = pc.sync.syncNow()
+  await idle()
+  const asked = pc.sync.lookNow()
+  open()
+  await underWay
+  expect(await asked).toBe(false)
+  expect(calls).toBe(2)
+
+  const waiting = await differing()
+  expect(await waiting.pc.sync.lookNow()).toBe(false)
+  expect(await computer(fakeGoogle(), stateWith('KO')).sync.lookNow()).toBe(false)
+})
+
 test('Should upload once, three seconds after the last of several changes', async () => {
   const { google, pc } = await synced()
   pc.edit('MSFT')

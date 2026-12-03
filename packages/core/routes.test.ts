@@ -144,6 +144,7 @@ const makeApi = (over: Overrides = {}) => {
       },
       link: async () => ({ connected: true, bot: 'doji_alerts_bot', linked: true }),
       send: async () => true,
+      chat: async () => null,
       test: async () => {
         requested.telegram.push('test')
       },
@@ -671,6 +672,7 @@ const fakeGoogle = (over: Partial<GoogleSync> = {}) => {
     localChanged: () => undefined,
     beforeSave: async () => undefined,
     freshen: () => undefined,
+    lookNow: async () => false,
     start: async () => undefined,
     stop: () => undefined,
     ...over,

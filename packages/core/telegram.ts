@@ -1,3 +1,5 @@
+import { md5Hex } from './hash'
+
 export type TelegramStatus = { connected: boolean; bot: string | null; linked: boolean }
 
 export type TelegramErrorKind = 'invalid_token' | 'not_connected' | 'no_message' | 'not_linked' | 'unavailable'
@@ -16,6 +18,8 @@ export type Telegram = {
   connect: (token: string) => Promise<TelegramStatus>
   link: () => Promise<TelegramStatus>
   send: (text: string) => Promise<boolean>
+  // A short mark of the linked chat, which tells it from others without writing it down. Null while none is linked.
+  chat: () => Promise<string | null>
   test: () => Promise<void>
   disconnect: () => Promise<TelegramStatus>
 }
@@ -118,6 +122,11 @@ export const createTelegram = (deps: { fetch: TelegramFetch; apiUrl: string; sto
 
   const send = async (text: string): Promise<boolean> => deliver(await load(), text).catch(() => false)
 
+  const chat = async (): Promise<string | null> => {
+    const chatId = (await load())?.chatId
+    return chatId === undefined ? null : md5Hex(`telegram chat ${chatId}`).slice(0, 12)
+  }
+
   const test = async (): Promise<void> => {
     const config = await load()
     if (!config || config.chatId === undefined) throw telegramError('not_linked')
@@ -130,5 +139,5 @@ export const createTelegram = (deps: { fetch: TelegramFetch; apiUrl: string; sto
     return DISCONNECTED
   }
 
-  return { status: async () => statusOf(await load()), connect, link, send, test, disconnect }
+  return { status: async () => statusOf(await load()), connect, link, send, chat, test, disconnect }
 }

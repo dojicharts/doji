@@ -25,6 +25,8 @@ const harness = (
     clock?: () => Date
     // What the live channel says again to whoever joins it.
     replayed?: () => LiveTick[]
+    // The mark of the Telegram chat this computer tells.
+    chat?: () => Promise<string | null>
   } = {},
 ) => {
   const box = {
@@ -90,6 +92,7 @@ const harness = (
       box.announced.push(...alerts)
     },
     now: over.clock ?? (() => new Date('2026-11-24T15:00:00Z')),
+    ...(over.chat ? { chat: over.chat } : {}),
     every: (run) => {
       box.poll = run
       return () => undefined
@@ -158,6 +161,23 @@ test('Should follow the symbols armed after a save of the state', async () => {
   expect(box.joined).toEqual([['AAPL']])
   monitor.stateSaved(stateWith({ AAPL: [level('a', 300)] }, 7))
   expect(box.joined).toHaveLength(1)
+})
+
+test.each([
+  ['linked', 'c0ffee00c0ff', { telegram: 'c0ffee00c0ff' }],
+  ['not linked', null, {}],
+])('Should mark each alert it records with the Telegram chat this computer tells, here %s', async (_name, mark, marked) => {
+  const initial = { ...stateWith({ KO: [level('k', 100)] }), indicatorAlerts: { KO: [moveAlert] } }
+  const { box, monitor } = harness(initial, { closes: [100, 100], chat: async () => mark })
+  await monitor.start()
+  box.send?.([tick('KO', 99)])
+  box.send?.([tick('KO', 104)])
+  await monitor.settled()
+  expect(box.announced).toHaveLength(2)
+  for (const event of [...box.announced, ...box.state.alertHistory]) {
+    expect({ telegram: event.telegram }).toEqual({ telegram: undefined, ...marked })
+    expect('telegram' in event).toBe(mark !== null)
+  }
 })
 
 test('Should still announce an alert when saving its disarm keeps failing', async () => {
@@ -420,7 +440,7 @@ const polling = async (initial: AppState, daily?: () => Promise<DailyCloses | nu
     clock.ms += ms
   }
   const nextDay = () => later(86_400_000)
-  return { box, poll, ticked, fired, save, later, nextDay, channel }
+  return { box, monitor, poll, ticked, fired, save, later, nextDay, channel }
 }
 
 test('Should not fire when a backup takes over from a price outside regular hours it does not have', async () => {
@@ -569,14 +589,16 @@ test('Should hold an average alert armed anew even when the price of the backup 
   expect(fired()).toEqual([])
 })
 
-test('Should start over with a symbol watched again after its last alert went while on the backup', async () => {
+test('Should start over from its next price with a symbol watched again after its last alert went while on the backup', async () => {
   const { poll, ticked, fired, save } = await polling(stateWith({ KO: [far] }))
   await poll(yahooQuote(99, { time: 1_000 }))
   await poll(backupQuote(99, 2_000))
   await save(koLines())
   await save(koLines(level('k', 100)))
   await ticked(100.1, 3_000)
-  expect(fired()).toEqual([[100.1, 'up']])
+  expect(fired()).toEqual([])
+  await ticked(99.9, 4_000)
+  expect(fired()).toEqual([[99.9, 'down']])
 })
 
 test('Should still hold the only alert of a symbol set while on the backup, once the backup prices it again', async () => {
@@ -746,6 +768,78 @@ test('Should take a tick said again on joining as ever while no backup priced th
   await save(koLines(level('k', 100)))
   await ticked(101, 2_000)
   expect(fired()).toEqual([[101, 'up']])
+})
+
+test('Should not judge a tick said again on joining against a newer price of a symbol already watched', async () => {
+  const { poll, ticked, fired, save, channel, box } = await polling(stateWith({ KO: [far] }))
+  await ticked(101, 1_000)
+  await poll(yahooQuote(99, { time: 2_000 }))
+  await save(koLines(far, level('k', 100)))
+  channel.replayed = [{ ...tick('KO', 101), time: 1_000 }]
+  await save({ lines: { ...box.state.lines, PEP: [level('p', 50)] } })
+  expect(box.joined).toHaveLength(2)
+  expect(fired()).toEqual([])
+  await ticked(100.5, 3_000)
+  expect(fired()).toEqual([[100.5, 'up']])
+})
+
+test('Should forget the price of a symbol no longer watched, so that an alert set on it later starts from its next price', async () => {
+  const { poll, ticked, fired, save } = await polling(stateWith({ KO: [level('k', 100)] }))
+  await ticked(101, 1_000)
+  await save({ lines: {} })
+  await save(koLines(level('k2', 100)))
+  await poll(yahooQuote(99, { time: 5_000 }))
+  expect(fired()).toEqual([])
+  await ticked(100.5, 6_000)
+  expect(fired()).toEqual([[100.5, 'up']])
+})
+
+test('Should not remember a price told for a symbol that no alert watches', async () => {
+  const { box, monitor } = harness(stateWith({}), { quotes: [yahooQuote(99)] })
+  await monitor.start()
+  await monitor.check({ KO: 101 })
+  box.state = stateWith({ KO: [level('k', 100)] }, 6)
+  monitor.stateSaved(box.state)
+  box.poll?.()
+  await monitor.settled()
+  expect(box.announced).toEqual([])
+})
+
+test('Should forget the readings of an average alert switched off, so that switched on again it starts from its next price', async () => {
+  const { poll, fired, save } = await polling({ ...watchingAverage(), lines: {} }, flat)
+  await poll(yahooQuote(101, { time: 1_000 }))
+  await save({ indicatorAlerts: { KO: [{ ...averageAlert, armed: false }] } })
+  await save({ indicatorAlerts: { KO: [averageAlert] } })
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([])
+  await poll(yahooQuote(101, { time: 4_000 }))
+  expect(fired()).toEqual([[101, 'up']])
+})
+
+test('Should not keep the reading of an average alert switched off while its closes were loading', async () => {
+  let loaded = (_closes: DailyCloses) => {}
+  const loading = new Promise<DailyCloses>((done) => {
+    loaded = done
+  })
+  const { box, monitor, poll, fired, save } = await polling({ ...watchingAverage(), lines: {} }, () => loading)
+  box.send?.([{ ...tick('KO', 101), time: 1_000 }])
+  await new Promise<void>((done) => setTimeout(done, 0))
+  box.state = { ...box.state, indicatorAlerts: { KO: [{ ...averageAlert, armed: false }] }, rev: box.state.rev + 1 }
+  monitor.stateSaved(box.state)
+  loaded(await flat())
+  await monitor.settled()
+  await save({ indicatorAlerts: { KO: [averageAlert] } })
+  await poll(yahooQuote(99, { time: 3_000 }))
+  expect(fired()).toEqual([])
+})
+
+test('Should not announce again a day move armed anew the same day on a symbol with no other alert', async () => {
+  const { poll, fired, save } = await polling({ ...stateWith({}), indicatorAlerts: { KO: [moveAlert] } }, flat)
+  await poll(yahooQuote(106, { time: 1_000, change: 6 }))
+  expect(fired()).toEqual([[106, 'up']])
+  await save({ indicatorAlerts: { KO: [moveAlert] } })
+  await poll(yahooQuote(106.2, { time: 2_000, change: 6.2 }))
+  expect(fired()).toEqual([[106, 'up']])
 })
 
 test('Should keep hearing the live channel after a backup gives a time far in the future', async () => {
