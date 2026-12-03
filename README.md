@@ -10,7 +10,9 @@ La interfaz está en inglés.
 
 ## Empezar
 
-Necesitas Node 26 o posterior.
+En Mac, sin Node: descarga el `.dmg` de la última versión en [Releases](https://github.com/dojicharts/doji/releases), arrastra doji a Aplicaciones y, la primera vez, ábrelo desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente». La app de escritorio [aún no hace todo](apps/native/README.md#lo-que-aún-no-hace).
+
+Con Node, en cualquier sistema (necesitas Node 26 o posterior):
 
 ```bash
 npm install
