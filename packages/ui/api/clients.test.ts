@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { BackupSourceId, BackupStatus } from '../../shared/backupSources'
 import { normalizeState } from '../../shared/normalizeState'
+import { repoStateText, richState } from '../../shared/stateSamples'
 import { type AlertEvent, type AppState, DEFAULT_STATE, type LiveTick, type TrendLine } from '../../shared/types'
+import { readConfig } from '../domain/configFile'
 import { adjustLinesForSplits, splitBasis } from '../domain/splits'
 import { CONNECTIONS, type Connected, OVER_HTTP } from '../test/connections'
 import { BACKUP_KEY, FINNHUB_PRICE, GOOGLE_EMAIL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from '../test/dojis'
@@ -78,6 +80,16 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(await client.putState({ ...DEFAULT_STATE, theme: 'light' })).toEqual({ kind: 'saved', rev: 2 })
     expect(await client.getState()).toMatchObject({ theme: 'light', rev: 2 })
     expect(await ask('GET', '/api/state')).toMatchObject({ body: { theme: 'light', rev: 2 } })
+  })
+
+  test('Should keep the settings of the repo state.json once imported', async () => {
+    const { client } = await setup()
+    const read = readConfig(repoStateText())
+    if (read.kind !== 'config') throw new Error('the repo state.json was not read')
+    const { rev } = await client.getState()
+    expect(await client.putState({ ...read.config, rev })).toEqual({ kind: 'saved', rev: rev + 1 })
+    const { watchlists, lines, notes, holdings, indicatorAlerts } = richState()
+    expect(await client.getState()).toMatchObject({ watchlists, lines, notes, holdings, indicatorAlerts })
   })
 
   test('Should refuse a save made over settings that have changed since', async () => {

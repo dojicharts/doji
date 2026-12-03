@@ -22,6 +22,15 @@ npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos c
 
 En Windows y Linux, `npm run native:build` compila solo el ejecutable (`apps/native/src-tauri/target/release/doji`), sin instalador; está sin probar allí.
 
+Para compilar en macOS el instalador `.dmg` que sube GitHub Actions (un solo archivo para Apple Silicon e Intel):
+
+```bash
+rustup target add x86_64-apple-darwin   # una vez
+CI=true npm run build:app -w apps/native -- --target universal-apple-darwin --bundles app,dmg
+```
+
+Deja `apps/native/src-tauri/target/universal-apple-darwin/release/bundle/dmg/doji_<versión>_universal.dmg`. `CI=true` evita que el empaquetador maneje Finder con AppleScript, que pide permiso de Automatización. Para probar esa app: `DOJI_NATIVE_APP=apps/native/src-tauri/target/universal-apple-darwin/release/bundle/macos/doji.app/Contents/MacOS/doji npm run smoke:native`.
+
 Las comprobaciones de Rust, que GitHub Actions no hace, se pasan después de `npm run build` (la ventana compilada tiene que existir):
 
 ```bash
@@ -29,6 +38,14 @@ cargo fmt --manifest-path apps/native/src-tauri/Cargo.toml -- --check
 cargo clippy --manifest-path apps/native/src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path apps/native/src-tauri/Cargo.toml
 ```
+
+## Publicar una versión
+
+Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/workflows/release.yml`: compila en GitHub Actions el `.dmg` universal y crea la release con las notas de esa versión en `CHANGELOG.md`. Si la etiqueta no coincide con el `package.json`, falla antes de compilar y no publica nada. Con un sufijo (`v0.2.0-prueba`) sale como prerelease, que no pasa a ser la última versión.
+
+Un sistema nuevo es una entrada más en la matriz del job `installer`: el runner, los targets de Rust, los argumentos de `tauri build` y los archivos que sube. El último job reúne los archivos de todos y crea la release.
+
+Sin firma de pago: la app va firmada ad-hoc (`signingIdentity: "-"` en `tauri.macos.conf.json`), que es gratis y no necesita cuenta de Apple. Sin eso, macOS diría en Apple Silicon que la app está dañada. La primera vez avisa de que no puede verificarla y se abre desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».
 
 ## Dónde guarda los datos
 
@@ -68,6 +85,12 @@ Abrir doji una segunda vez con la app ya en marcha enseña su ventana en vez de 
 
 «Open doji when the computer starts», en «Settings», hace que el sistema abra doji al iniciar la sesión con `--hidden`: sin ventana y vigilando. En Linux escribe `doji.desktop` en la carpeta `autostart` de `$XDG_CONFIG_HOME` (`~/.config` si no está); en macOS un LaunchAgent; en Windows una clave `Run` del registro.
 
+## Traer los datos del doji del repositorio
+
+En la app, "Settings", "Import settings…", elige el `data/state.json` de la carpeta de tu doji del repositorio, mira lo que trae y lo que hay ahora, y pulsa "Replace". Las claves de Telegram y de las fuentes de reserva no están en ese archivo (`data/telegram.json` y `data/backup.json`): hay que ponerlas otra vez en "Settings". Más detalle en la [guía](../../docs/guia.md#configuración).
+
+Con Google Drive, cuando la app pueda iniciar sesión ([#56](https://github.com/dojicharts/doji/issues/56)), entrar con la misma cuenta trae la copia de Drive sin preguntar si la app aún no tiene configuración, y pregunta cuál conservar si ya tiene.
+
 ## Cómo cierra
 
 Solo «Quit doji» y Cmd+Q salen de verdad: la app no sale de inmediato, avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar. Al ocultar la ventana la página también guarda lo pendiente, porque ya no puede fiarse de que se despierte.
@@ -78,10 +101,9 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 
 ## Lo que aún no hace
 
-- Instaladores, firma y `dmg` ([#58](https://github.com/dojicharts/doji/issues/58)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)).
+- Instaladores de Windows ([#121](https://github.com/dojicharts/doji/issues/121)) y Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
 - Iniciar sesión con Google, que por ahora no aparece ([#56](https://github.com/dojicharts/doji/issues/56)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
-- Traer los datos del doji del repositorio ([#60](https://github.com/dojicharts/doji/issues/60)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
 
 Limitaciones conocidas, sin incidencia propia:
