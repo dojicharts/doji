@@ -349,18 +349,19 @@ const fakeGoogleHttp = () => {
 
   const answer = (url: string, request?: Asked['request']) => {
     const { host, pathname, searchParams } = new URL(url)
+    const text = typeof request?.body === 'string' ? request.body : new TextDecoder().decode(request?.body)
     if (host === 'telegram.test') {
       if (pathname.endsWith('/sendMessage')) {
         const token = pathname.split('/')[1].slice('bot'.length)
         if (token === OLD_TOKEN) return answerOf({ ok: false }, 401)
-        const message = JSON.parse(request?.body ?? '') as { chat_id: number; text: string }
+        const message = JSON.parse(text) as { chat_id: number; text: string }
         told.push(message.text)
         sent.push({ chat: message.chat_id, token })
       }
       return answerOf({ ok: true, result: {} })
     }
     if (pathname === '/token') return answerOf({ access_token: 'access', expires_in: 3600 })
-    if (pathname.startsWith('/upload/drive/v3/files')) return store(request?.body ?? '')
+    if (pathname.startsWith('/upload/drive/v3/files')) return store(text)
     if (pathname === '/drive/v3/files' && request?.method === 'POST') {
       drive.folder = true
       return answerOf({ id: 'folder' })
