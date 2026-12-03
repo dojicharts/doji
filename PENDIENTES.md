@@ -109,18 +109,17 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
 
 Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
-1. [#54](https://github.com/dojicharts/doji/issues/54) App de Tauri en apps/native
-2. [#55](https://github.com/dojicharts/doji/issues/55) Alertas con la ventana cerrada
-3. [#56](https://github.com/dojicharts/doji/issues/56) Entrar con Google desde la app
-4. [#57](https://github.com/dojicharts/doji/issues/57) Conectar tu IA (MCP) a la app instalada
-5. [dojicharts.github.io#5](https://github.com/dojicharts/dojicharts.github.io/issues/5) Explicar en la guía cómo conectar tu IA a la app instalada
-6. [#58](https://github.com/dojicharts/doji/issues/58) Instaladores para Mac, Windows y Linux en GitHub Releases
-7. [#59](https://github.com/dojicharts/doji/issues/59) Actualizaciones automáticas firmadas
-8. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows
-9. [#60](https://github.com/dojicharts/doji/issues/60) Pasar los datos del doji del repo a la app
-10. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad
-11. [dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6) Enlazar la descarga a la última versión de cada sistema
-12. [#62](https://github.com/dojicharts/doji/issues/62) Interfaz en inglés y español
+1. [#55](https://github.com/dojicharts/doji/issues/55) Alertas con la ventana cerrada
+2. [#56](https://github.com/dojicharts/doji/issues/56) Entrar con Google desde la app
+3. [#57](https://github.com/dojicharts/doji/issues/57) Conectar tu IA (MCP) a la app instalada
+4. [dojicharts.github.io#5](https://github.com/dojicharts/dojicharts.github.io/issues/5) Explicar en la guía cómo conectar tu IA a la app instalada
+5. [#58](https://github.com/dojicharts/doji/issues/58) Instaladores para Mac, Windows y Linux en GitHub Releases
+6. [#59](https://github.com/dojicharts/doji/issues/59) Actualizaciones automáticas firmadas
+7. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows
+8. [#60](https://github.com/dojicharts/doji/issues/60) Pasar los datos del doji del repo a la app
+9. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad
+10. [dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6) Enlazar la descarga a la última versión de cada sistema
+11. [#62](https://github.com/dojicharts/doji/issues/62) Interfaz en inglés y español
 
 **Hecha cuando:** alguien que no programa descarga doji desde la web en Mac, Windows o Linux, lo abre, ve gráficos, le llegan alertas con la ventana cerrada y se actualiza solo.
 
@@ -128,27 +127,6 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
 1. [#68](https://github.com/dojicharts/doji/issues/68) Publicar una versión con una sola acción
 2. [#69](https://github.com/dojicharts/doji/issues/69) Avisar dentro de la app cuando Yahoo falla para todos
-
----
-
-## Fallos conocidos
-
-1. [#33](https://github.com/dojicharts/doji/issues/33) Cada alerta llega dos veces a Telegram con dos ordenadores en marcha
-2. [#93](https://github.com/dojicharts/doji/issues/93) Un precio repetido o un símbolo que ya no se vigila puede disparar una alerta que no se cruzó
-
-## Mejoras de la sincronización con Drive
-
-1. [#37](https://github.com/dojicharts/doji/issues/37) «Cerrar sesión» solo en este ordenador y «Retirar el permiso» aparte
-2. [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3) Política de privacidad: «Sign out» ya no retira el permiso
-3. [#40](https://github.com/dojicharts/doji/issues/40) Sincronizar copias de más de 5 MB
-4. [#87](https://github.com/dojicharts/doji/issues/87) Restaurar una versión antigua de Drive con tres ordenadores puede traer cambios posteriores
-5. [#88](https://github.com/dojicharts/doji/issues/88) Tras más de 500 series de subidas, una nota borrada puede volver sin preguntar
-
-## Entrar con Google
-
-Cada una se dibuja y la aprueba el dueño antes de construirla.
-
-1. [#64](https://github.com/dojicharts/doji/issues/64) Construir «Sign in» en la pantalla principal
 
 ---
 
@@ -183,3 +161,4 @@ Decidido el 28/11/2026: por ahora no. Lo que hay que saber para cuando se retome
 - **29/11/2026:** decidido el método: este archivo es el plan y cada tarea pendiente es una incidencia de GitHub, con una etiqueta y un hito por fase.
 - **29/11/2026, tres fallos conocidos y una prueba hechos:** PR #29 ([#30](https://github.com/dojicharts/doji/issues/30), [#31](https://github.com/dojicharts/doji/issues/31) y [#32](https://github.com/dojicharts/doji/issues/32)): la app ya no se queda en blanco al reconstruir el gráfico, con dos pestañas visibles ninguna se bloquea (cada pestaña usa una sola conexión) y el último cambio no se pierde al cerrar la pestaña con más de unos 60 KB de configuración (las notas viajan por símbolo); y el dueño probó con Google de verdad cerrar sesión y volver a entrar ([#46](https://github.com/dojicharts/doji/issues/46)).
 - **30/11/2026, fase 3 cerrada (PRs #77, #91, #96, #100 y #102):** la prueba de Tauri confirmó que la app de escritorio recibe los datos de Yahoo sin servidor (las alertas con la ventana cerrada irán en Rust); la lógica está en `packages/core`, sin Node y detrás de puertos; la interfaz en `packages/ui`, hablando por un cliente; lo común en `packages/shared`; el servidor en `apps/server` y el MCP en `apps/mcp`, con npm workspaces y los comandos de siempre desde la raíz. `mcp/index.ts` sigue para quien ya lo registró, y `apps/native` llega con #54.
+- **2–3/12/2026, fallos, sincronización, entrar con Google y app de escritorio (PRs #108–#112, #115–#119 y dojicharts.github.io#13):** cada alerta llega una sola vez a Telegram con dos ordenadores y solo salta cuando el precio la cruza de verdad ([#33](https://github.com/dojicharts/doji/issues/33), [#93](https://github.com/dojicharts/doji/issues/93)); restaurar una versión antigua de Drive deja esa versión en todos los ordenadores y una nota borrada ya no vuelve sin preguntar ([#87](https://github.com/dojicharts/doji/issues/87), [#88](https://github.com/dojicharts/doji/issues/88)); «Cerrar sesión» solo cierra este ordenador, «Retirar el permiso» es un botón aparte y la política de privacidad lo dice ([#37](https://github.com/dojicharts/doji/issues/37), [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3)); se sincronizan copias de más de 5 MB ([#40](https://github.com/dojicharts/doji/issues/40)); «Sign in» y el estado de Drive en la barra de arriba ([#64](https://github.com/dojicharts/doji/issues/64)); y la app de escritorio de Tauri en `apps/native`, con la interfaz y core dentro y sin Node ([#54](https://github.com/dojicharts/doji/issues/54)). Sin probar aún en la app: Cmd+Q, cerrar con el botón rojo, enlaces externos y copiar y pegar, ni Windows y Linux (quedan para [#61](https://github.com/dojicharts/doji/issues/61)).
