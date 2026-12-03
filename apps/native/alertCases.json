@@ -1,0 +1,1827 @@
+{
+ "dates": [
+  [
+   "2026-11-27",
+   "2026-12-01",
+   4,
+   2
+  ],
+  [
+   "2026-11-27",
+   "2026-12-02",
+   5,
+   3
+  ],
+  [
+   "2026-12-01",
+   "2026-12-01",
+   0,
+   0
+  ],
+  [
+   "2026-12-05",
+   "2026-12-06",
+   1,
+   0
+  ],
+  [
+   "2026-12-04",
+   "2026-12-07",
+   3,
+   1
+  ],
+  [
+   "2026-12-07",
+   "2026-12-04",
+   -3,
+   -1
+  ],
+  [
+   "2026-02-27",
+   "2026-03-02",
+   3,
+   1
+  ],
+  [
+   "2024-02-28",
+   "2024-03-01",
+   2,
+   2
+  ],
+  [
+   "2026-12-31",
+   "2027-01-04",
+   4,
+   2
+  ],
+  [
+   "2025-12-05",
+   "2026-12-04",
+   364,
+   260
+  ]
+ ],
+ "lines": [
+  {
+   "name": "a horizontal line crossed up and down, and touched exactly",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "h",
+     "kind": "hline",
+     "value": 100,
+     "alert": true,
+     "alertRepeat": true
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "h",
+     "place": "{\"kind\":\"hline\",\"value\":100}",
+     "repeat": true,
+     "kind": "hline",
+     "value": 100,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-01",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-01",
+     "price": 101,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-01",
+     "price": 99,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-01",
+     "price": 100,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-01",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-01",
+     "price": 101,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-01",
+     "price": 100,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "down"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a horizontal line that starts on a day",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "h",
+     "kind": "hline",
+     "value": 100,
+     "alert": true,
+     "from": "2026-12-03"
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "h",
+     "place": "{\"kind\":\"hline\",\"value\":100,\"from\":\"2026-12-03\"}",
+     "repeat": false,
+     "kind": "hline",
+     "value": 100,
+     "from": "2026-12-03",
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-02",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-02",
+     "price": 101,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 101,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "up"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a trend line of a stock moves with the weekdays and stops after its second point",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "t",
+     "p1": {
+      "date": "2026-11-27",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-02",
+      "value": 110
+     },
+     "extendRight": false,
+     "alert": true
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "t",
+     "place": "{\"p1\":{\"value\":100,\"date\":\"2026-11-27\"},\"p2\":{\"value\":110,\"date\":\"2026-12-02\"},\"extendRight\":false}",
+     "repeat": false,
+     "kind": "trend",
+     "p1": {
+      "date": "2026-11-27",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-02",
+      "value": 110
+     },
+     "extendRight": false,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-11-30",
+     "price": 100,
+     "fires": []
+    },
+    {
+     "today": "2026-11-30",
+     "price": 105,
+     "fires": [
+      {
+       "id": "t",
+       "level": 103.33333333333333,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-01",
+     "price": 105,
+     "fires": [
+      {
+       "id": "t",
+       "level": 106.66666666666667,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-01",
+     "price": 108,
+     "fires": [
+      {
+       "id": "t",
+       "level": 106.66666666666667,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-02",
+     "price": 100,
+     "fires": [
+      {
+       "id": "t",
+       "level": 110,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-03",
+     "price": 111,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 100,
+     "fires": []
+    }
+   ]
+  },
+  {
+   "name": "a trend line of a crypto moves with every day",
+   "symbol": "BTC-USD",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "t",
+     "p1": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-05",
+      "value": 108
+     },
+     "extendRight": false,
+     "alert": true
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "BTC-USD",
+     "id": "t",
+     "place": "{\"p1\":{\"value\":100,\"date\":\"2026-12-01\"},\"p2\":{\"value\":108,\"date\":\"2026-12-05\"},\"extendRight\":false}",
+     "repeat": false,
+     "kind": "trend",
+     "p1": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-05",
+      "value": 108
+     },
+     "extendRight": false,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-03",
+     "price": 103,
+     "fires": []
+    },
+    {
+     "today": "2026-12-04",
+     "price": 103,
+     "fires": []
+    },
+    {
+     "today": "2026-12-04",
+     "price": 107,
+     "fires": [
+      {
+       "id": "t",
+       "level": 106,
+       "direction": "up"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a trend line that extends to the right goes on after its second point",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "t",
+     "p1": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-02",
+      "value": 110
+     },
+     "extendRight": true,
+     "alert": true
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "t",
+     "place": "{\"p1\":{\"value\":100,\"date\":\"2026-12-01\"},\"p2\":{\"value\":110,\"date\":\"2026-12-02\"},\"extendRight\":true}",
+     "repeat": false,
+     "kind": "trend",
+     "p1": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-02",
+      "value": 110
+     },
+     "extendRight": true,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-04",
+     "price": 129,
+     "fires": []
+    },
+    {
+     "today": "2026-12-04",
+     "price": 131,
+     "fires": [
+      {
+       "id": "t",
+       "level": 130,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-07",
+     "price": 135,
+     "fires": [
+      {
+       "id": "t",
+       "level": 140,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-07",
+     "price": 141,
+     "fires": [
+      {
+       "id": "t",
+       "level": 140,
+       "direction": "up"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a position fires on the nearest of its target and its stop",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "p",
+     "kind": "position",
+     "side": "long",
+     "p1": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "p2": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "target": 120,
+     "stop": 90,
+     "alert": true
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "p",
+     "place": "{\"kind\":\"position\",\"p1\":{\"value\":100,\"date\":\"2026-12-01\"},\"p2\":{\"value\":100,\"date\":\"2026-12-01\"},\"target\":120,\"stop\":90}",
+     "repeat": false,
+     "kind": "position",
+     "p1": {
+      "date": "2026-12-01",
+      "value": 100
+     },
+     "target": 120,
+     "stop": 90,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-11-30",
+     "price": 85,
+     "fires": []
+    },
+    {
+     "today": "2026-11-30",
+     "price": 125,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 85,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 125,
+     "fires": [
+      {
+       "id": "p",
+       "level": 120,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-03",
+     "price": 80,
+     "fires": [
+      {
+       "id": "p",
+       "level": 90,
+       "direction": "down"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a line that fired today waits for tomorrow",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "h",
+     "kind": "hline",
+     "value": 100,
+     "alert": true,
+     "alertRepeat": true,
+     "alertFiredOn": "2026-12-03"
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "h",
+     "place": "{\"kind\":\"hline\",\"value\":100}",
+     "repeat": true,
+     "firedOn": "2026-12-03",
+     "kind": "hline",
+     "value": 100,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-03",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 101,
+     "fires": []
+    },
+    {
+     "today": "2026-12-04",
+     "price": 99,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-04",
+     "price": 101,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "up"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a line with an end day stops after it",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "h",
+     "kind": "hline",
+     "value": 100,
+     "alert": true,
+     "alertUntil": "2026-12-02"
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "h",
+     "place": "{\"kind\":\"hline\",\"value\":100}",
+     "repeat": false,
+     "until": "2026-12-02",
+     "kind": "hline",
+     "value": 100,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-02",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-02",
+     "price": 101,
+     "fires": [
+      {
+       "id": "h",
+       "level": 100,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "today": "2026-12-03",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 101,
+     "fires": []
+    }
+   ]
+  },
+  {
+   "name": "two lines of a symbol and a line of a currency left out",
+   "symbol": "AAPL",
+   "drawings": [
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "a",
+     "kind": "hline",
+     "value": 100,
+     "alert": true
+    },
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "b",
+     "kind": "hline",
+     "value": 105,
+     "alert": true
+    },
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "c",
+     "kind": "hline",
+     "value": 102,
+     "alert": true,
+     "currency": "EUR"
+    },
+    {
+     "pane": "price",
+     "timeframe": "D",
+     "color": "#FFFFFF",
+     "width": 1,
+     "pricedAt": "2020-01-01",
+     "id": "d",
+     "kind": "hline",
+     "value": 107
+    }
+   ],
+   "planned": [
+    {
+     "symbol": "AAPL",
+     "id": "a",
+     "place": "{\"kind\":\"hline\",\"value\":100}",
+     "repeat": false,
+     "kind": "hline",
+     "value": 100,
+     "text": null
+    },
+    {
+     "symbol": "AAPL",
+     "id": "b",
+     "place": "{\"kind\":\"hline\",\"value\":105}",
+     "repeat": false,
+     "kind": "hline",
+     "value": 105,
+     "text": null
+    }
+   ],
+   "steps": [
+    {
+     "today": "2026-12-03",
+     "price": 99,
+     "fires": []
+    },
+    {
+     "today": "2026-12-03",
+     "price": 106,
+     "fires": [
+      {
+       "id": "a",
+       "level": 100,
+       "direction": "up"
+      },
+      {
+       "id": "b",
+       "level": 105,
+       "direction": "up"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "indicators": [
+  {
+   "name": "rsi 14 crossing 50 up and down in the session of the last close",
+   "symbol": "AAPL",
+   "daily": {
+    "closes": [
+     101,
+     102.84,
+     101.5,
+     98.57,
+     97.89,
+     100.24,
+     102.41,
+     101.87,
+     100.32,
+     100.83,
+     103.09,
+     103.78,
+     101.5,
+     99.14,
+     99.96,
+     102.99,
+     104.46,
+     103.12,
+     101.73,
+     102.75,
+     104.66,
+     104.27,
+     101.71,
+     100.53,
+     102.71,
+     105.74,
+     106.07,
+     104.02,
+     103,
+     104.47,
+     105.88,
+     104.72,
+     102.51,
+     102.74,
+     105.77,
+     108.05,
+     107.03,
+     104.61,
+     104.28,
+     106.13
+    ],
+    "lastDay": "2026-12-03",
+    "timezone": "America/New_York"
+   },
+   "alerts": [
+    {
+     "id": "r",
+     "kind": "rsi",
+     "value": 50,
+     "armed": true
+    }
+   ],
+   "averages": [],
+   "steps": [
+    {
+     "at": "2026-12-03T15:00:00Z",
+     "today": "2026-12-03",
+     "price": 98.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:01:00Z",
+     "today": "2026-12-03",
+     "price": 97.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:02:00Z",
+     "today": "2026-12-03",
+     "price": 114.13,
+     "fires": [
+      {
+       "id": "r",
+       "level": 50,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:03:00Z",
+     "today": "2026-12-03",
+     "price": 115.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:04:00Z",
+     "today": "2026-12-03",
+     "price": 94.13,
+     "fires": [
+      {
+       "id": "r",
+       "level": 50,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:05:00Z",
+     "today": "2026-12-03",
+     "price": 93.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:06:00Z",
+     "today": "2026-12-03",
+     "price": 120.13,
+     "fires": [
+      {
+       "id": "r",
+       "level": 50,
+       "direction": "up"
+      }
+     ]
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "AAPL",
+      "id": "r",
+      "place": "[\"rsi\",50,null,null,null]",
+      "kind": "rsi",
+      "value": 50,
+      "armed": true,
+      "label": "RSI 14 crosses 50"
+     }
+    ],
+    "averages": []
+   }
+  },
+  {
+   "name": "price crossing a simple and an exponential average",
+   "symbol": "MSFT",
+   "daily": {
+    "closes": [
+     51,
+     52.84,
+     51.5,
+     48.57,
+     47.89,
+     50.24,
+     52.41,
+     51.87,
+     50.32,
+     50.83,
+     53.09,
+     53.78,
+     51.5,
+     49.14,
+     49.96,
+     52.99,
+     54.46,
+     53.12,
+     51.73,
+     52.75,
+     54.66,
+     54.27,
+     51.71,
+     50.53,
+     52.71,
+     55.74,
+     56.07,
+     54.02,
+     53,
+     54.47
+    ],
+    "lastDay": "2026-12-03",
+    "timezone": "America/New_York"
+   },
+   "alerts": [
+    {
+     "id": "s",
+     "kind": "average",
+     "value": 0,
+     "averageId": "sma5",
+     "armed": true
+    },
+    {
+     "id": "e",
+     "kind": "average",
+     "value": 0,
+     "averageId": "ema9",
+     "armed": true
+    }
+   ],
+   "averages": [
+    {
+     "id": "sma5",
+     "length": 5,
+     "color": "#fff",
+     "width": 1
+    },
+    {
+     "id": "ema9",
+     "length": 9,
+     "color": "#fff",
+     "width": 1,
+     "kind": "ema"
+    }
+   ],
+   "steps": [
+    {
+     "at": "2026-12-03T16:00:00Z",
+     "today": "2026-12-03",
+     "price": 48.47,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T16:01:00Z",
+     "today": "2026-12-03",
+     "price": 47.47,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T16:02:00Z",
+     "today": "2026-12-03",
+     "price": 60.47,
+     "fires": [
+      {
+       "id": "s",
+       "level": 55.86,
+       "direction": "up"
+      },
+      {
+       "id": "e",
+       "level": 54.96570244114661,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T16:03:00Z",
+     "today": "2026-12-03",
+     "price": 61.47,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T16:04:00Z",
+     "today": "2026-12-03",
+     "price": 48.47,
+     "fires": [
+      {
+       "id": "s",
+       "level": 53.46,
+       "direction": "down"
+      },
+      {
+       "id": "e",
+       "level": 52.56570244114661,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T16:05:00Z",
+     "today": "2026-12-03",
+     "price": 63.47,
+     "fires": [
+      {
+       "id": "s",
+       "level": 56.46,
+       "direction": "up"
+      },
+      {
+       "id": "e",
+       "level": 55.56570244114661,
+       "direction": "up"
+      }
+     ]
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "MSFT",
+      "id": "s",
+      "place": "[\"average\",0,\"sma5\",5,null]",
+      "kind": "average",
+      "value": 0,
+      "averageId": "sma5",
+      "armed": true,
+      "label": "Price crosses SMA 5"
+     },
+     {
+      "symbol": "MSFT",
+      "id": "e",
+      "place": "[\"average\",0,\"ema9\",9,\"ema\"]",
+      "kind": "average",
+      "value": 0,
+      "averageId": "ema9",
+      "armed": true,
+      "label": "Price crosses EMA 9"
+     }
+    ],
+    "averages": [
+     {
+      "id": "sma5",
+      "kind": "sma",
+      "length": 5
+     },
+     {
+      "id": "ema9",
+      "kind": "ema",
+      "length": 9
+     }
+    ]
+   }
+  },
+  {
+   "name": "a day move fires on the first reading beyond it and not again",
+   "symbol": "NVDA",
+   "daily": {
+    "closes": [
+     201,
+     202.84,
+     201.5,
+     198.57,
+     197.89,
+     200.24,
+     202.41,
+     201.87,
+     200.32,
+     200.83,
+     203.09,
+     203.78,
+     201.5,
+     199.14,
+     199.96,
+     202.99,
+     204.46,
+     203.12,
+     201.73,
+     202.75,
+     204.66,
+     204.27,
+     201.71,
+     200.53,
+     202.71
+    ],
+    "lastDay": "2026-12-03",
+    "timezone": "America/New_York"
+   },
+   "alerts": [
+    {
+     "id": "m",
+     "kind": "move",
+     "value": 2,
+     "armed": true
+    }
+   ],
+   "averages": [],
+   "steps": [
+    {
+     "at": "2026-12-03T15:00:00Z",
+     "today": "2026-12-03",
+     "price": 200.53,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:01:00Z",
+     "today": "2026-12-03",
+     "price": 206.54590000000002,
+     "fires": [
+      {
+       "id": "m",
+       "level": 2,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:02:00Z",
+     "today": "2026-12-03",
+     "price": 208.5512,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:03:00Z",
+     "today": "2026-12-03",
+     "price": 202.5353,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:04:00Z",
+     "today": "2026-12-03",
+     "price": 190.5035,
+     "fires": [
+      {
+       "id": "m",
+       "level": 2,
+       "direction": "down"
+      }
+     ]
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "NVDA",
+      "id": "m",
+      "place": "[\"move\",2,null,null,null]",
+      "kind": "move",
+      "value": 2,
+      "armed": true,
+      "label": "Day move beyond 2%"
+     }
+    ],
+    "averages": []
+   }
+  },
+  {
+   "name": "a new session day adds the live price to the closes",
+   "symbol": "AMZN",
+   "daily": {
+    "closes": [
+     101,
+     102.84,
+     101.5,
+     98.57,
+     97.89,
+     100.24,
+     102.41,
+     101.87,
+     100.32,
+     100.83,
+     103.09,
+     103.78,
+     101.5,
+     99.14,
+     99.96,
+     102.99,
+     104.46,
+     103.12,
+     101.73,
+     102.75,
+     104.66,
+     104.27,
+     101.71,
+     100.53,
+     102.71,
+     105.74,
+     106.07,
+     104.02,
+     103,
+     104.47,
+     105.88,
+     104.72,
+     102.51,
+     102.74,
+     105.77,
+     108.05,
+     107.03,
+     104.61,
+     104.28,
+     106.13
+    ],
+    "lastDay": "2026-12-02",
+    "timezone": "America/New_York"
+   },
+   "alerts": [
+    {
+     "id": "r",
+     "kind": "rsi",
+     "value": 50,
+     "armed": true
+    },
+    {
+     "id": "m",
+     "kind": "move",
+     "value": 3,
+     "armed": true
+    }
+   ],
+   "averages": [],
+   "steps": [
+    {
+     "at": "2026-12-03T15:10:00Z",
+     "today": "2026-12-03",
+     "price": 100.13,
+     "fires": [
+      {
+       "id": "m",
+       "level": 3,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:11:00Z",
+     "today": "2026-12-03",
+     "price": 99.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:12:00Z",
+     "today": "2026-12-03",
+     "price": 112.13,
+     "fires": [
+      {
+       "id": "r",
+       "level": 50,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:13:00Z",
+     "today": "2026-12-03",
+     "price": 113.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:14:00Z",
+     "today": "2026-12-03",
+     "price": 92.13,
+     "fires": [
+      {
+       "id": "r",
+       "level": 50,
+       "direction": "down"
+      }
+     ]
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "AMZN",
+      "id": "r",
+      "place": "[\"rsi\",50,null,null,null]",
+      "kind": "rsi",
+      "value": 50,
+      "armed": true,
+      "label": "RSI 14 crosses 50"
+     },
+     {
+      "symbol": "AMZN",
+      "id": "m",
+      "place": "[\"move\",3,null,null,null]",
+      "kind": "move",
+      "value": 3,
+      "armed": true,
+      "label": "Day move beyond 3%"
+     }
+    ],
+    "averages": []
+   }
+  },
+  {
+   "name": "a weekend does not add a day to the closes of a stock",
+   "symbol": "AAPL",
+   "daily": {
+    "closes": [
+     51,
+     52.84,
+     51.5,
+     48.57,
+     47.89,
+     50.24,
+     52.41,
+     51.87,
+     50.32,
+     50.83,
+     53.09,
+     53.78,
+     51.5,
+     49.14,
+     49.96,
+     52.99,
+     54.46,
+     53.12,
+     51.73,
+     52.75,
+     54.66,
+     54.27,
+     51.71,
+     50.53,
+     52.71,
+     55.74,
+     56.07,
+     54.02,
+     53,
+     54.47
+    ],
+    "lastDay": "2026-12-04",
+    "timezone": "America/New_York"
+   },
+   "alerts": [
+    {
+     "id": "s",
+     "kind": "average",
+     "value": 0,
+     "averageId": "sma5",
+     "armed": true
+    }
+   ],
+   "averages": [
+    {
+     "id": "sma5",
+     "length": 5,
+     "color": "#fff",
+     "width": 1
+    }
+   ],
+   "steps": [
+    {
+     "at": "2026-12-05T15:00:00Z",
+     "today": "2026-12-05",
+     "price": 48.47,
+     "fires": []
+    },
+    {
+     "at": "2026-12-05T15:01:00Z",
+     "today": "2026-12-05",
+     "price": 47.47,
+     "fires": []
+    },
+    {
+     "at": "2026-12-05T15:02:00Z",
+     "today": "2026-12-05",
+     "price": 60.47,
+     "fires": [
+      {
+       "id": "s",
+       "level": 55.86,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-05T15:03:00Z",
+     "today": "2026-12-05",
+     "price": 61.47,
+     "fires": []
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "AAPL",
+      "id": "s",
+      "place": "[\"average\",0,\"sma5\",5,null]",
+      "kind": "average",
+      "value": 0,
+      "averageId": "sma5",
+      "armed": true,
+      "label": "Price crosses SMA 5"
+     }
+    ],
+    "averages": [
+     {
+      "id": "sma5",
+      "kind": "sma",
+      "length": 5
+     }
+    ]
+   }
+  },
+  {
+   "name": "a weekend adds a day to the closes of a crypto",
+   "symbol": "BTC-USD",
+   "daily": {
+    "closes": [
+     101,
+     102.84,
+     101.5,
+     98.57,
+     97.89,
+     100.24,
+     102.41,
+     101.87,
+     100.32,
+     100.83,
+     103.09,
+     103.78,
+     101.5,
+     99.14,
+     99.96,
+     102.99,
+     104.46,
+     103.12,
+     101.73,
+     102.75,
+     104.66,
+     104.27,
+     101.71,
+     100.53,
+     102.71,
+     105.74,
+     106.07,
+     104.02,
+     103,
+     104.47,
+     105.88,
+     104.72,
+     102.51,
+     102.74,
+     105.77,
+     108.05,
+     107.03,
+     104.61,
+     104.28,
+     106.13
+    ],
+    "lastDay": "2026-12-04",
+    "timezone": "UTC",
+    "everyDay": true
+   },
+   "alerts": [
+    {
+     "id": "r",
+     "kind": "rsi",
+     "value": 50,
+     "armed": true
+    }
+   ],
+   "averages": [],
+   "steps": [
+    {
+     "at": "2026-12-05T15:00:00Z",
+     "today": "2026-12-05",
+     "price": 100.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-05T15:01:00Z",
+     "today": "2026-12-05",
+     "price": 99.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-05T15:02:00Z",
+     "today": "2026-12-05",
+     "price": 112.13,
+     "fires": [
+      {
+       "id": "r",
+       "level": 50,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-05T15:03:00Z",
+     "today": "2026-12-05",
+     "price": 113.13,
+     "fires": []
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "BTC-USD",
+      "id": "r",
+      "place": "[\"rsi\",50,null,null,null]",
+      "kind": "rsi",
+      "value": 50,
+      "armed": true,
+      "label": "RSI 14 crosses 50"
+     }
+    ],
+    "averages": []
+   }
+  },
+  {
+   "name": "a disarmed alert is read and does not fire",
+   "symbol": "AAPL",
+   "daily": {
+    "closes": [
+     101,
+     102.84,
+     101.5,
+     98.57,
+     97.89,
+     100.24,
+     102.41,
+     101.87,
+     100.32,
+     100.83,
+     103.09,
+     103.78,
+     101.5,
+     99.14,
+     99.96,
+     102.99,
+     104.46,
+     103.12,
+     101.73,
+     102.75,
+     104.66,
+     104.27,
+     101.71,
+     100.53,
+     102.71,
+     105.74,
+     106.07,
+     104.02,
+     103,
+     104.47,
+     105.88,
+     104.72,
+     102.51,
+     102.74,
+     105.77,
+     108.05,
+     107.03,
+     104.61,
+     104.28,
+     106.13
+    ],
+    "lastDay": "2026-12-03",
+    "timezone": "America/New_York"
+   },
+   "alerts": [
+    {
+     "id": "off",
+     "kind": "rsi",
+     "value": 50,
+     "armed": false
+    },
+    {
+     "id": "on",
+     "kind": "rsi",
+     "value": 60,
+     "armed": true
+    }
+   ],
+   "averages": [],
+   "steps": [
+    {
+     "at": "2026-12-03T15:20:00Z",
+     "today": "2026-12-03",
+     "price": 98.13,
+     "fires": []
+    },
+    {
+     "at": "2026-12-03T15:21:00Z",
+     "today": "2026-12-03",
+     "price": 114.13,
+     "fires": [
+      {
+       "id": "on",
+       "level": 60,
+       "direction": "up"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:22:00Z",
+     "today": "2026-12-03",
+     "price": 98.13,
+     "fires": [
+      {
+       "id": "on",
+       "level": 60,
+       "direction": "down"
+      }
+     ]
+    },
+    {
+     "at": "2026-12-03T15:23:00Z",
+     "today": "2026-12-03",
+     "price": 118.13,
+     "fires": [
+      {
+       "id": "on",
+       "level": 60,
+       "direction": "up"
+      }
+     ]
+    }
+   ],
+   "planned": {
+    "indicators": [
+     {
+      "symbol": "AAPL",
+      "id": "off",
+      "place": "[\"rsi\",50,null,null,null]",
+      "kind": "rsi",
+      "value": 50,
+      "armed": false,
+      "label": "RSI 14 crosses 50"
+     },
+     {
+      "symbol": "AAPL",
+      "id": "on",
+      "place": "[\"rsi\",60,null,null,null]",
+      "kind": "rsi",
+      "value": 60,
+      "armed": true,
+      "label": "RSI 14 crosses 60"
+     }
+    ],
+    "averages": []
+   }
+  }
+ ],
+ "texts": [
+  {
+   "name": "a stock crossed up",
+   "event": {
+    "id": "e1",
+    "symbol": "AAPL",
+    "level": 190.5,
+    "price": 191.234,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 AAPL crossed 190.50 going up, now at 191.23",
+   "title": "AAPL crossed 190.50",
+   "body": "Up through 190.50, now at 191.23"
+  },
+  {
+   "name": "a line with a text and a price with thousands",
+   "event": {
+    "id": "e2",
+    "symbol": "BTC-USD",
+    "level": 10000000,
+    "price": 10000010,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": "prueba"
+   },
+   "telegram": "🔔 BTC-USD crossed 10000000.00 going up, now at 10000010.00 · prueba",
+   "title": "BTC-USD crossed 10,000,000.00",
+   "body": "Up through 10,000,000.00, now at 10,000,010.00 · prueba"
+  },
+  {
+   "name": "a forex pair has four digits",
+   "event": {
+    "id": "e3",
+    "symbol": "EURUSD=X",
+    "level": 1.0852,
+    "price": 1.08491,
+    "direction": "down",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 EURUSD crossed 1.0852 going down, now at 1.0849",
+   "title": "EURUSD crossed 1.0852",
+   "body": "Down through 1.0852, now at 1.0849"
+  },
+  {
+   "name": "a pair against the dollar shows both currencies",
+   "event": {
+    "id": "e4",
+    "symbol": "JPY=X",
+    "level": 150.5,
+    "price": 150.4,
+    "direction": "down",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 USDJPY crossed 150.500 going down, now at 150.400",
+   "title": "USDJPY crossed 150.500",
+   "body": "Down through 150.500, now at 150.400"
+  },
+  {
+   "name": "a tiny price has eight digits",
+   "event": {
+    "id": "e5",
+    "symbol": "SHIB-USD",
+    "level": 0.00002,
+    "price": 0.0000212,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 SHIB-USD crossed 0.00002000 going up, now at 0.00002120",
+   "title": "SHIB-USD crossed 0.00002000",
+   "body": "Up through 0.00002000, now at 0.00002120"
+  },
+  {
+   "name": "a small price has six digits",
+   "event": {
+    "id": "e6",
+    "symbol": "DOGE-USD",
+    "level": 0.0041,
+    "price": 0.0043,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": "meme"
+   },
+   "telegram": "🔔 DOGE-USD crossed 0.004100 going up, now at 0.004300 · meme",
+   "title": "DOGE-USD crossed 0.004100",
+   "body": "Up through 0.004100, now at 0.004300 · meme"
+  },
+  {
+   "name": "a price under one has four digits",
+   "event": {
+    "id": "e7",
+    "symbol": "XRP-USD",
+    "level": 0.55,
+    "price": 0.5612,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 XRP-USD crossed 0.5500 going up, now at 0.5612",
+   "title": "XRP-USD crossed 0.5500",
+   "body": "Up through 0.5500, now at 0.5612"
+  },
+  {
+   "name": "an indicator alert has a label",
+   "event": {
+    "id": "e8",
+    "symbol": "AAPL",
+    "level": 50,
+    "price": 1234.5,
+    "direction": "down",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null,
+    "label": "RSI 14 crosses 50"
+   },
+   "telegram": "🔔 AAPL: RSI 14 crosses 50, going down, now at 1234.50",
+   "title": "AAPL: RSI 14 crosses 50",
+   "body": "Going down, now at 1,234.50"
+  },
+  {
+   "name": "a half is rounded away from zero",
+   "event": {
+    "id": "e9",
+    "symbol": "AAPL",
+    "level": 1.125,
+    "price": 2.675,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 AAPL crossed 1.13 going up, now at 2.67",
+   "title": "AAPL crossed 1.13",
+   "body": "Up through 1.13, now at 2.68"
+  },
+  {
+   "name": "a value like 1.005 is rounded as each way of writing it does",
+   "event": {
+    "id": "e10",
+    "symbol": "AAPL",
+    "level": 1.005,
+    "price": 1234567.005,
+    "direction": "up",
+    "at": "2026-12-03T15:00:00.000Z",
+    "text": null
+   },
+   "telegram": "🔔 AAPL crossed 1.00 going up, now at 1234567.00",
+   "title": "AAPL crossed 1.01",
+   "body": "Up through 1.01, now at 1,234,567.01"
+  }
+ ]
+}

@@ -13,3 +13,11 @@ export const asError = (error: unknown): Error => {
   if (isFailure(error)) return Object.assign(new Error(error.message), { kind: error.kind })
   return new Error(String(error))
 }
+
+export const orFail = async <Result>(work: Promise<Result>): Promise<Result> => {
+  try {
+    return await work
+  } catch (error) {
+    throw asError(error)
+  }
+}

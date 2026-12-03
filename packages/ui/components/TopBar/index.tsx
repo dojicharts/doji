@@ -25,6 +25,7 @@ import { ConfigPanel } from './ConfigPanel'
 import { BackupPanel } from './BackupPanel'
 import { GooglePanel } from './GooglePanel'
 import { TelegramPanel } from './TelegramPanel'
+import { StartAtLogin } from './StartAtLogin'
 import { StudiesPanel } from './StudiesPanel'
 import { NumberField } from './NumberField'
 import * as Styles from './styles'
@@ -567,6 +568,7 @@ export const TopBar = ({
                   <Styles.RowLabel>Market ticker</Styles.RowLabel>
                 </Styles.MenuRow>
               )}
+              <StartAtLogin />
               {onShowShortcuts && (
                 <Styles.MenuAction
                   type="button"

@@ -13,7 +13,6 @@ pub struct Closing {
     ready: AtomicBool,
 }
 
-// Asks the page to save what is pending and to say when it is done. The red button, Cmd+W and the Quit item all come here.
 pub fn begin(app: &AppHandle) {
     let closing = app.state::<Closing>();
     if closing.asked.swap(true, Ordering::SeqCst) {

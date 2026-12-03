@@ -2,7 +2,7 @@
 
 La app de escritorio de doji, hecha con [Tauri 2](https://v2.tauri.app/). Abre doji en su propia ventana, con la interfaz (`packages/ui/`) y la lógica (`packages/core/`) dentro de la página web de la ventana, sin Node, sin servidor y sin abrir ningún puerto: doble clic y listo. Habla con la interfaz por el cliente que corre en el mismo proceso (`packages/ui/api/inProcessClient.ts`).
 
-La parte de Rust (`src-tauri/`) solo hace lo que una página no puede: leer y escribir en la carpeta de datos, guardar las claves, abrir los enlaces en el navegador y esperar a que se guarde lo pendiente antes de salir. El resto es la ventana (`main.tsx`, `openDoji.ts` y `tauri/`, que da a cada puerto de core su versión para Tauri, como `apps/server/node/` lo hace para Node).
+La parte de Rust (`src-tauri/`) hace lo que una página no puede: leer y escribir en la carpeta de datos, guardar las claves, abrir los enlaces en el navegador, esperar a que se guarde lo pendiente antes de salir, mantener el icono de la barra de menús o la bandeja y vigilar las alertas aunque la ventana esté cerrada. El resto es la ventana (`main.tsx`, `openDoji.ts` y `tauri/`, que da a cada puerto de core su versión para Tauri, como `apps/server/node/` lo hace para Node).
 
 ## Requisitos
 
@@ -16,7 +16,8 @@ Desde la raíz del repositorio:
 ```bash
 npm run native         # la app con recarga en caliente (usa el puerto 1430 para la ventana)
 npm run native:build   # compila la app: en macOS, apps/native/src-tauri/target/release/bundle/macos/doji.app
-npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes y cierra guardando
+npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, vigila una alerta con la ventana oculta y cierra guardando
+npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
 En Windows y Linux, `npm run native:build` compila solo el ejecutable (`apps/native/src-tauri/target/release/doji`), sin instalador; está sin probar allí.
@@ -62,11 +63,27 @@ Variables de entorno, para quien desarrolla y prueba:
 
 - `DOJI_DATA_DIR=/ruta/completa`: usa esa carpeta en vez de la de arriba. Tiene que ser una ruta completa.
 - `DOJI_OFFLINE=1`: no pide nada fuera (Yahoo, Telegram ni las fuentes de reserva).
-- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y cierra al recibir `close` por la entrada estándar, por el mismo camino que el botón rojo. Lo usa `npm run smoke:native`.
+- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo) y `login on|off` (como la casilla de abrir al iniciar el ordenador). Lo usa `npm run smoke:native`.
+- `DOJI_TELEGRAM_API=http://127.0.0.1:puerto`: manda los avisos de Telegram a esa dirección en vez de a `api.telegram.org`. Solo vale con `DOJI_TEST_HOOKS=1`.
 
 El sistema crea además carpetas propias de la ventana: `~/Library/WebKit/io.github.dojicharts.doji` y `~/Library/Caches/io.github.dojicharts.doji` en macOS. Esta última guarda el bote de cookies del cliente HTTP (la sesión de Yahoo), que es el mismo para cualquier `DOJI_DATA_DIR`.
 
 Para una prueba a mano sin tocar tus datos, en macOS: `open --env DOJI_DATA_DIR=/tmp/doji-prueba apps/native/src-tauri/target/release/bundle/macos/doji.app`.
+
+## Con la ventana cerrada
+
+Cerrar la ventana (botón rojo, Cmd+W o Alt+F4) no sale de doji: la oculta y la app sigue en marcha con un icono en la barra de menús (macOS) o en la bandeja del sistema (Windows y Linux). En macOS, mientras la ventana está oculta no hay icono en el Dock, y abrir la `.app` otra vez enseña la ventana. El menú del icono tiene «Open doji» (enseña la ventana) y «Quit doji»; en Windows, un clic izquierdo en el icono enseña la ventana. Si el sistema no deja crear el icono, cerrar la ventana sale de doji, como antes, para no dejarlo en marcha sin poder volver a él.
+
+Las alertas las vigila Rust, no la página, porque con la ventana oculta WebKit frena el JavaScript de la página y puede dejarla congelada pasados 7 u 8 minutos (`docs/desktop/prueba-tauri.md`):
+
+- La página manda a Rust qué vigilar (`alerts_plan`, cada vez que guarda los ajustes) y las cotizaciones diarias de las acciones con alertas sobre indicadores (`alerts_closes`).
+- Rust oye los precios de Yahoo por su canal en vivo (con latido cada 15 s y reconexión con espera creciente) y los pregunta cada 30 s, aplica las mismas reglas que `packages/shared` (los casos de `alertCases.json` los pasan los tests de TypeScript y los de Rust) y, cuando una salta, enseña una notificación del sistema y manda el aviso a Telegram si hay un chat enlazado.
+- Lo que salta queda en `alerts-pending.json`, en la carpeta de datos, hasta que la página lo anota (historial, desarmar la línea o la alerta) por el almacén de ajustes de siempre y se lo dice a Rust (`alerts_recorded`). Mientras tanto Rust no vuelve a avisar de esa alerta. Rust nunca escribe `state.json`.
+- Cada minuto, mientras vigila algo, imprime `alerts: N prices in the last minute, stream open|closed`.
+
+Abrir doji una segunda vez con la app ya en marcha enseña su ventana en vez de arrancar otra que vigilaría las alertas por duplicado. Con `DOJI_DATA_DIR` no se aplica, para que las pruebas nunca se encuentren con un doji en marcha.
+
+«Open doji when the computer starts», en «Settings», hace que el sistema abra doji al iniciar la sesión con `--hidden`: sin ventana y vigilando. En Linux escribe `doji.desktop` en la carpeta `autostart` de `$XDG_CONFIG_HOME` (`~/.config` si no está); en macOS un LaunchAgent; en Windows una clave `Run` del registro.
 
 ## Traer los datos del doji del repositorio
 
@@ -76,7 +93,7 @@ Con Google Drive, cuando la app pueda iniciar sesión ([#56](https://github.com/
 
 ## Cómo cierra
 
-Al cerrar la ventana (botón rojo, Cmd+W o Alt+F4) o salir con Cmd+Q, la app no sale de inmediato: avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar.
+Solo «Quit doji» y Cmd+Q salen de verdad: la app no sale de inmediato, avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar. Al ocultar la ventana la página también guarda lo pendiente, porque ya no puede fiarse de que se despierte.
 
 ## Seguridad
 
@@ -85,7 +102,6 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 ## Lo que aún no hace
 
 - Instaladores de Windows ([#121](https://github.com/dojicharts/doji/issues/121)) y Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
-- Bandeja, seguir en segundo plano al cerrar la ventana y alertas con la ventana cerrada ([#55](https://github.com/dojicharts/doji/issues/55)).
 - Iniciar sesión con Google, que por ahora no aparece ([#56](https://github.com/dojicharts/doji/issues/56)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
@@ -93,7 +109,9 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 Limitaciones conocidas, sin incidencia propia:
 
 - «Export settings», la exportación a CSV y las capturas del gráfico no descargan todavía: la página libera el archivo enseguida y WebKit necesita un manejador de descargas que aún no está.
-- No hay notificaciones del sistema.
-- No hay una sola instancia: abrir la app dos veces abre dos ventanas que escriben en la misma carpeta (en macOS, abrir la `.app` de nuevo reutiliza la que ya corre).
-- Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q, el botón rojo y Cmd+W esperan.
+- En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
+- Las notificaciones de Windows de un `.exe` sin instalador esperan a [#121](https://github.com/dojicharts/doji/issues/121) y [#61](https://github.com/dojicharts/doji/issues/61).
+- El aviso de Telegram una sola vez entre varios ordenadores con Drive espera a que la app tenga Google ([#56](https://github.com/dojicharts/doji/issues/56)): por ahora la app lo manda directamente.
+- Con la ventana abierta hay dos conexiones con Yahoo: la de la página, para enseñar los precios, y la de Rust, para las alertas.
+- Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q y «Quit doji» esperan.
 - Las claves no están en el llavero del sistema.

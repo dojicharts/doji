@@ -9,6 +9,7 @@ import { App } from '../../packages/ui/App'
 import { closeWhenSaved } from './closing'
 import { type Launch, dataFolderOf, dojiOptionsFor, openDoji } from './openDoji'
 import { createPendingWork } from './pendingWork'
+import { createTauriDesktop } from './tauri/desktop'
 import { asError } from './tauri/failure'
 import { createTauriPorts } from './tauri/ports'
 
@@ -30,9 +31,10 @@ const boot = async (): Promise<void> => {
       done: () => invoke('close_now'),
     }),
   )
+  await listen('doji:hidden', () => window.dispatchEvent(new Event('pagehide')))
   const launch = await invoke<Launch>('launch')
   await invoke('use_data_folder', { folder: dataFolderOf(launch) })
-  const { client } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work)
+  const { client } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work, createTauriDesktop(invoke))
   createRoot(root).render(
     <StrictMode>
       <DojiProvider value={client}>

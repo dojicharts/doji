@@ -1,7 +1,13 @@
 import { act, renderHook } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { AlertEvent } from '../../shared/types'
-import { useAlerts } from './useAlerts'
+import { DojiProvider } from '../api/DojiContext'
+import type { DesktopApi } from '../api/client'
+import { createHttpClient } from '../api/httpClient'
+import { noticeOf, useAlerts, useAskToNotify } from './useAlerts'
+
+afterEach(() => vi.unstubAllGlobals())
 
 const alert = (over: Partial<AlertEvent> = {}): AlertEvent => ({
   id: 'a1',
@@ -86,4 +92,61 @@ test('Should say that alerts fired, so the saved state can be read again, but no
   expect(onFired).toHaveBeenCalledTimes(1)
   fire([alert()])
   expect(onFired).toHaveBeenCalledTimes(1)
+})
+
+const desktop: DesktopApi = { startAtLogin: { get: async () => false, set: async (on) => on } }
+
+const inApp = ({ children }: { children: ReactNode }) => <DojiProvider value={{ ...createHttpClient(), desktop }}>{children}</DojiProvider>
+
+const stubNotification = () => {
+  const shown: [string, NotificationOptions | undefined][] = []
+  const requested = vi.fn(async () => 'granted' as NotificationPermission)
+  class Fake {
+    static permission: NotificationPermission = 'granted'
+    static requestPermission = requested
+    constructor(title: string, options?: NotificationOptions) {
+      shown.push([title, options])
+    }
+  }
+  vi.stubGlobal('Notification', Fake)
+  return { shown, requested, Fake }
+}
+
+test('Should show a web notification by default outside the app', () => {
+  const { shown } = stubNotification()
+  const listeners: ((alerts: AlertEvent[]) => void)[] = []
+  renderHook(() => useAlerts({ openAlerts: (listener) => (listeners.push(listener), () => undefined) }))
+  act(() => listeners.forEach((listener) => listener([alert()])))
+  expect(shown).toEqual([['AAPL crossed 190.50', { body: 'Up through 190.50, now at 190.62' }]])
+})
+
+test('Should show no web notification in the app, which notifies from its own side, and still list the alert', () => {
+  const { shown } = stubNotification()
+  const listeners: ((alerts: AlertEvent[]) => void)[] = []
+  const { result } = renderHook(() => useAlerts({ openAlerts: (listener) => (listeners.push(listener), () => undefined) }), { wrapper: inApp })
+  act(() => listeners.forEach((listener) => listener([alert()])))
+  expect(shown).toEqual([])
+  expect(result.current.fired).toHaveLength(1)
+})
+
+test('Should ask for the permission to notify outside the app and not inside it', () => {
+  const { requested, Fake } = stubNotification()
+  Fake.permission = 'default'
+  renderHook(() => useAskToNotify()()).unmount()
+  expect(requested).toHaveBeenCalledTimes(1)
+  renderHook(() => useAskToNotify()(), { wrapper: inApp }).unmount()
+  expect(requested).toHaveBeenCalledTimes(1)
+})
+
+test('Should write the title, the body and the line of the list of an alert', () => {
+  expect(noticeOf(alert({ text: 'R1' }))).toEqual({
+    title: 'AAPL crossed 190.50',
+    body: 'Up through 190.50, now at 190.62 · R1',
+    text: 'AAPL crossed 190.50 going up',
+  })
+  expect(noticeOf(alert({ symbol: 'BTC-USD', level: 10000000, price: 10000010, label: 'RSI 14 crosses 30', direction: 'down' }))).toEqual({
+    title: 'BTC-USD: RSI 14 crosses 30',
+    body: 'Going down, now at 10,000,010.00',
+    text: 'BTC-USD: RSI 14 crosses 30, going down',
+  })
 })

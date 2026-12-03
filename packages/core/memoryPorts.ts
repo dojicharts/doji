@@ -1,4 +1,6 @@
-import type { Clock, Files, HttpAnswer, HttpRequest, Ports, SecretName, SocketEvent, SocketLike } from './ports'
+import type { DailyCloses } from './alertMonitor'
+import type { AlertPlan, FiredElsewhere } from './alertPlan'
+import type { AlertWatch, Clock, Files, HttpAnswer, HttpRequest, Ports, SecretName, SocketEvent, SocketLike } from './ports'
 import { missingSecret } from './secrets'
 
 // Ports that keep everything in memory and reach nothing outside, for the tests.
@@ -113,8 +115,52 @@ const createMemoryFiles = (now: () => number) => {
   return { files, names: (): string[] => [...kept.keys()].sort() }
 }
 
+export const createMemoryAlertWatch = () => {
+  const box = {
+    plans: [] as AlertPlan[],
+    closes: [] as { symbol: string; daily: DailyCloses | null }[],
+    recorded: [] as { ids: string[]; plan: AlertPlan }[],
+    waiting: [] as FiredElsewhere[],
+    listeners: new Set<(fired: FiredElsewhere[]) => void>(),
+    failing: false,
+  }
+  const refuse = async (): Promise<void> => {
+    if (box.failing) throw new Error('no watcher')
+  }
+  const watch: AlertWatch = {
+    plan: async (plan) => {
+      await refuse()
+      box.plans.push(plan)
+    },
+    closes: async (symbol, daily) => {
+      await refuse()
+      box.closes.push({ symbol, daily })
+    },
+    pending: async () => {
+      await refuse()
+      return box.waiting
+    },
+    recorded: async (ids, plan) => {
+      await refuse()
+      box.recorded.push({ ids, plan })
+      box.waiting = box.waiting.filter((item) => !ids.includes(item.event.id))
+    },
+    onFired: (listener) => {
+      box.listeners.add(listener)
+      return () => {
+        box.listeners.delete(listener)
+      }
+    },
+  }
+  const fire = (fired: FiredElsewhere[]): void => {
+    box.waiting = [...box.waiting, ...fired]
+    box.listeners.forEach((listener) => listener(fired))
+  }
+  return { watch, box, fire }
+}
+
 export const createMemoryPorts = (
-  options: { now?: number; answer?: (url: string, request?: HttpRequest) => HttpAnswer } = {},
+  options: { now?: number; answer?: (url: string, request?: HttpRequest) => HttpAnswer; alertWatch?: AlertWatch } = {},
 ) => {
   const { clock, advance } = createMemoryClock(options.now ?? Date.parse('2026-11-24T12:00:00Z'))
   const { files, names } = createMemoryFiles(clock.now)
@@ -172,6 +218,7 @@ export const createMemoryPorts = (
       sessions.opened += 1
       return { crumb: 'crumb', headers: {} }
     },
+    ...(options.alertWatch ? { alertWatch: options.alertWatch } : {}),
   }
 
   return { ports, advance, names, secrets, asked, sockets, sessions }

@@ -5,7 +5,7 @@ import { changedLook, kindOf } from '../domain/lineLooks'
 import type { LivePrice } from '../domain/liveBar'
 import { dividendsAsOf, earningsAsOf } from '../domain/replay'
 import { splitBasis } from '../domain/splits'
-import { askToNotify } from '../hooks/useAlerts'
+import { useAskToNotify } from '../hooks/useAlerts'
 import { useEarnings } from '../hooks/useEarnings'
 import type { Tool } from '../state/appReducer'
 import { LineToolbar } from './LineToolbar'
@@ -86,6 +86,7 @@ export const ChartView = ({
   locked = false,
 }: ChartViewProps) => {
   const theme = useTheme()
+  const askToNotify = useAskToNotify()
   const { containerRef, handles, data, rsiPaneTop, macdPaneTop, hover } = useChart({
     history,
     timeframe,

@@ -5,7 +5,7 @@ import { type DojiOptions, createDoji } from './createDoji'
 import { googleUrlsFrom } from './googleClient'
 import { md5Hex } from './hash'
 import { FLUSH_MS } from './liveHub'
-import { type Asked, answerOf, createMemoryPorts } from './memoryPorts'
+import { type Asked, answerOf, createMemoryAlertWatch, createMemoryPorts } from './memoryPorts'
 import chart from './provider/__fixtures__/chart-aapl-split.json'
 import earnings from './provider/__fixtures__/earnings-aapl.json'
 import { YAHOO_STREAM_URL } from './provider/yahooStream'
@@ -328,6 +328,30 @@ test('Should watch the alerts of the settings it is told to open without a part 
   await settled()
   expect(asked.some(({ url }) => url.includes('PEP'))).toBe(true)
   expect(asked.some(({ url }) => url.includes('symbols=KO'))).toBe(false)
+})
+
+test('Should hand the alerts to the platform that watches them, and record and show what it fires', async () => {
+  const { watch, box, fire } = createMemoryAlertWatch()
+  const { ask, doji, advance, asked, sockets } = makeDoji({}, { alertWatch: watch })
+  const line = { id: 'h', kind: 'hline', pane: 'price', timeframe: 'D', value: 60, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true }
+  await ask('PUT', '/api/state', { ...DEFAULT_STATE, lines: { KO: [line] } })
+  const shown: string[] = []
+  doji.alerts.subscribe((alerts) => shown.push(...alerts.map((alert) => alert.id)))
+  doji.start()
+  await settled()
+  expect(box.plans.at(-1)?.lines.map((planned) => planned.id)).toEqual(['h'])
+  asked.length = 0
+  advance(30_000)
+  await settled()
+  expect(asked.some(({ url }) => url.includes('symbols=KO'))).toBe(false)
+  expect(sockets).toEqual([])
+  fire([{ event: { id: 'e1', symbol: 'KO', level: 60, price: 61, direction: 'up', at: '2026-11-24T12:00:00.000Z', text: null }, drawingId: 'h', day: '2026-11-24' }])
+  await settled()
+  const saved = (await ask('GET', '/api/state')) as { body: AppState }
+  expect(saved.body.alertHistory.map((event) => event.id)).toEqual(['e1'])
+  expect(saved.body.lines.KO[0]).not.toHaveProperty('alert')
+  expect(shown).toEqual(['e1'])
+  expect(asked.some(({ url }) => url.startsWith('https://telegram.test/'))).toBe(false)
 })
 
 // One Google Drive, for every computer that is given these answers, and a Telegram that notes what it is told.

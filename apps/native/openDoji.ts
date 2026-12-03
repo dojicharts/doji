@@ -2,7 +2,7 @@ import { type DojiOptions, DEFAULT_APIS, createDoji } from '../../packages/core/
 import { type AppPlace, appDataFolder } from '../../packages/core/appDataFolder'
 import { googleUrlsFrom } from '../../packages/core/googleClient'
 import type { Ports } from '../../packages/core/ports'
-import type { DojiClient } from '../../packages/ui/api/client'
+import type { DesktopApi, DojiClient } from '../../packages/ui/api/client'
 import { createInProcessClient } from '../../packages/ui/api/inProcessClient'
 import type { PendingWork } from './pendingWork'
 
@@ -31,13 +31,16 @@ export const dojiOptionsFor = (launch: Launch, version: string): DojiOptions => 
 }
 
 // Only what writes is tracked: closing must not wait for a request for Yahoo, which may take up to 8 seconds.
-export const openDoji = (ports: Ports, options: DojiOptions, work: PendingWork): { client: DojiClient } => {
+export const openDoji = (ports: Ports, options: DojiOptions, work: PendingWork, desktop?: DesktopApi): { client: DojiClient } => {
   const doji = createDoji(ports, options)
-  const client = createInProcessClient({
-    api: (request) => (request.method === 'GET' ? doji.api(request) : work.track(doji.api(request))),
-    hub: doji.hub,
-    alerts: doji.alerts,
-  })
+  const client = createInProcessClient(
+    {
+      api: (request) => (request.method === 'GET' ? doji.api(request) : work.track(doji.api(request))),
+      hub: doji.hub,
+      alerts: doji.alerts,
+    },
+    desktop,
+  )
   doji.start()
   return { client }
 }

@@ -48,7 +48,7 @@ import { onlyFlagged } from './domain/flags'
 import { nextSort, sortItems } from './domain/watchlistSort'
 import { adjustLinesForSplits } from './domain/splits'
 import { useAccountHidden } from './hooks/useAccountHidden'
-import { askToNotify, useAlerts } from './hooks/useAlerts'
+import { useAlerts, useAskToNotify } from './hooks/useAlerts'
 import { useArrival } from './hooks/useArrival'
 import { useCompanyProfile } from './hooks/useCompanyProfile'
 import { useDriveNews } from './hooks/useDriveNews'
@@ -140,6 +140,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const quotes = useMemo(() => freshQuotes(tracked, history), [tracked, history])
   const livePrice = useLivePrice(history, quotes[state.symbol])
   const { fired, dismiss } = useAlerts({ onFired: refresh })
+  const askToNotify = useAskToNotify()
   const listImport = useListImport((id, name, items) => dispatch({ type: 'createWatchlistWith', id, name, items }))
   const profile = useCompanyProfile(state.symbol, companyOpen)
   const news = useNews(state.symbol, newsOpen)

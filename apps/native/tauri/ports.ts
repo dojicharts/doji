@@ -1,9 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { fetch } from '@tauri-apps/plugin-http'
 import WebSocket from '@tauri-apps/plugin-websocket'
 import { withTimeout } from '../../../packages/core/net'
 import type { Ports } from '../../../packages/core/ports'
 import type { PendingWork } from '../pendingWork'
+import { createTauriAlertWatch } from './alertWatch'
 import { createWindowClock } from './clock'
 import { createTauriFiles } from './files'
 import { createTauriSecrets } from './secrets'
@@ -29,5 +31,6 @@ export const createTauriPorts = (work: PendingWork): Ports => {
     secrets: createTauriSecrets(invoke),
     clock: createWindowClock(),
     openYahooSession: createTauriYahooSession(http),
+    alertWatch: createTauriAlertWatch(invoke, listen),
   }
 }
