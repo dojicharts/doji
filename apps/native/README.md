@@ -1,6 +1,6 @@
 # apps/native
 
-La app de escritorio de doji, hecha con [Tauri 2](https://v2.tauri.app/). Abre doji en su propia ventana, con la interfaz (`packages/ui/`) y la lógica (`packages/core/`) dentro de la página web de la ventana, sin Node, sin servidor y sin abrir ningún puerto: doble clic y listo. Habla con la interfaz por el cliente que corre en el mismo proceso (`packages/ui/api/inProcessClient.ts`).
+La app de escritorio de doji, hecha con [Tauri 2](https://v2.tauri.app/). Abre doji en su propia ventana, con la interfaz (`packages/ui/`) y la lógica (`packages/core/`) dentro de la página web de la ventana, sin Node y sin servidor: doble clic y listo. Solo abre un puerto, en `127.0.0.1`, mientras entras con Google (más abajo). Habla con la interfaz por el cliente que corre en el mismo proceso (`packages/ui/api/inProcessClient.ts`).
 
 La parte de Rust (`src-tauri/`) hace lo que una página no puede: leer y escribir en la carpeta de datos, guardar las claves, abrir los enlaces en el navegador, esperar a que se guarde lo pendiente antes de salir, mantener el icono de la barra de menús o la bandeja y vigilar las alertas aunque la ventana esté cerrada. El resto es la ventana (`main.tsx`, `openDoji.ts` y `tauri/`, que da a cada puerto de core su versión para Tauri, como `apps/server/node/` lo hace para Node).
 
@@ -16,7 +16,7 @@ Desde la raíz del repositorio:
 ```bash
 npm run native         # la app con recarga en caliente (usa el puerto 1430 para la ventana)
 npm run native:build   # compila la app: en macOS, apps/native/src-tauri/target/release/bundle/macos/doji.app
-npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, vigila una alerta con la ventana oculta y cierra guardando
+npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, entra con un Google falso, vigila una alerta con la ventana oculta y cierra guardando
 npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
@@ -65,8 +65,9 @@ Variables de entorno, para quien desarrolla y prueba:
 
 - `DOJI_DATA_DIR=/ruta/completa`: usa esa carpeta en vez de la de arriba. Tiene que ser una ruta completa.
 - `DOJI_OFFLINE=1`: no pide nada fuera (Yahoo, Telegram ni las fuentes de reserva).
-- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo) y `login on|off` (como la casilla de abrir al iniciar el ordenador). Lo usa `npm run smoke:native`.
+- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo), `login on|off` (como la casilla de abrir al iniciar el ordenador) y `google` (como «Sign in with Google»). Lo usa `npm run smoke:native`.
 - `DOJI_TELEGRAM_API=http://127.0.0.1:puerto`: manda los avisos de Telegram a esa dirección en vez de a `api.telegram.org`. Solo vale con `DOJI_TEST_HOOKS=1`.
+- `DOJI_GOOGLE_API=http://127.0.0.1:puerto`: habla con ese Google falso en vez de con el de verdad. Solo vale con `DOJI_TEST_HOOKS=1`, que además permite a la ventana llamar a esa dirección y hace que la app imprima `opened outside: <dirección>` en vez de abrir el navegador.
 
 El sistema crea además carpetas propias de la ventana: `~/Library/WebKit/io.github.dojicharts.doji` y `~/Library/Caches/io.github.dojicharts.doji` en macOS. Esta última guarda el bote de cookies del cliente HTTP (la sesión de Yahoo), que es el mismo para cualquier `DOJI_DATA_DIR`.
 
@@ -91,7 +92,18 @@ Abrir doji una segunda vez con la app ya en marcha enseña su ventana en vez de 
 
 En la app, "Settings", "Import settings…", elige el `data/state.json` de la carpeta de tu doji del repositorio, mira lo que trae y lo que hay ahora, y pulsa "Replace". Las claves de Telegram y de las fuentes de reserva no están en ese archivo (`data/telegram.json` y `data/backup.json`): hay que ponerlas otra vez en "Settings". Más detalle en la [guía](../../docs/guia.md#configuración).
 
-Con Google Drive, cuando la app pueda iniciar sesión ([#56](https://github.com/dojicharts/doji/issues/56)), entrar con la misma cuenta trae la copia de Drive sin preguntar si la app aún no tiene configuración, y pregunta cuál conservar si ya tiene.
+Con Google Drive, entrar con la misma cuenta trae la copia de Drive sin preguntar si la app aún no tiene configuración, y pregunta cuál conservar si ya tiene.
+
+## Entrar con Google
+
+«Sign in with Google» (en la barra o en «Settings») abre la página de Google en el navegador del sistema, no en la ventana, con el mismo cliente «App de escritorio» del proyecto de Google de doji que usa la web (`packages/core/googleClient.ts`) y la misma sincronización con Drive (`packages/core/googleSync.ts`). La vuelta es `http://127.0.0.1:<puerto>/oauth/google`:
+
+1. Al pedir entrar, Rust (`src-tauri/src/google.rs`) empieza a escuchar en `127.0.0.1`, en un puerto que da el sistema, y core lo pone como `redirect_uri` (`ports.googleReturn`).
+2. Al llegar el navegador, Rust enseña la ventana y la pone delante, aunque estuviera cerrada, y se la da a la página (`doji:google-return`). La página comprueba el `state`, cambia el código por los permisos y le devuelve a Rust la tarjeta del resultado.
+3. Rust contesta al navegador con un `303` a `/oauth/google/done?result=…`, para que el código no se quede en la dirección, y sirve allí la tarjeta, con el pie «You can close this tab.» en vez del botón de volver a doji: el puerto se cierra enseguida y no hay forma de abrir doji desde el navegador.
+4. Una vuelta con un `state` equivocado recibe «This sign-in link has expired» y la app sigue esperando la buena.
+
+Deja de escuchar cuando ha contestado la vuelta buena, cuando se cancela o se cierra la sesión, o a los 10 minutos. Escucha solo en `127.0.0.1`, nunca en `0.0.0.0` ni en `::`, y rechaza lo que no pida ese `Host`. La sesión queda en `google.json`, en la carpeta de datos, con permisos `0600`.
 
 ## Cómo cierra
 
@@ -99,12 +111,11 @@ Solo «Quit doji» y Cmd+Q salen de verdad: la app no sale de inmediato, avisa a
 
 ## Seguridad
 
-La página tiene una política de contenido estricta (`tauri.conf.json`): solo carga lo suyo, y todo lo que sale a internet lo hace por los plugins de Tauri (`plugin-http` y `plugin-websocket`), que solo conocen los servidores de los que doji pide datos (`src-tauri/capabilities/default.json`). La ventana nunca sale de doji: un enlace de una noticia, de la web de una empresa o el logo de TradingView se abre en el navegador del sistema.
+La página tiene una política de contenido estricta (`tauri.conf.json`): solo carga lo suyo, y todo lo que sale a internet lo hace por los plugins de Tauri (`plugin-http` y `plugin-websocket`), que solo conocen los servidores de los que doji pide datos (`src-tauri/capabilities/default.json`). Fuera de entrar con Google, la app no escucha en ningún puerto; mientras entras, escucha en `127.0.0.1`, en un puerto que elige el sistema y como mucho 10 minutos (arriba). Para ello la ventana también puede llamar a `oauth2.googleapis.com` y `www.googleapis.com`; la página de Google, `accounts.google.com`, nunca se pide desde la ventana: se abre en el navegador. La ventana nunca sale de doji: un enlace de una noticia, de la web de una empresa o el logo de TradingView se abre en el navegador del sistema.
 
 ## Lo que aún no hace
 
 - Instaladores de Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
-- Iniciar sesión con Google, que por ahora no aparece ([#56](https://github.com/dojicharts/doji/issues/56)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
 
@@ -113,7 +124,7 @@ Limitaciones conocidas, sin incidencia propia:
 - «Export settings», la exportación a CSV y las capturas del gráfico no descargan todavía: la página libera el archivo enseguida y WebKit necesita un manejador de descargas que aún no está.
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
 - En Windows, las notificaciones salen con el nombre de doji solo si está instalado con el instalador (su acceso directo del menú Inicio le da a Windows el identificador de la app). El `.exe` compilado a mano las manda desde `target\release` como «Windows PowerShell», y copiado a otra carpeta no las enseña. Falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
-- El aviso de Telegram una sola vez entre varios ordenadores con Drive espera a que la app tenga Google ([#56](https://github.com/dojicharts/doji/issues/56)): por ahora la app lo manda directamente.
+- El aviso de Telegram una sola vez entre varios ordenadores con Drive no llega a la app: Rust lo manda directamente, así que con la misma alerta en otro ordenador con Drive el aviso puede llegar dos veces.
 - Con la ventana abierta hay dos conexiones con Yahoo: la de la página, para enseñar los precios, y la de Rust, para las alertas.
 - Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q y «Quit doji» esperan.
 - Las claves no están en el llavero del sistema.

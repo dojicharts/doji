@@ -5,12 +5,14 @@ import { createRoot } from 'react-dom/client'
 import packageJson from '../../package.json' with { type: 'json' }
 import { DojiProvider } from '../../packages/ui/api/DojiContext'
 import { isApiError } from '../../packages/ui/api/client'
+import { leaveFor } from '../../packages/ui/domain/leaveFor'
 import { App } from '../../packages/ui/App'
 import { closeWhenSaved } from './closing'
 import { type Launch, dataFolderOf, dojiOptionsFor, openDoji } from './openDoji'
 import { createPendingWork } from './pendingWork'
 import { createTauriDesktop } from './tauri/desktop'
 import { asError } from './tauri/failure'
+import { answerGoogleReturns } from './tauri/googleReturn'
 import { createTauriPorts } from './tauri/ports'
 
 const root = document.getElementById('root') as HTMLElement
@@ -34,7 +36,16 @@ const boot = async (): Promise<void> => {
   await listen('doji:hidden', () => window.dispatchEvent(new Event('pagehide')))
   const launch = await invoke<Launch>('launch')
   await invoke('use_data_folder', { folder: dataFolderOf(launch) })
-  const { client } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work, createTauriDesktop(invoke))
+  const { client, answerGoogle } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work, createTauriDesktop(invoke))
+  await answerGoogleReturns(listen, invoke, answerGoogle)
+  if (launch.testHooks) {
+    await listen('doji:test-sign-in', () => {
+      client.google.signIn().then(
+        ({ url }) => leaveFor(url),
+        (error: unknown) => console.error('Could not start the sign-in:', error),
+      )
+    })
+  }
   createRoot(root).render(
     <StrictMode>
       <DojiProvider value={client}>

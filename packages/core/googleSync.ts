@@ -987,7 +987,7 @@ export const createGoogleSync = (deps: SyncDeps): GoogleSync => {
 
   const signIn = async (): Promise<{ url: string }> => {
     if (!deps.client) throw googleError('not_configured')
-    return { url: deps.auth.start() }
+    return { url: await deps.auth.start() }
   }
 
   const finishSignIn = async (query: URLSearchParams): Promise<void> => {

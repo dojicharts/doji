@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { type ReactNode, StrictMode } from 'react'
 import { expect, test, vi } from 'vitest'
+import { DojiProvider } from '../api/DojiContext'
 import type { GoogleStatus } from '../api/client'
+import { createHttpClient } from '../api/httpClient'
 import { useArrival } from './useArrival'
 
 const settled = () => act(async () => undefined)
@@ -56,4 +58,35 @@ test('Should stop telling once it learns that nobody is signed in any more', asy
   expect(result.current.email).toBe('ana@example.com')
   act(() => result.current.told({ sync: 'signedOut' } as GoogleStatus))
   expect(result.current.email).toBeNull()
+})
+
+test('Should ask again who signed in when the app hears of a return from Google', async () => {
+  let email: string | null = null
+  const hears = new Set<() => void>()
+  const desktop = {
+    startAtLogin: { get: async () => false, set: async () => false },
+    onGoogleReturn: (hear: () => void) => {
+      hears.add(hear)
+      return () => hears.delete(hear)
+    },
+  }
+  const wrapper = ({ children }: { children: ReactNode }) => <DojiProvider value={{ ...createHttpClient(), desktop }}>{children}</DojiProvider>
+  const api = {
+    arrival: vi.fn(async () => {
+      const answer = { email }
+      email = null
+      return answer
+    }),
+  }
+  const { result, unmount } = renderHook(() => useArrival(api), { wrapper })
+  await settled()
+  expect(result.current.email).toBeNull()
+  email = 'ana@example.com'
+  await act(async () => hears.forEach((hear) => hear()))
+  expect(api.arrival).toHaveBeenCalledTimes(2)
+  expect(result.current.email).toBe('ana@example.com')
+  await act(async () => hears.forEach((hear) => hear()))
+  expect(result.current.email).toBe('ana@example.com')
+  unmount()
+  expect(hears.size).toBe(0)
 })

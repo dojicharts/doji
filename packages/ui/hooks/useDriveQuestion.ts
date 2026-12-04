@@ -34,6 +34,7 @@ export const shownNotice = (
 export const useDriveQuestion = (replaced: number, onAsking?: () => void, api?: Pick<GoogleApi, 'status'>) => {
   const doji = useDoji()
   const google = api ?? doji.google
+  const onGoogleReturn = doji.desktop?.onGoogleReturn
   const [status, setStatus] = useState<GoogleStatus | null>(null)
   const asking = status?.sync === 'choose'
   const pending = status !== null && isPending(status)
@@ -64,11 +65,13 @@ export const useDriveQuestion = (replaced: number, onAsking?: () => void, api?: 
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') check()
     }, paceOf(pending, working))
+    const unlisten = onGoogleReturn?.(check)
     return () => {
       active = false
       clearInterval(timer)
+      unlisten?.()
     }
-  }, [google, replaced, pending, working, told])
+  }, [google, replaced, pending, working, told, onGoogleReturn])
 
   useEffect(() => {
     if (asking) onAsking?.()

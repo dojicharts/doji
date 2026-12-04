@@ -7,7 +7,7 @@ import { createBackupHistory } from './backupHistory'
 import { createBackupKeys } from './backupKey'
 import { createBackupQuotes } from './backupQuotes'
 import { folder, jsonFile } from './files'
-import { createGoogleAuth } from './googleAuth'
+import { createGoogleAuth, googleError } from './googleAuth'
 import type { GoogleClient, GoogleUrls } from './googleClient'
 import { createDrive } from './googleDrive'
 import { googleReturnPage, signInResultIn } from './googleReturnPage'
@@ -17,7 +17,7 @@ import { type LiveHub, createLiveHub } from './liveHub'
 import { LOGO_SOURCES_VERSION, fallbackLogoUrl, finnhubLogoUrl, isUsableLogo } from './logoSources'
 import { createImageFetcher, createLogoStore } from './logoStore'
 import { createNewsCache } from './newsCache'
-import type { Ports } from './ports'
+import type { GoogleReturn, Ports } from './ports'
 import { createAlphaVantage } from './provider/alphaVantage'
 import { createEarningsSource } from './provider/earnings'
 import { createFinnhub } from './provider/finnhub'
@@ -37,7 +37,11 @@ import { createWatchMetrics } from './watchMetrics'
 export type DojiOptions = {
   // That of this doji, told to other computers through Drive.
   version: string
-  google: { client: GoogleClient | null; urls: GoogleUrls; redirectUri: string }
+  google: {
+    client: GoogleClient | null
+    urls: GoogleUrls
+    redirectUri?: string
+  }
   apis: { telegram: string; twelveData: string; alphaVantage: string; finnhub: string }
   // What not to ask: Yahoo (with the logos and the live prices), Telegram, Google and each backup source.
   offline: { yahoo: boolean; telegram: boolean; google: boolean; twelveData: boolean; alphaVantage: boolean; finnhub: boolean }
@@ -66,6 +70,14 @@ export type Doji = {
   // Begins to watch the alerts and to keep up with Drive.
   start: () => void
 }
+
+const fixedReturn = (address: string | undefined): GoogleReturn => ({
+  open: async () => {
+    if (!address) throw googleError('not_configured')
+    return address
+  },
+  close: () => undefined,
+})
 
 const unreachable = async (): Promise<never> => {
   throw new Error('offline')
@@ -131,11 +143,12 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
 
   const googleHttp = offline.google ? unreachable : http
 
-  const { client, urls, redirectUri } = options.google
+  const { client, urls } = options.google
+  const redirect = ports.googleReturn ?? fixedReturn(options.google.redirectUri)
 
   const googleSync = createGoogleSync({
     client,
-    auth: createGoogleAuth({ client, urls, redirectUri, fetch: googleHttp, now: clock.now, randomBytes }),
+    auth: createGoogleAuth({ client, urls, redirect, fetch: googleHttp, now: clock.now, randomBytes }),
     makeDrive: (token) => createDrive({ fetch: googleHttp, api: urls.api, token }),
     local: stateStore,
     store: secrets('google'),
@@ -284,7 +297,7 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
       (state) => state.theme,
       () => null,
     )
-    return googleReturnPage({ result, theme, email: account?.email ?? null })
+    return googleReturnPage({ result, theme, email: account?.email ?? null, linkBack: !ports.googleReturn })
   }
 
   const start = (): void => {

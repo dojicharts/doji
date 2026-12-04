@@ -1,6 +1,7 @@
 import { base64Url } from './base64'
 import { GOOGLE_SCOPE, type GoogleClient, type GoogleUrls } from './googleClient'
 import { sha256 } from './hash'
+import type { GoogleReturn } from './ports'
 
 export type GoogleFetch = (
   url: string,
@@ -14,7 +15,7 @@ export type AccessToken = { accessToken: string; expiresAt: number }
 export type GoogleTokens = AccessToken & { refreshToken: string }
 
 export type GoogleAuth = {
-  start: () => string
+  start: () => Promise<string>
   pendingUrl: () => string | null
   cancel: () => void
   finish: (query: URLSearchParams) => Promise<GoogleTokens>
@@ -25,13 +26,13 @@ export type GoogleAuth = {
 type AuthDeps = {
   client: GoogleClient | null
   urls: GoogleUrls
-  redirectUri: string
+  redirect: GoogleReturn
   fetch: GoogleFetch
   now: () => number
   randomBytes: (size: number) => Uint8Array
 }
 
-type PendingSignIn = { state: string; verifier: string; url: string; createdAt: number }
+type PendingSignIn = { state: string; verifier: string; url: string; redirectUri: string; createdAt: number }
 
 type TokenAnswer = { error?: unknown; access_token?: unknown; expires_in?: unknown; refresh_token?: unknown } | null
 
@@ -86,13 +87,14 @@ export const createGoogleAuth = (deps: AuthDeps): GoogleAuth => {
     return { accessToken, expiresAt: deps.now() + (typeof seconds === 'number' ? seconds * 1000 : 0) }
   }
 
-  const start = (): string => {
+  const start = async (): Promise<string> => {
     const client = configured()
+    const redirectUri = await deps.redirect.open()
     const state = base64Url(deps.randomBytes(16))
     const { verifier, challenge } = pkcePair(deps.randomBytes)
     const query = new URLSearchParams({
       client_id: client.id,
-      redirect_uri: deps.redirectUri,
+      redirect_uri: redirectUri,
       response_type: 'code',
       scope: GOOGLE_SCOPE,
       code_challenge: challenge,
@@ -101,7 +103,7 @@ export const createGoogleAuth = (deps: AuthDeps): GoogleAuth => {
       access_type: 'offline',
       prompt: 'consent',
     })
-    pending = { state, verifier, url: `${deps.urls.auth}?${query}`, createdAt: deps.now() }
+    pending = { state, verifier, url: `${deps.urls.auth}?${query}`, redirectUri, createdAt: deps.now() }
     return pending.url
   }
 
@@ -120,7 +122,7 @@ export const createGoogleAuth = (deps: AuthDeps): GoogleAuth => {
       client_secret: client.secret,
       code_verifier: flow.verifier,
       grant_type: 'authorization_code',
-      redirect_uri: deps.redirectUri,
+      redirect_uri: flow.redirectUri,
     })
     const refreshToken = answer.body?.refresh_token
     if (typeof refreshToken !== 'string') throw googleError('unavailable')
@@ -149,6 +151,7 @@ export const createGoogleAuth = (deps: AuthDeps): GoogleAuth => {
 
   const cancel = (): void => {
     pending = null
+    deps.redirect.close()
   }
 
   return { start, pendingUrl: () => current()?.url ?? null, cancel, finish, refresh, revoke }

@@ -15,6 +15,10 @@ pub fn stays(url: &Url) -> bool {
 }
 
 pub fn open_outside(url: &Url) {
+    if crate::test_hooks_on() {
+        println!("opened outside: {url}");
+        return;
+    }
     if OUTSIDE.contains(&url.scheme()) {
         let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
     }

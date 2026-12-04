@@ -113,10 +113,19 @@ const LAYOUT = [
   '  border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 14px; text-decoration: none; }',
   // The ring has the button's own colour: inside it, nobody would see it.
   'a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
+  '.foot { margin: 0; color: var(--muted); font-size: 12px; }',
+  'main.no-link { padding-bottom: 28px; }',
   '@media (max-width: 600px) { body { padding: 20px 12px; } a { width: 100%; min-width: 0; } }',
 ]
 
-export const googleReturnPage = ({ result, theme, email }: { result: SignInResult; theme: ThemeName | null; email: string | null }): string => {
+type ReturnPageOptions = {
+  result: SignInResult
+  theme: ThemeName | null
+  email: string | null
+  linkBack?: boolean
+}
+
+export const googleReturnPage = ({ result, theme, email, linkBack = true }: ReturnPageOptions): string => {
   const { title, text, colour, icon } = CARDS[result]
   return [
     '<!doctype html>',
@@ -133,12 +142,12 @@ export const googleReturnPage = ({ result, theme, email }: { result: SignInResul
     '</style>',
     '</head>',
     '<body>',
-    '<main>',
+    `<main${linkBack ? '' : ' class="no-link"'}>`,
     `<div class="brand">${LOGO}<span>doji</span></div>`,
     `<div class="glyph"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></div>`,
     `<h1>${title}</h1>`,
     `<p>${text(email)}</p>`,
-    '<a href="/">Back to doji</a>',
+    linkBack ? '<a href="/">Back to doji</a>' : '<p class="foot">You can close this tab.</p>',
     '</main>',
     '</body>',
     '</html>',

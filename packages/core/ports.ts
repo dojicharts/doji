@@ -82,6 +82,11 @@ export type AlertWatch = {
   onFired: (listener: (fired: FiredElsewhere[]) => void) => () => void
 }
 
+export type GoogleReturn = {
+  open: () => Promise<string>
+  close: () => void
+}
+
 // Everything doji needs from a platform.
 export type Ports = {
   http: Http
@@ -91,4 +96,5 @@ export type Ports = {
   clock: Clock
   openYahooSession: OpenYahooSession
   alertWatch?: AlertWatch
+  googleReturn?: GoogleReturn
 }

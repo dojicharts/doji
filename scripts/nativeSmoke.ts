@@ -1,10 +1,13 @@
 import { type ChildProcess, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { type Server, createServer } from 'node:http'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { type Server, type ServerResponse, createServer } from 'node:http'
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { GOOGLE_CLIENT_ID, GOOGLE_SCOPE } from '../packages/core/googleClient'
 import { normalizeState } from '../packages/shared/normalizeState'
 import { richState } from '../packages/shared/stateSamples'
 import type { AlertEvent, AppState } from '../packages/shared/types'
@@ -19,6 +22,10 @@ const SHOWN_RECORD_LIMIT_MS = 60_000
 const MINUTE_MS = 60_000
 const MINUTE_LATE_MS = 20_000
 const POLL_MS = 250
+const GOOGLE_RETURN_LIMIT_MS = 20_000
+const GOOGLE_STOP_LIMIT_MS = 3000
+const GOOGLE_SYNC_LIMIT_MS = 20_000
+const FAKE_EMAIL = 'ana@example.com'
 
 const SYMBOL = 'BTC-USD'
 const LEVEL = 10_000_000
@@ -148,6 +155,62 @@ const startTelegram = (): Promise<string> =>
     })
   })
 
+const drive: { text: string | null } = { text: null }
+
+const driveFile = () => ({
+  id: 'file',
+  md5Checksum: createHash('md5').update(drive.text ?? '').digest('hex'),
+  modifiedTime: new Date().toISOString(),
+  trashed: false,
+})
+
+const answerAsGoogle = (asked: URL, method: string, body: string, response: ServerResponse): void => {
+  const { pathname, searchParams } = asked
+  const reply = (answer: unknown, status = 200): void => {
+    response.writeHead(status, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify(answer))
+  }
+  if (pathname === '/o/oauth2/v2/auth') {
+    const back = new URL(searchParams.get('redirect_uri') ?? '')
+    back.search = new URLSearchParams({ code: 'smoke', state: searchParams.get('state') ?? '' }).toString()
+    response.writeHead(302, { Location: back.href })
+    response.end()
+    return
+  }
+  if (pathname === '/token') return reply({ access_token: 'access', expires_in: 3600, refresh_token: 'refresh' })
+  if (pathname === '/revoke') return reply({})
+  if (pathname === '/drive/v3/about') return reply({ user: { emailAddress: FAKE_EMAIL } })
+  if (pathname.startsWith('/upload/drive/v3/files') && searchParams.get('uploadType') === 'multipart') {
+    drive.text = body.split('\r\n').at(-3) ?? null
+    return reply(driveFile())
+  }
+  if (pathname === '/drive/v3/files') {
+    if (method === 'POST') return reply({ id: 'folder' })
+    if (searchParams.get('q')?.includes('google-apps.folder')) return reply({ files: [{ id: 'folder' }] })
+    return reply({ files: drive.text === null ? [] : [driveFile()] })
+  }
+  if (pathname !== '/drive/v3/files/file' || drive.text === null) return reply({}, 404)
+  if (searchParams.get('alt') !== 'media') return reply(driveFile())
+  response.writeHead(200, { 'Content-Type': 'application/json' })
+  response.end(drive.text)
+}
+
+const startGoogle = (): Promise<string> =>
+  new Promise((done) => {
+    const server = createServer((request, response) => {
+      const parts: Buffer[] = []
+      request.on('data', (part: Buffer) => parts.push(part))
+      request.on('end', () =>
+        answerAsGoogle(new URL(request.url ?? '/', 'http://127.0.0.1'), request.method ?? 'GET', Buffer.concat(parts).toString('utf8'), response),
+      )
+    })
+    servers.push(server)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      done(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`)
+    })
+  })
+
 const telegramGot = async (limitMs: number): Promise<{ path: string; body: string } | undefined> => {
   const started = Date.now()
   while (Date.now() - started < limitMs) {
@@ -161,6 +224,88 @@ const telegramGot = async (limitMs: number): Promise<{ path: string; body: strin
 const reportOf = (line: string): { prices: number; stream: string } | null => {
   const match = /^alerts: (\d+) prices in the last minute, stream (open|closed)$/.exec(line)
   return match ? { prices: Number(match[1]), stream: match[2] } : null
+}
+
+const accepts = (port: number): Promise<boolean> =>
+  new Promise((done) => {
+    const socket = connect({ host: '127.0.0.1', port })
+    socket.once('connect', () => {
+      socket.destroy()
+      done(true)
+    })
+    socket.once('error', () => done(false))
+  })
+
+const stopsAccepting = async (port: number, limitMs: number): Promise<boolean> => {
+  const started = Date.now()
+  while (Date.now() - started < limitMs) {
+    if (!(await accepts(port))) return true
+    await sleep(POLL_MS / 5)
+  }
+  return false
+}
+
+const withoutRedirect = (url: string | URL): Promise<Response> => fetch(url, { redirect: 'manual' })
+
+const signInWithGoogle = async (googleApi: string): Promise<void> => {
+  const mark = output.length
+  order('google')
+  const opened = await waitFor((line) => line.startsWith('opened outside: '), 'que la app abriera Google en el navegador', GOOGLE_RETURN_LIMIT_MS, mark)
+  const url = new URL(opened.slice('opened outside: '.length))
+  if (`${url.origin}${url.pathname}` !== `${googleApi}/o/oauth2/v2/auth`) fail(`la app abrió ${url.origin}${url.pathname} y no la página de Google de prueba`)
+  const back = new URL(url.searchParams.get('redirect_uri') ?? 'about:blank')
+  const port = Number(back.port)
+  if (back.hostname !== '127.0.0.1' || back.pathname !== '/oauth/google' || !(port > 0)) fail(`la vuelta de Google es ${back.href} y debía ser http://127.0.0.1:<puerto>/oauth/google`)
+  if (url.searchParams.get('client_id') !== GOOGLE_CLIENT_ID) fail('la app no pidió entrar con el cliente de escritorio de doji')
+  if (url.searchParams.get('scope') !== GOOGLE_SCOPE) fail(`la app pidió el permiso ${url.searchParams.get('scope')}`)
+  if (!output.slice(mark).includes(`google: listening on 127.0.0.1:${port}`)) fail('la app no dijo que escuchaba en 127.0.0.1 en el puerto de la vuelta')
+  console.log(`«Sign in with Google» abre la página de Google en el navegador del sistema, con la vuelta en 127.0.0.1:${port} y solo el permiso de los archivos de doji`)
+
+  const home = `http://127.0.0.1:${port}`
+  const wrong = await withoutRedirect(`${home}/oauth/google?code=x&state=otro`)
+  if (wrong.status !== 303 || wrong.headers.get('location') !== '/oauth/google/done?result=expired') fail(`una vuelta con otro state dio ${wrong.status} hacia ${wrong.headers.get('location')}`)
+  const expired = await fetch(new URL(wrong.headers.get('location') ?? '/', home))
+  if (expired.status !== 200 || !(await expired.text()).includes('This sign-in link has expired')) fail('la vuelta con otro state no enseñó la tarjeta de enlace caducado')
+  if (!(await accepts(port))) fail('la app dejó de escuchar tras una vuelta con otro state')
+  console.log('una vuelta con otro state recibe «This sign-in link has expired» y la app sigue escuchando')
+
+  const shown = output.length
+  const toGoogle = await withoutRedirect(url)
+  const returnTo = toGoogle.headers.get('location')
+  if (toGoogle.status !== 302 || !returnTo) fail(`el Google de prueba contestó ${toGoogle.status}`)
+  const returned = await withoutRedirect(returnTo)
+  const done = returned.headers.get('location')
+  if (returned.status !== 303 || done !== '/oauth/google/done?result=ok') fail(`la vuelta buena dio ${returned.status} hacia ${done}`)
+  if (done.includes('code=') || done.includes('state=')) fail('el código de Google se quedó en la dirección')
+  const card = await fetch(new URL(done, home))
+  const page = await card.text()
+  if (card.status !== 200) fail(`la tarjeta del resultado dio ${card.status}`)
+  for (const text of ['Signed in to Google Drive', FAKE_EMAIL, 'You can close this tab.']) {
+    if (!page.includes(text)) fail(`la tarjeta del resultado no dice «${text}»`)
+  }
+  if (page.includes('href=')) fail('la tarjeta del resultado tiene un enlace')
+  console.log(`la vuelta buena redirige sin el código y la tarjeta dice «Signed in to Google Drive», ${FAKE_EMAIL} y «You can close this tab.»`)
+
+  await waitFor((line) => line === 'doji shown', 'que la app se pusiera delante al volver de Google', CLOSE_LIMIT_MS, shown)
+  console.log('al volver de Google la app enseña su ventana y la pone delante')
+  if (!(await stopsAccepting(port, GOOGLE_STOP_LIMIT_MS))) fail(`la app sigue escuchando en el puerto ${port} tras servir el resultado`)
+  console.log('tras servir el resultado la app deja de escuchar')
+
+  const account = JSON.parse(await readFile(join(dir, 'google.json'), 'utf8')) as { email?: string; refreshToken?: string }
+  if (account.email !== FAKE_EMAIL || typeof account.refreshToken !== 'string') fail('google.json no guarda la cuenta y el permiso')
+  if (process.platform !== 'win32' && ((await stat(join(dir, 'google.json'))).mode & 0o777) !== 0o600) fail('google.json no es solo del dueño (0600)')
+  console.log('la sesión queda en google.json de la carpeta de datos, solo para su dueño')
+
+  const started = Date.now()
+  while (Date.now() - started < GOOGLE_SYNC_LIMIT_MS) {
+    const uploaded = drive.text === null ? null : (JSON.parse(drive.text) as { watchlists?: unknown[] })
+    if (uploaded?.watchlists?.length === expected) {
+      console.log(`tras entrar, la app sube los ajustes a Drive como la web (listas de seguimiento: ${expected})`)
+      return
+    }
+    await sleep(POLL_MS)
+  }
+  fail(`el Drive de prueba no recibió los ajustes en ${GOOGLE_SYNC_LIMIT_MS / 1000} s`)
 }
 
 const hide = async (): Promise<void> => {
@@ -190,6 +335,8 @@ const hiddenWatch = async (): Promise<string[]> => {
 
 try {
   const env: Record<string, string> = { ...process.env, DOJI_DATA_DIR: dir, DOJI_TEST_HOOKS: '1' } as Record<string, string>
+  const googleApi = await startGoogle()
+  env.DOJI_GOOGLE_API = googleApi
   if (long) env.DOJI_TELEGRAM_API = await startTelegram()
   else env.DOJI_OFFLINE = '1'
   child = spawn(app, [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -214,6 +361,8 @@ try {
 
   await waitFor((line) => line === 'alerts: watching 1 alerts on 1 symbols', 'que la app empezara a vigilar la alerta', START_LIMIT_MS)
   console.log('Rust recibe el plan de alertas de la página y vigila una alerta en un símbolo')
+
+  await signInWithGoogle(googleApi)
 
   await hide()
 
@@ -285,7 +434,7 @@ try {
   if (kept.watchlists?.length !== expected) fail('los ajustes de la carpeta de prueba cambiaron al cerrar')
   console.log('los ajustes siguen enteros tras cerrar')
   if (long) console.log(`resumen de la ventana oculta:\n${table.join('\n')}`)
-  console.log('todo correcto: la app arranca, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
+  console.log('todo correcto: la app arranca, entra con Google, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
 } catch (error) {
   console.error(`falló la prueba de la app de escritorio: ${error instanceof Error ? error.message : String(error)}`)
   if (output.length > 0) console.error(`lo que imprimió la app:\n${output.join('\n')}`)

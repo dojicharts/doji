@@ -1,6 +1,6 @@
 import type { DailyCloses } from './alertMonitor'
 import type { AlertPlan, FiredElsewhere } from './alertPlan'
-import type { AlertWatch, Clock, Files, HttpAnswer, HttpRequest, Ports, SecretName, SocketEvent, SocketLike } from './ports'
+import type { AlertWatch, Clock, Files, GoogleReturn, HttpAnswer, HttpRequest, Ports, SecretName, SocketEvent, SocketLike } from './ports'
 import { missingSecret } from './secrets'
 
 // Ports that keep everything in memory and reach nothing outside, for the tests.
@@ -160,7 +160,12 @@ export const createMemoryAlertWatch = () => {
 }
 
 export const createMemoryPorts = (
-  options: { now?: number; answer?: (url: string, request?: HttpRequest) => HttpAnswer; alertWatch?: AlertWatch } = {},
+  options: {
+    now?: number
+    answer?: (url: string, request?: HttpRequest) => HttpAnswer
+    alertWatch?: AlertWatch
+    googleReturn?: GoogleReturn
+  } = {},
 ) => {
   const { clock, advance } = createMemoryClock(options.now ?? Date.parse('2026-11-24T12:00:00Z'))
   const { files, names } = createMemoryFiles(clock.now)
@@ -219,6 +224,7 @@ export const createMemoryPorts = (
       return { crumb: 'crumb', headers: {} }
     },
     ...(options.alertWatch ? { alertWatch: options.alertWatch } : {}),
+    ...(options.googleReturn ? { googleReturn: options.googleReturn } : {}),
   }
 
   return { ports, advance, names, secrets, asked, sockets, sessions }

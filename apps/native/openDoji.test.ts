@@ -1,13 +1,14 @@
 import { expect, test } from 'vitest'
 import { DEFAULT_APIS } from '../../packages/core/createDoji'
+import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, googleUrlsFrom } from '../../packages/core/googleClient'
 import { richState } from '../../packages/shared/stateSamples'
-import { createMemoryAlertWatch, createMemoryPorts } from '../../packages/core/memoryPorts'
+import { answerOf, createMemoryAlertWatch, createMemoryPorts } from '../../packages/core/memoryPorts'
 import type { DesktopApi } from '../../packages/ui/api/client'
 import type { Ports } from '../../packages/core/ports'
 import { type Launch, dataFolderOf, dojiOptionsFor, openDoji } from './openDoji'
 import { createPendingWork } from './pendingWork'
 
-const MAC: Launch = { system: 'macos', home: '/Users/ana', env: {}, dataDir: null, offline: false, testHooks: false }
+const MAC: Launch = { system: 'macos', home: '/Users/ana', env: {}, dataDir: null, offline: false, testHooks: false, googleApi: null }
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
@@ -39,8 +40,20 @@ test('Should cut every source when offline, and none otherwise', () => {
   expect(Object.values(open)).toEqual(sources.map(() => false))
 })
 
-test('Should leave Google out of the app for now', () => {
-  expect(dojiOptionsFor(MAC, '0.1.0').google.client).toBeNull()
+test("Should sign in with the desktop client of doji's Google project", () => {
+  const { google } = dojiOptionsFor(MAC, '0.1.0')
+  expect(google.client).toEqual({ id: GOOGLE_CLIENT_ID, secret: GOOGLE_CLIENT_SECRET })
+  expect(google.urls).toEqual(googleUrlsFrom({}))
+  expect(google.redirectUri).toBeUndefined()
+})
+
+test('Should talk to a fake Google only when the launch names one, even offline', () => {
+  const fake = dojiOptionsFor({ ...MAC, offline: true, googleApi: 'http://127.0.0.1:5000' }, '0.1.0')
+  expect(fake.google.urls).toEqual(googleUrlsFrom({ DOJI_GOOGLE_API: 'http://127.0.0.1:5000' }))
+  expect(fake.offline.google).toBe(false)
+  expect(fake.offline.yahoo).toBe(true)
+  expect(dojiOptionsFor({ ...MAC, offline: true }, '0.1.0').offline.google).toBe(true)
+  expect(dojiOptionsFor({ ...MAC, googleApi: 'http://127.0.0.1:5000' }, '0.1.0').offline.google).toBe(false)
 })
 
 test('Should ask the sources where they are, and tell its version and its test hooks', () => {
@@ -95,7 +108,7 @@ test('Should give the interface what only the app has when it is given', () => {
   const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on } }
   const memory = createMemoryPorts()
   const { client } = openDoji(memory.ports, dojiOptionsFor(MAC, '0.1.0'), createPendingWork(), desktop)
-  expect(client.desktop).toBe(desktop)
+  expect(client.desktop?.startAtLogin).toBe(desktop.startAtLogin)
   expect(opened().client.desktop).toBeUndefined()
 })
 
@@ -108,4 +121,61 @@ test('Should hand the alerts to the platform when it watches them', async () => 
   openDoji(memory.ports, dojiOptionsFor(MAC, '0.1.0'), createPendingWork())
   await pause(20)
   expect(box.plans.at(-1)?.lines.map((planned) => planned.id)).toEqual(['h'])
+})
+
+const GOOGLE_LAUNCH: Launch = { ...MAC, googleApi: 'http://google.test' }
+
+const withGoogle = () => {
+  let port = 5000
+  const closed: string[] = []
+  const googleReturn = {
+    open: async () => `http://127.0.0.1:${(port += 1)}/oauth/google`,
+    close: () => void closed.push('closed'),
+  }
+  const memory = createMemoryPorts({
+    googleReturn,
+    answer: (url) => {
+      const { pathname } = new URL(url)
+      if (pathname === '/token') return answerOf({ access_token: 'access', expires_in: 3600, refresh_token: 'refresh' })
+      if (pathname === '/drive/v3/about') return answerOf({ user: { emailAddress: 'ana@example.com' } })
+      return answerOf({ files: [] })
+    },
+  })
+  const { client, answerGoogle } = openDoji(memory.ports, dojiOptionsFor(GOOGLE_LAUNCH, '0.1.0'), createPendingWork())
+  const stateOfSignIn = async () => {
+    const { url } = await client.google.signIn()
+    return new URL(url).searchParams.get('state') as string
+  }
+  return { client, answerGoogle, stateOfSignIn, closed }
+}
+
+test('Should answer a return from Google with the page of its result', async () => {
+  const { answerGoogle, stateOfSignIn, client } = withGoogle()
+  const state = await stateOfSignIn()
+  const wrong = await answerGoogle(new URLSearchParams({ code: 'x', state: 'another' }))
+  expect(wrong.result).toBe('expired')
+  expect(wrong.page).toContain('This sign-in link has expired')
+  const denied = await answerGoogle(new URLSearchParams({ error: 'access_denied', state }))
+  expect(denied.result).toBe('denied')
+  const next = await stateOfSignIn()
+  const right = await answerGoogle(new URLSearchParams({ code: 'x', state: next }))
+  expect(right.result).toBe('ok')
+  expect(right.page).toContain('Signed in to Google Drive')
+  expect(right.page).toContain('ana@example.com')
+  expect(right.page).toContain('You can close this tab.')
+  expect(right.page).not.toContain('href=')
+  expect(await client.google.arrival()).toEqual({ email: 'ana@example.com' })
+})
+
+test('Should tell the interface of each return it answered', async () => {
+  const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on } }
+  const memory = createMemoryPorts()
+  const opened = openDoji(memory.ports, dojiOptionsFor(GOOGLE_LAUNCH, '0.1.0'), createPendingWork(), desktop)
+  const heard: string[] = []
+  const unlisten = opened.client.desktop?.onGoogleReturn?.(() => heard.push('return'))
+  await opened.answerGoogle(new URLSearchParams({ code: 'x', state: 'another' }))
+  expect(heard).toEqual(['return'])
+  unlisten?.()
+  await opened.answerGoogle(new URLSearchParams({ code: 'x', state: 'another' }))
+  expect(heard).toEqual(['return'])
 })

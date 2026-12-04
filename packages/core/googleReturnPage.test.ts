@@ -45,6 +45,16 @@ describe.each(CARDS)('the %s card', (result, title, text, colour) => {
   })
 })
 
+test('Should tell to close the tab instead of linking back when asked', () => {
+  CARDS.forEach(([result, title]) => {
+    const page = googleReturnPage({ result, theme: 'doji', email: EMAIL, linkBack: false })
+    expect(page).toContain(`<h1>${title}</h1>`)
+    expect(page).toContain('<p class="foot">You can close this tab.</p>')
+    expect(page).not.toMatch(/<a |href=|Back to doji/)
+  })
+  expect(pageOf('ok')).not.toContain('You can close this tab.')
+})
+
 test('Should draw each result with an icon of its own', () => {
   const icons = CARDS.map(([result]) => /<div class="glyph">(<svg.*?<\/svg>)<\/div>/.exec(pageOf(result))?.[1])
   expect(new Set(icons).size).toBe(CARDS.length)

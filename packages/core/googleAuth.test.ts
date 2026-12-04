@@ -17,10 +17,19 @@ const setup = (answer: GoogleFetch = async () => reply(200, { access_token: 'acc
   const calls: { url: string; method: string; headers?: Record<string, string>; form: Record<string, string> }[] = []
   const clock = { at: NOW }
   let drawn = 0
+  const returns = { opened: 0, closed: 0, address: () => REDIRECT }
   const auth = createGoogleAuth({
     client: CLIENT,
     urls: URLS,
-    redirectUri: REDIRECT,
+    redirect: {
+      open: async () => {
+        returns.opened += 1
+        return returns.address()
+      },
+      close: () => {
+        returns.closed += 1
+      },
+    },
     fetch: async (url, init) => {
       calls.push({ url, method: init.method, headers: init.headers, form: Object.fromEntries(new URLSearchParams(init.body as string)) })
       return answer(url, init)
@@ -28,9 +37,9 @@ const setup = (answer: GoogleFetch = async () => reply(200, { access_token: 'acc
     now: () => clock.at,
     randomBytes: (size) => Buffer.alloc(size, (drawn += 1)),
   })
-  const startedState = () => new URL(auth.start()).searchParams.get('state') as string
+  const startedState = async () => new URL(await auth.start()).searchParams.get('state') as string
   const callback = (state: string, extra: Record<string, string> = { code: 'code-1' }) => auth.finish(new URLSearchParams({ state, ...extra }))
-  return { auth, calls, clock, startedState, callback }
+  return { auth, calls, clock, startedState, callback, returns }
 }
 
 test('Should make the challenge of the PKCE example in RFC 7636', () => {
@@ -41,9 +50,9 @@ test('Should make the challenge of the PKCE example in RFC 7636', () => {
   })
 })
 
-test('Should send the person to Google asking for the files doji creates, with PKCE', () => {
+test('Should send the person to Google asking for the files doji creates, with PKCE', async () => {
   const { auth } = setup()
-  const url = new URL(auth.start())
+  const url = new URL(await auth.start())
   const verifier = Buffer.alloc(32, 2).toString('base64url')
   expect(`${url.origin}${url.pathname}`).toBe(URLS.auth)
   expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -62,7 +71,7 @@ test('Should send the person to Google asking for the files doji creates, with P
 
 test('Should exchange the code for tokens with the verifier it kept', async () => {
   const { startedState, callback, calls, auth } = setup()
-  const state = startedState()
+  const state = await startedState()
   expect(await callback(state)).toEqual({ accessToken: 'access-1', expiresAt: NOW + 3_600_000, refreshToken: 'refresh-1' })
   expect(calls).toEqual([
     {
@@ -88,7 +97,7 @@ test.each([
   ['a refusal that carries no state', { error: 'access_denied' }],
 ])('Should refuse a callback with %s and still accept the real one', async (_name, query) => {
   const { startedState, callback, calls, auth } = setup()
-  const state = startedState()
+  const state = await startedState()
   await expect(auth.finish(new URLSearchParams(query))).rejects.toSatisfy(failsWith('invalid_state'))
   expect(auth.pendingUrl()).not.toBeNull()
   expect(calls).toEqual([])
@@ -98,7 +107,7 @@ test.each([
 
 test('Should accept each sign-in only once', async () => {
   const { startedState, callback, calls } = setup()
-  const state = startedState()
+  const state = await startedState()
   await callback(state)
   await expect(callback(state)).rejects.toSatisfy(failsWith('invalid_state'))
   expect(calls).toHaveLength(1)
@@ -112,7 +121,7 @@ test('Should refuse a callback when no sign-in was started', async () => {
 
 test('Should forget a sign-in after ten minutes', async () => {
   const { startedState, callback, clock, auth, calls } = setup()
-  const state = startedState()
+  const state = await startedState()
   clock.at = NOW + 10 * 60_000 - 1
   expect(auth.pendingUrl()).not.toBeNull()
   clock.at = NOW + 10 * 60_000
@@ -123,23 +132,23 @@ test('Should forget a sign-in after ten minutes', async () => {
 
 test('Should keep only the newest sign-in', async () => {
   const { startedState, callback } = setup()
-  const first = startedState()
-  const second = startedState()
+  const first = await startedState()
+  const second = await startedState()
   expect(second).not.toBe(first)
   await expect(callback(first)).rejects.toSatisfy(failsWith('invalid_state'))
 })
 
 test('Should say when the person did not allow it', async () => {
   const { startedState, callback, calls, auth } = setup()
-  await expect(callback(startedState(), { error: 'access_denied' })).rejects.toSatisfy(failsWith('denied'))
+  await expect(callback(await startedState(), { error: 'access_denied' })).rejects.toSatisfy(failsWith('denied'))
   expect(auth.pendingUrl()).toBeNull()
   expect(calls).toEqual([])
 })
 
 test('Should fail when Google answers with another error or without a code', async () => {
   const { startedState, callback, calls } = setup()
-  await expect(callback(startedState(), { error: 'server_error' })).rejects.toSatisfy(failsWith('unavailable'))
-  await expect(callback(startedState(), {})).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(callback(await startedState(), { error: 'server_error' })).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(callback(await startedState(), {})).rejects.toSatisfy(failsWith('unavailable'))
   expect(calls).toEqual([])
 })
 
@@ -147,13 +156,13 @@ test('Should say when it cannot reach Google or Google does not give a lasting s
   const offline = setup(async () => {
     throw new Error('no network')
   })
-  await expect(offline.callback(offline.startedState())).rejects.toSatisfy(failsWith('offline'))
+  await expect(offline.callback(await offline.startedState())).rejects.toSatisfy(failsWith('offline'))
   const refused = setup(async () => reply(400, { error: 'invalid_grant' }))
-  await expect(refused.callback(refused.startedState())).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(refused.callback(await refused.startedState())).rejects.toSatisfy(failsWith('unavailable'))
   const short = setup(async () => reply(200, { access_token: 'access-1', expires_in: 3600 }))
-  await expect(short.callback(short.startedState())).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(short.callback(await short.startedState())).rejects.toSatisfy(failsWith('unavailable'))
   const garbage = setup(async () => ({ status: 200, headers: NO_HEADERS, text: async () => '<html>' }))
-  await expect(garbage.callback(garbage.startedState())).rejects.toSatisfy(failsWith('unavailable'))
+  await expect(garbage.callback(await garbage.startedState())).rejects.toSatisfy(failsWith('unavailable'))
 })
 
 test('Should get a new access token with the refresh token', async () => {
@@ -201,23 +210,63 @@ test('Should say when Google could not be reached to revoke or did not revoke', 
 })
 
 test('Should not start anything without a Google client', async () => {
+  let opened = 0
   const auth = createGoogleAuth({
     client: null,
     urls: URLS,
-    redirectUri: REDIRECT,
+    redirect: {
+      open: async () => {
+        opened += 1
+        return REDIRECT
+      },
+      close: () => undefined,
+    },
     fetch: async () => reply(200, {}),
     now: () => NOW,
     randomBytes: (size) => Buffer.alloc(size),
   })
-  expect(() => auth.start()).toThrow('not_configured')
+  await expect(auth.start()).rejects.toSatisfy(failsWith('not_configured'))
+  expect(opened).toBe(0)
   await expect(auth.refresh('r')).rejects.toSatisfy(failsWith('not_configured'))
 })
 
 test('Should refuse the return of a sign-in that was called off', async () => {
   const { startedState, callback, calls, auth } = setup()
-  const state = startedState()
+  const state = await startedState()
   auth.cancel()
   expect(auth.pendingUrl()).toBeNull()
   await expect(callback(state)).rejects.toSatisfy(failsWith('invalid_state'))
   expect(calls).toEqual([])
+})
+
+test('Should send Google back to the address opened for the sign-in, and exchange the code with it', async () => {
+  const { auth, calls, returns, callback } = setup()
+  let count = 0
+  returns.address = () => `http://127.0.0.1:${5000 + (count += 1)}/oauth/google`
+  const first = new URL(await auth.start())
+  expect(first.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:5001/oauth/google')
+  const second = new URL(await auth.start())
+  expect(second.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:5002/oauth/google')
+  await callback(second.searchParams.get('state') as string)
+  expect(calls[0].form.redirect_uri).toBe('http://127.0.0.1:5002/oauth/google')
+  expect(returns.opened).toBe(2)
+})
+
+test('Should close the return address when the sign-in is cancelled, and not when it is finished', async () => {
+  const { startedState, callback, auth, returns } = setup()
+  await callback(await startedState())
+  expect(returns.closed).toBe(0)
+  await startedState()
+  auth.cancel()
+  expect(returns.closed).toBe(1)
+})
+
+test('Should keep the sign-in waiting after a return of another state', async () => {
+  const { startedState, callback, auth, returns, calls } = setup()
+  const state = await startedState()
+  await expect(callback('another')).rejects.toSatisfy(failsWith('invalid_state'))
+  expect(auth.pendingUrl()).not.toBeNull()
+  expect(returns.closed).toBe(0)
+  await callback(state)
+  expect(calls).toHaveLength(1)
 })
