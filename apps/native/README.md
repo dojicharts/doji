@@ -7,7 +7,7 @@ La parte de Rust (`src-tauri/`) hace lo que una página no puede: leer y escribi
 ## Requisitos
 
 - Node 26 o posterior (`.nvmrc`).
-- Rust, con [rustup](https://rustup.rs/), y [los requisitos de Tauri](https://v2.tauri.app/start/prerequisites/) de tu sistema: las Command Line Tools en macOS, WebView2 y las herramientas de C++ de Visual Studio (MSVC) en Windows, y `webkit2gtk-4.1` y compañía en Linux.
+- Rust, con [rustup](https://rustup.rs/), y [los requisitos de Tauri](https://v2.tauri.app/start/prerequisites/) de tu sistema: las Command Line Tools en macOS, WebView2 y las herramientas de C++ de Visual Studio (MSVC) en Windows, y en Linux, en Ubuntu y Debian, `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`.
 
 ## Comandos
 
@@ -20,7 +20,7 @@ npm run smoke:native   # arranca la app compilada con una carpeta de datos de pr
 npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
-En Windows, `npm run native:build` compila además el instalador, `apps/native/src-tauri/target/release/bundle/nsis/doji_<versión>_x64-setup.exe`, el mismo que sube GitHub Actions (Tauri descarga NSIS solo). En Linux compila solo el ejecutable (`apps/native/src-tauri/target/release/doji`), sin instalador; está sin probar allí.
+En Windows, `npm run native:build` compila además el instalador, `apps/native/src-tauri/target/release/bundle/nsis/doji_<versión>_x64-setup.exe`, el mismo que sube GitHub Actions (Tauri descarga NSIS solo). En Linux compila además los tres paquetes que sube GitHub Actions, `apps/native/src-tauri/target/release/bundle/appimage/doji_<versión>_amd64.AppImage`, `bundle/deb/doji_<versión>_amd64.deb` y `bundle/rpm/doji-<versión>-1.x86_64.rpm` (Tauri descarga linuxdeploy solo para el AppImage). Para probar el AppImage: `DOJI_NATIVE_APP=apps/native/src-tauri/target/release/bundle/appimage/doji_<versión>_amd64.AppImage npm run smoke:native`; sin pantalla, antepón `dbus-run-session -- xvfb-run -a`.
 
 Para compilar en macOS el instalador `.dmg` que sube GitHub Actions (un solo archivo para Apple Silicon e Intel):
 
@@ -41,13 +41,15 @@ cargo test --manifest-path apps/native/src-tauri/Cargo.toml
 
 ## Publicar una versión
 
-Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/workflows/release.yml`: compila en GitHub Actions el `.dmg` universal y el instalador de Windows, y crea la release con las notas de esa versión en `CHANGELOG.md`. Antes de publicar, el job de Windows instala ese instalador en silencio en el runner, comprueba que WebView2, el acceso directo del menú Inicio y la entrada de desinstalación están, y pasa `npm run smoke:native` contra la app instalada. Si la etiqueta no coincide con el `package.json`, falla antes de compilar y no publica nada. Con un sufijo (`v0.2.0-prueba`) sale como prerelease, que no pasa a ser la última versión.
+Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/workflows/release.yml`: compila en GitHub Actions el `.dmg` universal, el instalador de Windows y los paquetes de Linux (`.AppImage`, `.deb` y `.rpm`), y crea la release con las notas de esa versión en `CHANGELOG.md`. Antes de publicar, el job de Windows instala ese instalador en silencio en el runner, comprueba que WebView2, el acceso directo del menú Inicio y la entrada de desinstalación están, y pasa `npm run smoke:native` contra la app instalada. El de Linux compila en Ubuntu 22.04, para que el AppImage se abra en sistemas de 2022 en adelante, y antes de publicar pasa `npm run smoke:native` contra el AppImage, instala el `.deb` y lo pasa contra `/usr/bin/doji`, e instala el `.rpm` en un contenedor de Fedora. Si la etiqueta no coincide con el `package.json`, falla antes de compilar y no publica nada. Con un sufijo (`v0.2.0-prueba`) sale como prerelease, que no pasa a ser la última versión.
 
 Un sistema nuevo es una entrada más en la matriz del job `installer`: el runner, los targets de Rust, los argumentos de `tauri build` y los archivos que sube. El último job reúne los archivos de todos y crea la release.
 
 Sin firma de pago: la app va firmada ad-hoc (`signingIdentity: "-"` en `tauri.macos.conf.json`), que es gratis y no necesita cuenta de Apple. Sin eso, macOS diría en Apple Silicon que la app está dañada. La primera vez avisa de que no puede verificarla y se abre desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».
 
 El instalador de Windows (NSIS, solo x64) tampoco va firmado: SmartScreen avisa la primera vez y se abre con «Más información» › «Ejecutar de todas formas». Se instala para el usuario en `%LOCALAPPDATA%\doji`, sin administrador, y si falta WebView2 lo instala (`webviewInstallMode` en `tauri.windows.conf.json`).
+
+Los paquetes de Linux (solo x86_64, ver `tauri.linux.conf.json`) tampoco van firmados. El `.AppImage` se abre sin instalar, pero necesita permiso de ejecución (`chmod +x`). El `.deb` y el `.rpm` traen WebKitGTK y la biblioteca de la bandeja como dependencias; el `.rpm` solo se prueba en Fedora.
 
 ## Dónde guarda los datos
 
@@ -115,7 +117,7 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 
 ## Lo que aún no hace
 
-- Instaladores de Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
+- Actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
 

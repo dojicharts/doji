@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "rpm"],
+    "publisher": "dojicharts",
+    "homepage": "https://dojicharts.github.io/",
+    "license": "MIT"
+  }
+}

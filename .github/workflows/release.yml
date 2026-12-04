@@ -70,6 +70,14 @@ jobs:
             rust-targets: x86_64-pc-windows-msvc
             tauri-args: --bundles nsis
             files: apps/native/src-tauri/target/release/bundle/nsis/*-setup.exe
+          - system: linux
+            runner: ubuntu-22.04
+            rust-targets: x86_64-unknown-linux-gnu
+            tauri-args: --bundles appimage,deb,rpm
+            files: |
+              apps/native/src-tauri/target/release/bundle/appimage/*.AppImage
+              apps/native/src-tauri/target/release/bundle/deb/*.deb
+              apps/native/src-tauri/target/release/bundle/rpm/*.rpm
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -87,6 +95,12 @@ jobs:
 
       - name: Add the Rust targets
         run: rustup target add ${{ matrix.rust-targets }}
+
+      - name: Install the Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb rpm
 
       - name: Build the installer
         run: npm run build:app -w apps/native -- ${{ matrix.tauri-args }} -- --locked
@@ -162,6 +176,68 @@ jobs:
           npm run smoke:native
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Check the Linux installers
+        if: runner.os == 'Linux'
+        run: |
+          bundle=apps/native/src-tauri/target/release/bundle
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+          pick() {
+            local found=("$bundle/$1"/*."$2")
+            if [ "${#found[@]}" -ne 1 ] || [ ! -f "${found[0]}" ]; then
+              fail "Expected one .$2 in $bundle/$1 and found ${#found[@]}"
+            fi
+            echo "${found[0]}"
+          }
+          appimage=$(pick appimage AppImage)
+          deb=$(pick deb deb)
+          rpm=$(pick rpm rpm)
+          for file in "$appimage" "$deb" "$rpm"; do
+            echo "package: $(basename "$file") ($(stat -c %s "$file") bytes)"
+          done
+
+          depends=$(dpkg-deb --field "$deb" Depends)
+          echo "deb Depends: $depends"
+          for need in libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1; do
+            if ! grep -Eq "(^|, )$need(,|\$)" <<< "$depends"; then
+              fail "The deb does not depend on $need"
+            fi
+          done
+          contents=$(dpkg-deb --contents "$deb")
+          for path in usr/bin/doji usr/share/applications/doji.desktop; do
+            if ! grep -Eq " (\./)?$path\$" <<< "$contents"; then
+              fail "The deb does not hold $path"
+            fi
+          done
+
+          rpm -qpi "$rpm"
+          requires=$(rpm -qpR "$rpm")
+          echo "$requires"
+          if ! grep -q 'libwebkit2gtk-4.1.so.0' <<< "$requires"; then
+            fail 'The rpm does not require libwebkit2gtk-4.1.so.0'
+          fi
+          if ! rpm -qpl "$rpm" | grep -qx /usr/bin/doji; then
+            fail 'The rpm does not hold /usr/bin/doji'
+          fi
+          docker run --rm -v "$PWD/$bundle/rpm:/rpm:ro" fedora:latest bash -euc '
+            cat /etc/fedora-release
+            dnf install -y /rpm/*.rpm
+            test -x /usr/bin/doji
+            test -f /usr/share/applications/doji.desktop
+            ldd /usr/bin/doji > /tmp/ldd.txt
+            if grep "not found" /tmp/ldd.txt; then exit 1; fi
+          '
+
+          chmod +x "$appimage"
+          DOJI_NATIVE_APP="$PWD/$appimage" dbus-run-session -- xvfb-run -a npm run smoke:native
+
+          sudo apt-get install -y "./$deb"
+          test -f /usr/share/applications/doji.desktop
+          desktop-file-validate /usr/share/applications/doji.desktop || echo '::warning::desktop-file-validate found problems'
+          DOJI_NATIVE_APP=/usr/bin/doji dbus-run-session -- xvfb-run -a npm run smoke:native
+
       - name: Keep the installer
         uses: actions/upload-artifact@v7
         with:
@@ -210,6 +286,8 @@ jobs:
           **Mac (Apple Silicon e Intel):** descarga el `.dmg`, ábrelo y arrastra doji a Aplicaciones. doji no paga la firma de Apple, así que la primera vez macOS avisa de que no puede verificarla: abre Ajustes del Sistema, «Privacidad y seguridad», y pulsa «Abrir igualmente».
 
           **Windows (10 y 11, 64 bits):** descarga el `-setup.exe` y ábrelo. Se instala solo para tu usuario, sin pedir permisos de administrador, y deja doji en el menú Inicio; si al equipo le falta WebView2, lo descarga e instala. doji no paga la firma de Microsoft, así que la primera vez Windows avisa de que protegió el equipo: pulsa «Más información» y luego «Ejecutar de todas formas».
+
+          **Linux (64 bits):** en Ubuntu, Debian y derivadas, descarga el `.deb` y ábrelo con el instalador de aplicaciones (o `sudo apt install ./` seguido del nombre del archivo); en Fedora, el `.rpm`. Así doji queda entre tus aplicaciones. Si prefieres no instalar nada, descarga el `.AppImage`, márcalo como ejecutable (en sus propiedades, «Permitir ejecutar como programa», o con `chmod +x`) y ábrelo. En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
           NOTES
 
       - name: Publish the release
@@ -220,12 +298,22 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          mapfile -t files < <(find installers -type f | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::There are no installers to publish"
+            exit 1
+          fi
+          duplicates=$(printf '%s\n' "${files[@]}" | xargs -n1 basename | sort | uniq -d)
+          if [ -n "$duplicates" ]; then
+            echo "::error::Two installers have the same name: $duplicates"
+            exit 1
+          fi
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" installers/* --clobber
+            gh release upload "$TAG" "${files[@]}" --clobber
           else
             flags=()
             if [ "$PRERELEASE" = "true" ]; then
               flags+=(--prerelease)
             fi
-            gh release create "$TAG" installers/* --verify-tag --title "doji $VERSION" --notes-file notes.md "${flags[@]}"
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "doji $VERSION" --notes-file notes.md "${flags[@]}"
           fi

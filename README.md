@@ -10,7 +10,7 @@ La interfaz está en inglés.
 
 ## Empezar
 
-En Mac, sin Node: descarga el `.dmg` de la última versión en [Releases](https://github.com/dojicharts/doji/releases), arrastra doji a Aplicaciones y, la primera vez, ábrelo desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente». En Windows, sin Node: descarga el `-setup.exe` de la última versión en Releases y ábrelo; se instala sin permisos de administrador y, la primera vez, SmartScreen avisa: «Más información» › «Ejecutar de todas formas». La app de escritorio [aún no hace todo](apps/native/README.md#lo-que-aún-no-hace).
+En Mac, sin Node: descarga el `.dmg` de la última versión en [Releases](https://github.com/dojicharts/doji/releases), arrastra doji a Aplicaciones y, la primera vez, ábrelo desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente». En Windows, sin Node: descarga el `-setup.exe` de la última versión en Releases y ábrelo; se instala sin permisos de administrador y, la primera vez, SmartScreen avisa: «Más información» › «Ejecutar de todas formas». En Linux, sin Node: el `.deb` (Ubuntu, Debian) o el `.rpm` (Fedora) de la última versión en Releases, o el `.AppImage`, que se abre sin instalar tras darle permiso de ejecución. La app de escritorio [aún no hace todo](apps/native/README.md#lo-que-aún-no-hace).
 
 Con Node, en cualquier sistema (necesitas Node 26 o posterior):
 
