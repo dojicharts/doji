@@ -1,5 +1,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { MAX_SMAS, SMA_COLORS, SMA_MAX_LENGTH, SMA_MIN_LENGTH } from '../../../shared/limits'
+import type { LanguageChoice } from '../../../shared/i18n/languages'
+import type { MessageKey } from '../../../shared/i18n/translate'
 import { displaySymbol } from '../../../shared/symbols'
 import type {
   AppState,
@@ -17,6 +19,7 @@ import type { ConfigSummary } from '../../domain/configFile'
 import { type DriveNews, driveLook } from '../../domain/driveLook'
 import { newId } from '../../domain/newId'
 import { SMA_WIDTHS, addSma } from '../../domain/smaConfig'
+import { useT } from '../../i18n/LanguageContext'
 import type { GoogleStatus } from '../../api/client'
 import { THEME_OPTIONS, themes } from '../../theme/tokens'
 import { Logo } from '../Logo'
@@ -24,6 +27,7 @@ import { AccountControl } from './AccountControl'
 import { ConfigPanel } from './ConfigPanel'
 import { BackupPanel } from './BackupPanel'
 import { GooglePanel } from './GooglePanel'
+import { LanguagePanel } from './LanguagePanel'
 import { TelegramPanel } from './TelegramPanel'
 import { StartAtLogin } from './StartAtLogin'
 import { StudiesPanel } from './StudiesPanel'
@@ -34,6 +38,7 @@ type TopBarProps = {
   symbol: string
   timeframe: Timeframe
   theme: ThemeName
+  language: LanguageChoice
   indicators: Indicators
   notice: string | null
   driveAsking?: boolean
@@ -47,6 +52,7 @@ type TopBarProps = {
   onOpenSearch: () => void
   onTimeframe: (timeframe: Timeframe) => void
   onTheme: (theme: ThemeName) => void
+  onLanguage: (language: LanguageChoice) => void
   onIndicators: (indicators: Indicators) => void
   chart: ChartSettings
   onChart: (chart: ChartSettings) => void
@@ -79,28 +85,28 @@ const TIMEFRAMES: Timeframe[] = ['D', 'W', 'M']
 const RSI_MIN_LENGTH = 2
 const RSI_MAX_LENGTH = 100
 
-const CHART_TYPES: [ChartType, string][] = [
-  ['candles', 'Candles'],
-  ['bars', 'Bars'],
-  ['line', 'Line'],
-  ['area', 'Area'],
-  ['baseline', 'Baseline'],
+const CHART_TYPES: [ChartType, MessageKey][] = [
+  ['candles', 'topBar.type.candles'],
+  ['bars', 'topBar.type.bars'],
+  ['line', 'topBar.type.line'],
+  ['area', 'topBar.type.area'],
+  ['baseline', 'topBar.type.baseline'],
 ]
-const SCALE_MODES: [ScaleMode, string][] = [
-  ['normal', 'Normal'],
-  ['log', 'Logarithmic'],
-  ['percent', 'Percent'],
-  ['indexed', 'Indexed to 100'],
+const SCALE_MODES: [ScaleMode, MessageKey][] = [
+  ['normal', 'topBar.scale.normal'],
+  ['log', 'topBar.scale.log'],
+  ['percent', 'topBar.scale.percent'],
+  ['indexed', 'topBar.scale.indexed'],
 ]
-const CURRENCIES: [ChartCurrency, string][] = [
-  ['original', 'Symbol currency'],
-  ['EUR', 'Euros'],
+const CURRENCIES: [ChartCurrency, MessageKey][] = [
+  ['original', 'topBar.currency.original'],
+  ['EUR', 'topBar.currency.eur'],
 ]
 
-const CURSOR_MODES: [CursorMode, string][] = [
-  ['normal', 'Free'],
-  ['magnet', 'Magnet to close'],
-  ['magnetOhlc', 'Magnet to OHLC'],
+const CURSOR_MODES: [CursorMode, MessageKey][] = [
+  ['normal', 'topBar.cursor.free'],
+  ['magnet', 'topBar.cursor.magnet'],
+  ['magnetOhlc', 'topBar.cursor.magnetOhlc'],
 ]
 
 type MenuName = 'indicators' | 'chart' | 'config' | 'theme' | 'alerts' | 'account'
@@ -171,6 +177,7 @@ export const TopBar = ({
   symbol,
   timeframe,
   theme,
+  language,
   indicators,
   notice,
   driveAsking,
@@ -182,6 +189,7 @@ export const TopBar = ({
   onOpenSearch,
   onTimeframe,
   onTheme,
+  onLanguage,
   onIndicators,
   chart,
   onChart,
@@ -204,6 +212,7 @@ export const TopBar = ({
   split,
   onSplit,
 }: TopBarProps) => {
+  const t = useT()
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null)
   const [styleOpenId, setStyleOpenId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -221,7 +230,7 @@ export const TopBar = ({
     alerts: useRef<HTMLButtonElement>(null),
     account: useRef<HTMLButtonElement>(null),
   }
-  const account = driveLook(drive?.status ?? null, drive?.news ?? null)
+  const account = driveLook(t, drive?.status ?? null, drive?.news ?? null)
   const showsAccount = account.look !== 'none' && !accountHidden
   // How Google Drive stands in words, which only its problems have.
   const words = showsAccount ? account.word : null
@@ -344,13 +353,13 @@ export const TopBar = ({
             $active={option === timeframe}
             onClick={() => onTimeframe(option)}
           >
-            {option}
+            {t(`topBar.timeframe.${option}`)}
           </Styles.Button>
         ))}
         <Styles.Button
           type="button"
-          title="Two charts side by side"
-          aria-label="Two charts"
+          title={t('topBar.split.title')}
+          aria-label={t('topBar.split.label')}
           aria-pressed={split}
           $active={split}
           onClick={onSplit}
@@ -361,7 +370,7 @@ export const TopBar = ({
         <Styles.Menus ref={menuRef}>
         <Styles.MenuAnchor>
           <Styles.Button ref={triggerRefs.indicators} type="button" aria-expanded={openMenu === 'indicators'} onClick={() => toggleMenu('indicators')}>
-            Indicators
+            {t('topBar.indicators')}
           </Styles.Button>
           {openMenu === 'indicators' && (
             <Styles.Menu ref={openMenuRef}>
@@ -371,7 +380,7 @@ export const TopBar = ({
                   checked={indicators.volume.visible}
                   onChange={(event) => onIndicators({ ...indicators, volume: { visible: event.target.checked } })}
                 />
-                <Styles.RowLabel>Volume</Styles.RowLabel>
+                <Styles.RowLabel>{t('topBar.volume')}</Styles.RowLabel>
               </Styles.MenuRow>
               {indicators.volume.visible && (
                 <Styles.MenuRow $indented>
@@ -382,14 +391,14 @@ export const TopBar = ({
                       onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, visible: event.target.checked } })
                     }
                   />
-                  <Styles.RowLabel>Volume moving average</Styles.RowLabel>
+                  <Styles.RowLabel>{t('topBar.volumeMa')}</Styles.RowLabel>
                 </Styles.MenuRow>
               )}
               {indicators.volume.visible && indicators.volumeMa.visible && (
                 <Styles.MenuItem $indented>
-                  <Styles.RowLabel>Length</Styles.RowLabel>
+                  <Styles.RowLabel>{t('topBar.length')}</Styles.RowLabel>
                   <NumberField
-                    label="Volume average length"
+                    label={t('topBar.volumeMaLength')}
                     value={indicators.volumeMa.length}
                     min={SMA_MIN_LENGTH}
                     max={SMA_MAX_LENGTH}
@@ -408,9 +417,9 @@ export const TopBar = ({
               {indicators.rsi.visible && (
                 <>
                   <Styles.MenuItem $indented>
-                    <Styles.RowLabel>Length</Styles.RowLabel>
+                    <Styles.RowLabel>{t('topBar.length')}</Styles.RowLabel>
                     <NumberField
-                      label="Length"
+                      label={t('topBar.length')}
                       value={indicators.rsi.length}
                       min={RSI_MIN_LENGTH}
                       max={RSI_MAX_LENGTH}
@@ -423,32 +432,32 @@ export const TopBar = ({
                       checked={indicators.rsi.showMa}
                       onChange={(event) => setRsi({ showMa: event.target.checked })}
                     />
-                    <Styles.RowLabel>RSI moving average</Styles.RowLabel>
+                    <Styles.RowLabel>{t('topBar.rsiMa')}</Styles.RowLabel>
                   </Styles.MenuRow>
                 </>
               )}
-              <Styles.MenuSection>Moving averages</Styles.MenuSection>
+              <Styles.MenuSection>{t('topBar.movingAverages')}</Styles.MenuSection>
               {indicators.sma.map((item, index) => (
                 <Styles.SmaBlock key={item.id}>
                 <Styles.MenuItem>
                   <Styles.ColorDot
                     type="button"
-                    title="Color and width"
-                    aria-label={`Style of average ${index + 1}`}
+                    title={t('topBar.sma.style.title')}
+                    aria-label={t('topBar.sma.style.label', { number: index + 1 })}
                     aria-expanded={styleOpenId === item.id}
                     $color={item.color}
                     onClick={() => setStyleOpenId((current) => (current === item.id ? null : item.id))}
                   />
                   <Styles.TypeButton
                     type="button"
-                    title="Simple or exponential"
-                    aria-label={`Type of average ${index + 1}`}
+                    title={t('topBar.sma.type.title')}
+                    aria-label={t('topBar.sma.type.label', { number: index + 1 })}
                     onClick={() => setSma(indicators.sma.map((other) => (other.id === item.id ? toggleKind(other) : other)))}
                   >
                     {item.kind === 'ema' ? 'EMA' : 'SMA'}
                   </Styles.TypeButton>
                   <NumberField
-                    label={`Length of average ${index + 1}`}
+                    label={t('topBar.sma.length', { number: index + 1 })}
                     value={item.length}
                     min={SMA_MIN_LENGTH}
                     max={SMA_MAX_LENGTH}
@@ -456,8 +465,8 @@ export const TopBar = ({
                   />
                   <Styles.SmallButton
                     type="button"
-                    title="Remove"
-                    aria-label={`Remove average ${index + 1}`}
+                    title={t('topBar.sma.remove.title')}
+                    aria-label={t('topBar.sma.remove.label', { number: index + 1 })}
                     onClick={() => setSma(indicators.sma.filter((other) => other.id !== item.id))}
                   >
                     ×
@@ -470,7 +479,7 @@ export const TopBar = ({
                         <Styles.Swatch
                           key={color}
                           type="button"
-                          aria-label={`Color ${color} of average ${index + 1}`}
+                          aria-label={t('topBar.sma.color', { color, number: index + 1 })}
                           aria-pressed={item.color.toUpperCase() === color}
                           $color={color}
                           onClick={() => patchSma(item.id, { color })}
@@ -478,8 +487,8 @@ export const TopBar = ({
                       ))}
                       <Styles.ColorInput
                         type="color"
-                        title="Other color"
-                        aria-label={`Other color for average ${index + 1}`}
+                        title={t('topBar.sma.otherColor.title')}
+                        aria-label={t('topBar.sma.otherColor.label', { number: index + 1 })}
                         value={item.color}
                         onChange={(event) => patchSma(item.id, { color: event.target.value.toUpperCase() })}
                       />
@@ -489,7 +498,7 @@ export const TopBar = ({
                         <Styles.WidthButton
                           key={width}
                           type="button"
-                          aria-label={`Width ${width} of average ${index + 1}`}
+                          aria-label={t('topBar.sma.width', { width, number: index + 1 })}
                           aria-pressed={item.width === width}
                           onClick={() => patchSma(item.id, { width })}
                         >
@@ -502,7 +511,7 @@ export const TopBar = ({
                 </Styles.SmaBlock>
               ))}
               <Styles.AddButton type="button" disabled={indicators.sma.length >= MAX_SMAS} onClick={handleAddSma}>
-                Add moving average
+                {t('topBar.sma.add')}
               </Styles.AddButton>
               <StudiesPanel indicators={indicators} onIndicators={onIndicators} />
             </Styles.Menu>
@@ -510,40 +519,40 @@ export const TopBar = ({
         </Styles.MenuAnchor>
         <Styles.MenuAnchor>
           <Styles.Button ref={triggerRefs.chart} type="button" aria-expanded={openMenu === 'chart'} onClick={() => toggleMenu('chart')}>
-            Chart
+            {t('topBar.chart')}
           </Styles.Button>
           {openMenu === 'chart' && (
             <Styles.Menu ref={openMenuRef}>
-              <Styles.MenuSection $first>Type</Styles.MenuSection>
+              <Styles.MenuSection $first>{t('topBar.type')}</Styles.MenuSection>
               {CHART_TYPES.map(([type, label]) => (
                 <Styles.MenuRow key={type}>
                   <input type="radio" name="chart-type" checked={chart.type === type} onChange={() => onChart({ ...chart, type })} />
-                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
                 </Styles.MenuRow>
               ))}
-              <Styles.MenuSection>Price scale</Styles.MenuSection>
+              <Styles.MenuSection>{t('topBar.priceScale')}</Styles.MenuSection>
               {SCALE_MODES.map(([scale, label]) => (
                 <Styles.MenuRow key={scale}>
                   <input type="radio" name="chart-scale" checked={chart.scale === scale} onChange={() => onChart({ ...chart, scale })} />
-                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
                 </Styles.MenuRow>
               ))}
               <Styles.MenuRow>
                 <input type="checkbox" checked={chart.invert} onChange={(event) => onChart({ ...chart, invert: event.target.checked })} />
-                <Styles.RowLabel>Invert scale</Styles.RowLabel>
+                <Styles.RowLabel>{t('topBar.invertScale')}</Styles.RowLabel>
               </Styles.MenuRow>
-              <Styles.MenuSection>Cursor</Styles.MenuSection>
+              <Styles.MenuSection>{t('topBar.cursor')}</Styles.MenuSection>
               {CURSOR_MODES.map(([cursor, label]) => (
                 <Styles.MenuRow key={cursor}>
                   <input type="radio" name="chart-cursor" checked={chart.cursor === cursor} onChange={() => onChart({ ...chart, cursor })} />
-                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
                 </Styles.MenuRow>
               ))}
-              <Styles.MenuSection>Currency</Styles.MenuSection>
+              <Styles.MenuSection>{t('topBar.currency')}</Styles.MenuSection>
               {CURRENCIES.map(([currency, label]) => (
                 <Styles.MenuRow key={currency}>
                   <input type="radio" name="chart-currency" checked={chart.currency === currency} onChange={() => onChart({ ...chart, currency })} />
-                  <Styles.RowLabel>{label}</Styles.RowLabel>
+                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
                 </Styles.MenuRow>
               ))}
             </Styles.Menu>
@@ -551,7 +560,7 @@ export const TopBar = ({
         </Styles.MenuAnchor>
         <Styles.MenuAnchor>
           <Styles.Button ref={triggerRefs.config} type="button" aria-expanded={openMenu === 'config'} onClick={() => toggleMenu('config')}>
-            Settings
+            {t('topBar.settings')}
           </Styles.Button>
           {openMenu === 'config' && (
             <Styles.Menu ref={openMenuRef}>
@@ -559,13 +568,13 @@ export const TopBar = ({
               {onShareHoldings && (
                 <Styles.MenuRow>
                   <input type="checkbox" checked={shareHoldings} onChange={(event) => onShareHoldings(event.target.checked)} />
-                  <Styles.RowLabel>Share positions with the AI</Styles.RowLabel>
+                  <Styles.RowLabel>{t('topBar.sharePositions')}</Styles.RowLabel>
                 </Styles.MenuRow>
               )}
               {onTicker && (
                 <Styles.MenuRow>
                   <input type="checkbox" checked={ticker} onChange={(event) => onTicker(event.target.checked)} />
-                  <Styles.RowLabel>Market ticker</Styles.RowLabel>
+                  <Styles.RowLabel>{t('topBar.marketTicker')}</Styles.RowLabel>
                 </Styles.MenuRow>
               )}
               <StartAtLogin />
@@ -577,9 +586,10 @@ export const TopBar = ({
                     onShowShortcuts()
                   }}
                 >
-                  Keyboard shortcuts
+                  {t('topBar.shortcuts')}
                 </Styles.MenuAction>
               )}
+              <LanguagePanel choice={language} onChoose={onLanguage} />
               <TelegramPanel />
               <BackupPanel />
               <GooglePanel
@@ -621,7 +631,7 @@ export const TopBar = ({
           </Styles.Notices>
         )}
         {onReplay && (
-          <Styles.Button type="button" title="Replay" aria-label="Replay" aria-pressed={replaying} onClick={onReplay}>
+          <Styles.Button type="button" title={t('topBar.replay')} aria-label={t('topBar.replay')} aria-pressed={replaying} onClick={onReplay}>
             <ReplayIcon />
           </Styles.Button>
         )}
@@ -630,8 +640,8 @@ export const TopBar = ({
             <Styles.Button
               ref={triggerRefs.alerts}
               type="button"
-              title="Alerts"
-              aria-label={armedAlerts > 0 ? `Alerts, ${armedAlerts} armed` : 'Alerts'}
+              title={t('topBar.alerts')}
+              aria-label={armedAlerts > 0 ? t.plural('topBar.alertsArmed', armedAlerts) : t('topBar.alerts')}
               aria-expanded={openMenu === 'alerts'}
               onClick={() => toggleMenu('alerts')}
             >
@@ -646,19 +656,19 @@ export const TopBar = ({
           </Styles.MenuAnchor>
         )}
         {onOpenCalendar && (
-          <Styles.Button type="button" title="Earnings calendar" aria-label="Earnings calendar" onClick={onOpenCalendar}>
+          <Styles.Button type="button" title={t('topBar.calendar')} aria-label={t('topBar.calendar')} onClick={onOpenCalendar}>
             <CalendarIcon />
           </Styles.Button>
         )}
-        <Styles.Button type="button" title="Save image" aria-label="Save image" onClick={onScreenshot}>
+        <Styles.Button type="button" title={t('topBar.saveImage')} aria-label={t('topBar.saveImage')} onClick={onScreenshot}>
           <CameraIcon />
         </Styles.Button>
         <Styles.MenuAnchor ref={themeRef}>
           <Styles.Button
             ref={themeButtonRef}
             type="button"
-            title="Theme"
-            aria-label="Theme"
+            title={t('topBar.theme')}
+            aria-label={t('topBar.theme')}
             aria-haspopup="menu"
             aria-expanded={openMenu === 'theme'}
             onClick={() => toggleMenu('theme')}
@@ -666,7 +676,7 @@ export const TopBar = ({
             <PaletteIcon />
           </Styles.Button>
           {openMenu === 'theme' && (
-            <Styles.Menu $right role="menu" aria-label="Theme" onKeyDown={handleThemeKey}>
+            <Styles.Menu $right role="menu" aria-label={t('topBar.theme')} onKeyDown={handleThemeKey}>
               {THEME_OPTIONS.map((option, index) => (
                 <Styles.ThemeOption
                   key={option.name}
@@ -684,7 +694,7 @@ export const TopBar = ({
                     $chart={themes[option.name].chart.bg}
                     $accent={themes[option.name].ui.accent}
                   />
-                  {option.label}
+                  {t(option.label)}
                 </Styles.ThemeOption>
               ))}
             </Styles.Menu>
@@ -693,8 +703,8 @@ export const TopBar = ({
         {onToggleList && (
           <Styles.Button
             type="button"
-            title={listHidden ? 'Show watchlist (Alt+W)' : 'Hide watchlist (Alt+W)'}
-            aria-label={listHidden ? 'Show watchlist' : 'Hide watchlist'}
+            title={listHidden ? t('topBar.showList.title') : t('topBar.hideList.title')}
+            aria-label={listHidden ? t('topBar.showList.label') : t('topBar.hideList.label')}
             aria-pressed={!listHidden}
             onClick={onToggleList}
           >

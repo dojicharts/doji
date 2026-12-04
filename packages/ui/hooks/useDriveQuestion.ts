@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GoogleApi, GoogleStatus } from '../api/client'
 import { useDoji } from '../api/DojiContext'
+import type { Message } from '../i18n/message'
 
 const CHECK_MS = 60_000
 const PENDING_CHECK_MS = 10_000
 // While doji is at work with Drive, which can end in the question at any moment.
 const WORKING_CHECK_MS = 1_000
-const NOTICE = 'Google Drive differs. Choose in Settings.'
+const NOTICE: Message = { key: 'drive.differs' }
 
 // Settings on their way to or from Drive, or a return from Google being dealt with. Both end soon, unlike a sign-in that
 // waits for the person. doji opens in the middle of them after a sign-in.
@@ -22,11 +23,11 @@ const paceOf = (pending: boolean, working: boolean): number => {
 
 // A change that was not saved is told first, and Google Drive's question before whatever else there is to tell.
 export const shownNotice = (
-  notice: string | null,
+  notice: Message | null,
   unsaved: boolean,
-  question: string | null,
-  other: string | null,
-): string | null => (unsaved ? notice : (question ?? notice ?? other))
+  question: Message | null,
+  other: Message | null,
+): Message | null => (unsaved ? notice : (question ?? notice ?? other))
 
 // How Google Drive stands, for the top bar to show with its menus closed. Nothing syncs while its question waits: the
 // notice says so where the bar shows no account. It asks again whenever the settings are reloaded, and learns from

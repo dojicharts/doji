@@ -60,3 +60,9 @@ test('Should say when there is no sheet for the symbol', () => {
   setup(null, true)
   expect(screen.getByText('No company data for KO')).toBeTruthy()
 })
+
+test('Should write the company sheet in Spanish', () => {
+  renderWithTheme(<CompanyPanel symbol="KO" open profile={null} nextEarnings={null} onToggle={vi.fn()} />, { language: 'es' })
+  expect(screen.getByRole('button', { name: 'Ficha de la empresa KO' })).toBeTruthy()
+  expect(screen.getByText('No hay datos de la empresa de KO')).toBeTruthy()
+})

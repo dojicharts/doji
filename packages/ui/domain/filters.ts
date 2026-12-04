@@ -1,3 +1,4 @@
+import type { Translate } from '../../shared/i18n/translate'
 import { isSection } from '../../shared/listItems'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
 import type { Earnings, FilterCondition, FilterField, ListItem, ListSection, SavedFilter, SymbolInfo, SymbolList } from '../../shared/types'
@@ -5,16 +6,20 @@ import { daysUntil } from './earningsCalendar'
 
 export type FilterContext = { metrics: Record<string, SymbolMetrics>; earnings: Record<string, Earnings>; today: string }
 
-export const FILTER_FIELD_NAMES: Record<FilterField, { name: string; unit: string }> = {
-  change: { name: 'Change', unit: '%' },
-  rsi: { name: 'RSI 14', unit: '' },
-  fromHigh: { name: 'From 52-week high', unit: '%' },
-  relVolume: { name: 'Volume vs average', unit: '×' },
-  level: { name: 'Distance to nearest level', unit: '%' },
-  vsSma50: { name: 'vs SMA 50', unit: '%' },
-  vsSma200: { name: 'vs SMA 200', unit: '%' },
-  earningsDays: { name: 'Days to earnings', unit: '' },
+const FILTER_FIELD_UNITS: Record<FilterField, string> = {
+  change: '%',
+  rsi: '',
+  fromHigh: '%',
+  relVolume: '×',
+  level: '%',
+  vsSma50: '%',
+  vsSma200: '%',
+  earningsDays: '',
 }
+
+export const filterFieldName = (field: FilterField, t: Translate): string => t(`filter.fields.${field}`)
+
+export const filterOpName = (op: FilterCondition['op'], t: Translate): string => t(`filter.op.${op}`)
 
 export const METRIC_FIELDS: FilterField[] = ['change', 'rsi', 'fromHigh', 'relVolume', 'level', 'vsSma50', 'vsSma200']
 
@@ -69,7 +74,8 @@ export const allSymbols = (lists: SymbolList[]): SymbolInfo[] => {
   return [...seen.values()]
 }
 
-export const describeCondition = (condition: FilterCondition): string => {
-  const { name, unit } = FILTER_FIELD_NAMES[condition.field]
-  return `${name} ${condition.op} ${condition.value}${unit}`
-}
+export const describeCondition = (condition: FilterCondition, t: Translate): string =>
+  `${filterFieldName(condition.field, t)} ${filterOpName(condition.op, t)} ${condition.value}${FILTER_FIELD_UNITS[condition.field]}`
+
+export const describeConditions = (conditions: FilterCondition[], t: Translate): string =>
+  conditions.map((condition) => describeCondition(condition, t)).join(t('filter.and'))

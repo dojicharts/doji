@@ -23,7 +23,7 @@ const CARDS: [SignInResult, string, string, string][] = [
   ],
 ]
 
-const pageOf = (result: SignInResult) => googleReturnPage({ result, theme: 'doji', email: EMAIL })
+const pageOf = (result: SignInResult) => googleReturnPage({ result, theme: 'doji', email: EMAIL, language: 'en' })
 
 describe.each(CARDS)('the %s card', (result, title, text, colour) => {
   test('Should say what happened', () => {
@@ -47,7 +47,7 @@ describe.each(CARDS)('the %s card', (result, title, text, colour) => {
 
 test('Should tell to close the tab instead of linking back when asked', () => {
   CARDS.forEach(([result, title]) => {
-    const page = googleReturnPage({ result, theme: 'doji', email: EMAIL, linkBack: false })
+    const page = googleReturnPage({ result, theme: 'doji', email: EMAIL, language: 'en', linkBack: false })
     expect(page).toContain(`<h1>${title}</h1>`)
     expect(page).toContain('<p class="foot">You can close this tab.</p>')
     expect(page).not.toMatch(/<a |href=|Back to doji/)
@@ -97,7 +97,7 @@ test.each([
   ['midnight', 'dark'],
   ['light', 'light'],
 ] as const)('Should look like the %s theme', (theme, scheme) => {
-  const page = googleReturnPage({ result: 'offline', theme, email: null })
+  const page = googleReturnPage({ result: 'offline', theme, email: null, language: 'en' })
   variablesOf(theme).forEach((variable) => expect(page).toContain(variable))
   expect(page).toContain(`<meta name="color-scheme" content="${scheme}">`)
   expect(page).not.toContain('prefers-color-scheme')
@@ -105,7 +105,7 @@ test.each([
 })
 
 test('Should follow the system between the light and the doji theme when it knows of no theme', () => {
-  const page = googleReturnPage({ result: 'offline', theme: null, email: null })
+  const page = googleReturnPage({ result: 'offline', theme: null, email: null, language: 'en' })
   const [light, dark] = page.split('@media (prefers-color-scheme: dark)')
   variablesOf('light').forEach((variable) => expect(light).toContain(variable))
   variablesOf('doji').forEach((variable) => expect(dark).toContain(variable))
@@ -113,13 +113,13 @@ test('Should follow the system between the light and the doji theme when it know
 })
 
 test('Should write an email as text, whatever it holds', () => {
-  const page = googleReturnPage({ result: 'ok', theme: 'doji', email: `<img src=x>"'&@example.com` })
+  const page = googleReturnPage({ result: 'ok', theme: 'doji', email: `<img src=x>"'&@example.com`, language: 'en' })
   expect(page).toContain('<p>doji will keep your settings in your Drive as &lt;img src=x&gt;&quot;&#39;&amp;@example.com.</p>')
   expect(page).not.toContain('<img')
 })
 
 test('Should name no account on a success it knows no email of', () => {
-  const page = googleReturnPage({ result: 'ok', theme: 'doji', email: null })
+  const page = googleReturnPage({ result: 'ok', theme: 'doji', email: null, language: 'en' })
   expect(page).toContain('<p>doji will keep your settings in your Drive.</p>')
 })
 
@@ -157,4 +157,19 @@ test('Should give each result an address that holds nothing of Google', () => {
     '/oauth/google/done?result=offline',
     '/oauth/google/done?result=unavailable',
   ])
+})
+
+test('Should write the page in Spanish, with its language in the document', () => {
+  const page = googleReturnPage({ result: 'ok', theme: 'doji', email: EMAIL, language: 'es' })
+  expect(page).toContain('<html lang="es">')
+  expect(page).toContain('<h1>Has entrado en Google Drive</h1>')
+  expect(page).toContain(`<p>doji guardará tus ajustes en tu Drive como ${EMAIL}.</p>`)
+  expect(page).toContain('<a href="/">Volver a doji</a>')
+  expect(googleReturnPage({ result: 'denied', theme: 'doji', email: null, language: 'es', linkBack: false })).toContain(
+    '<p class="foot">Puedes cerrar esta pestaña.</p>',
+  )
+})
+
+test('Should say in English which language the document is in', () => {
+  expect(pageOf('denied')).toContain('<html lang="en">')
 })

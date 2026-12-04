@@ -48,3 +48,11 @@ test('Should fold again and keep the note', async () => {
   expect(screen.queryByRole('textbox', { name: 'Notes for KO' })).toBeNull()
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
 })
+
+test('Should write the notes in Spanish', async () => {
+  const user = userEvent.setup()
+  renderWithTheme(<NotesPanel symbol="KO" text="x" onChange={vi.fn()} />, { language: 'es' })
+  await user.click(screen.getByRole('button', { name: 'Notas de KO' }))
+  expect(screen.getByRole('img', { name: 'Tiene una nota' })).toBeTruthy()
+  expect(screen.getByPlaceholderText('Tesis, precio de entrada, plan…')).toBeTruthy()
+})

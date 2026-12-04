@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
 import type { GoogleStatus } from '../../api/client'
+import { LanguageProvider } from '../../i18n/LanguageContext'
 import { declared } from '../../test/styleRules'
 import { themes } from '../../theme/tokens'
 import { DriveChoice } from '.'
@@ -206,4 +207,18 @@ test('Should give the keyboard back to a window it came up over, and not to the 
   expect(document.activeElement).toBe(dialog())
   view.rerender(element(false))
   expect(document.activeElement).toBe(screen.getByRole('textbox'))
+})
+
+test('Should ask in Spanish, with the counts and the date in Spanish', () => {
+  render(
+    <ThemeProvider theme={themes.midnight}>
+      <LanguageProvider language="es">
+        <DriveChoice email="ana@example.com" choice={CHOICE} onClose={vi.fn()} told={vi.fn()} api={fakeApi()} />
+      </LanguageProvider>
+    </ThemeProvider>,
+  )
+  expect(screen.getByRole('dialog', { name: '¿Qué ajustes quieres conservar?' })).toBeTruthy()
+  expect(screen.getByText(/^3 listas, 24 símbolos, 41 dibujos · 29 nov 2026/)).toBeTruthy()
+  expect(screen.getByText('1 lista, 1 símbolo, 1 dibujo')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Cerrar sesión en este ordenador' })).toBeTruthy()
 })

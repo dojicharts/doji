@@ -1,14 +1,10 @@
 import { isSection } from '../../shared/listItems'
+import type { Translate } from '../../shared/i18n/translate'
 import type { FlagColor, ListItem, ListSection } from '../../shared/types'
 
-export const FLAG_NAMES: Record<FlagColor, string> = {
-  red: 'Red',
-  orange: 'Orange',
-  yellow: 'Yellow',
-  green: 'Green',
-  blue: 'Blue',
-  purple: 'Purple',
-}
+export const flagName = (color: FlagColor, t: Translate): string => t(`flags.${color}`)
+
+export const flagTitle = (color: FlagColor, t: Translate): string => t(`flags.named.${color}`)
 
 export const onlyFlagged = (items: ListItem[], flags: Record<string, FlagColor>): ListItem[] => {
   const kept: ListItem[] = []

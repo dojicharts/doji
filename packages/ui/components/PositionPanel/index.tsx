@@ -5,6 +5,7 @@ import { displaySymbol } from '../../../shared/symbols'
 import type { Holding } from '../../../shared/types'
 import { formatPercent, formatPrice } from '../../chart/format'
 import { formatMoney, holdingGain } from '../../domain/holdings'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type PositionPanelProps = {
@@ -18,6 +19,7 @@ type PositionPanelProps = {
 const textOf = (value: number | undefined): string => (value === undefined ? '' : String(value))
 
 export const PositionPanel = ({ symbol, holding, price, currency, onChange }: PositionPanelProps) => {
+  const t = useT()
   const theme = useTheme()
   const [open, setOpen] = useState(false)
   const [shares, setShares] = useState(() => textOf(holding?.quantity))
@@ -45,11 +47,11 @@ export const PositionPanel = ({ symbol, holding, price, currency, onChange }: Po
     <Styles.Panel>
       <Styles.Toggle
         type="button"
-        aria-label={`Position in ${displaySymbol(symbol)}`}
+        aria-label={t('position.toggle', { symbol: displaySymbol(symbol) })}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <Styles.Label>Position</Styles.Label>
+        <Styles.Label>{t('position.title')}</Styles.Label>
         {holding && <Styles.Muted>{`${holding.quantity} @ ${formatPrice(holding.price, symbol)}`}</Styles.Muted>}
         {gain && (
           <Styles.Gain $color={gain.value < 0 ? theme.ui.down : theme.ui.up}>
@@ -61,13 +63,13 @@ export const PositionPanel = ({ symbol, holding, price, currency, onChange }: Po
       {open && (
         <Styles.Form onSubmit={handleSubmit}>
           <Styles.Field>
-            Shares
-            <Styles.Input aria-label="Shares" type="number" min="0" step="any" value={shares} onChange={(event) => setShares(event.target.value)} onBlur={save} />
+            {t('position.shares')}
+            <Styles.Input aria-label={t('position.shares')} type="number" min="0" step="any" value={shares} onChange={(event) => setShares(event.target.value)} onBlur={save} />
           </Styles.Field>
           <Styles.Field>
-            Average price
+            {t('position.average')}
             <Styles.Input
-              aria-label="Average price"
+              aria-label={t('position.average')}
               type="number"
               min="0"
               step="any"
@@ -78,7 +80,7 @@ export const PositionPanel = ({ symbol, holding, price, currency, onChange }: Po
           </Styles.Field>
           {holding && (
             <Styles.Remove type="button" onClick={() => onChange(null)}>
-              Remove position
+              {t('position.remove')}
             </Styles.Remove>
           )}
           <button type="submit" hidden aria-hidden="true" />

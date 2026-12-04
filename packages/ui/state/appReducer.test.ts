@@ -203,6 +203,12 @@ test('Should change theme, timeframe and indicators', () => {
   expect([out.theme, out.timeframe, out.indicators]).toEqual(['light', 'W', indicators])
 })
 
+test('Should change the language, or keep the same state when it is the same', () => {
+  expect(appReducer(base, { type: 'setLanguage', language: 'es' }).language).toBe('es')
+  expect(appReducer({ ...base, language: 'es' }, { type: 'setLanguage', language: 'system' }).language).toBe('system')
+  expect(appReducer(base, { type: 'setLanguage', language: 'system' })).toBe(base)
+})
+
 test('Should change the chart settings', () => {
   const chart = { type: 'line', scale: 'log', invert: true, cursor: 'magnet', currency: 'EUR' } as const
   expect(appReducer(base, { type: 'setChart', chart }).chart).toEqual(chart)

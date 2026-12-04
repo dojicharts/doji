@@ -94,7 +94,7 @@ test('Should say that alerts fired, so the saved state can be read again, but no
   expect(onFired).toHaveBeenCalledTimes(1)
 })
 
-const desktop: DesktopApi = { startAtLogin: { get: async () => false, set: async (on) => on } }
+const desktop: DesktopApi = { startAtLogin: { get: async () => false, set: async (on) => on }, menuTexts: async () => undefined }
 
 const inApp = ({ children }: { children: ReactNode }) => <DojiProvider value={{ ...createHttpClient(), desktop }}>{children}</DojiProvider>
 

@@ -1,9 +1,14 @@
 import { act, renderHook } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { type AppState, DEFAULT_STATE, type StateProblem } from '../../shared/types'
+import { type Message, said } from '../i18n/message'
 import type { SaveResult } from './stateSync'
 import { useAppState } from './useAppState'
+
+const en = translator('en')
+const noticeText = (message: Message | null): string | null => said(en, message)
 
 type Reply = 'ok' | 'conflict' | 'failed' | 'unreadable'
 
@@ -57,7 +62,7 @@ afterEach(() => {
 test('Should load the saved state', async () => {
   const { result } = await mount()
   expect(result.current.state).toEqual(DEFAULT_STATE)
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should save a change 300 ms later with the revision it loaded', async () => {
@@ -95,7 +100,7 @@ test('Should reload the state and say so when another tab saved first', async ()
   await wait(300)
   expect(result.current.state?.symbol).toBe('KO')
   expect(result.current.state?.theme).toBe('doji')
-  expect(result.current.notice).toBe('The settings changed in another tab and were reloaded')
+  expect(noticeText(result.current.notice)).toBe('The settings changed in another tab and were reloaded')
   expect(result.current.unsaved).toBe(true)
 })
 
@@ -117,12 +122,12 @@ test('Should warn when a save fails, retry, and clear the warning once saved', a
   box.reply = 'failed'
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect(result.current.notice).toBe('Could not save your changes')
+  expect(noticeText(result.current.notice)).toBe('Could not save your changes')
   expect(result.current.unsaved).toBe(true)
   box.reply = 'ok'
   await wait(5000)
   expect(puts).toHaveLength(2)
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
   expect(result.current.unsaved).toBe(false)
 })
 
@@ -134,7 +139,7 @@ test('Should pick up what another tab saved when this one becomes visible again'
     await vi.advanceTimersByTimeAsync(0)
   })
   expect(result.current.state?.symbol).toBe('MSFT')
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should not reload over a change that is still unsaved', async () => {
@@ -202,7 +207,7 @@ test('Should pick up within five seconds what was saved from outside while the t
   expect(result.current.state?.symbol).toBe('AAPL')
   await wait(1_000)
   expect(result.current.state?.symbol).toBe('MSFT')
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should pick up at once what the server saved when asked to look again', async () => {
@@ -252,7 +257,7 @@ test('Should ignore a check that answers with an older revision than the one jus
   act(() => result.current.dispatch({ type: 'setSymbol', symbol: 'MSFT' }))
   await wait(300)
   expect(box.server.symbol).toBe('MSFT')
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should not save settings it only picked up when newer ones arrive before React is done with them', async () => {
@@ -273,13 +278,13 @@ test('Should not save settings it only picked up when newer ones arrive before R
   await wait(1_000)
   expect(result.current.state?.symbol).toBe('NVDA')
   expect(puts).toEqual([])
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 const DRIVE_NOTICE = 'Your settings were replaced by the copy in Google Drive.'
 const RELOADED_NOTICE = 'The settings changed in another tab and were reloaded'
 
-type Why = { text: string; rev: number } | null
+type Why = { message: Message; rev: number } | null
 
 const withReason = (whyReloaded: (rev: number, since: number, refused: boolean) => Promise<Why>) => {
   const setup = makeApi()
@@ -288,9 +293,10 @@ const withReason = (whyReloaded: (rev: number, since: number, refused: boolean) 
 
 const UNSAVED_NOTICE = 'Replaced by Google Drive. Last change not saved.'
 
-const driveReplaced = (replacedRev: number) => async (rev: number, since: number, refused: boolean) => {
+const driveReplaced = (replacedRev: number) => async (rev: number, since: number, refused: boolean): Promise<Why> => {
   if (replacedRev <= since || replacedRev > rev) return null
-  return { text: refused ? UNSAVED_NOTICE : DRIVE_NOTICE, rev: replacedRev }
+  const key = refused ? 'reload.copy.refused' : 'reload.copy.seen'
+  return { message: { key } satisfies Message, rev: replacedRev }
 }
 
 const openedOn = async (rev: number, setup = withReason(driveReplaced(5))) => {
@@ -302,13 +308,13 @@ test('Should say on opening that the settings were replaced by the copy in Googl
   const setup = withReason(driveReplaced(5))
   const { result } = await openedOn(5, setup)
   expect(setup.api.whyReloaded).toHaveBeenCalledWith(5, 4, false)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
   expect(result.current.unsaved).toBe(false)
 })
 
 test('Should say nothing on opening when Google Drive did not just replace the settings', async () => {
   const { result } = await openedOn(6)
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should say on opening that Google Drive replaced the settings this browser last saw, even after another save', async () => {
@@ -317,24 +323,24 @@ test('Should say on opening that Google Drive replaced the settings this browser
   const setup = withReason(driveReplaced(5))
   const { result } = await openedOn(7, setup)
   expect(setup.api.whyReloaded).toHaveBeenCalledWith(7, 3, false)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
 })
 
 test('Should not repeat on opening a replacement this browser already saw', async () => {
   const first = await openedOn(5)
   first.unmount()
   const again = await openedOn(5)
-  expect(again.result.current.notice).toBe(null)
+  expect(noticeText(again.result.current.notice)).toBe(null)
   again.unmount()
   const later = await openedOn(8)
-  expect(later.result.current.notice).toBe(null)
+  expect(noticeText(later.result.current.notice)).toBe(null)
 })
 
 test('Should say it on opening when the revisions started again since this browser last looked', async () => {
   const first = await openedOn(40)
   first.unmount()
   const { result } = await openedOn(5)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
 })
 
 test('Should still say it on opening when the app loads twice, as it does while it is being developed', async () => {
@@ -345,7 +351,7 @@ test('Should still say it on opening when the app loads twice, as it does while 
   const { result } = renderHook(() => useAppState(setup.api), { wrapper: StrictMode })
   await wait(0)
   expect(setup.api.getState).toHaveBeenCalledTimes(2)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
 })
 
 test('Should open as usual where the browser keeps nothing', async () => {
@@ -357,17 +363,17 @@ test('Should open as usual where the browser keeps nothing', async () => {
   })
   const { result } = await openedOn(5)
   expect(result.current.state?.rev).toBe(5)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
 })
 
 test('Should say when the settings it picks up were replaced by the copy in Google Drive', async () => {
   const setup = withReason(driveReplaced(5))
   const { result, box } = await mount(setup)
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
   box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 5 }
   await wait(5_000)
   expect(result.current.state?.symbol).toBe('MSFT')
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
   expect(result.current.unsaved).toBe(false)
 })
 
@@ -375,7 +381,7 @@ test('Should say that Google Drive replaced the settings when a save landed on t
   const { result, box } = await mount(withReason(driveReplaced(5)))
   box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 6 }
   await wait(5_000)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
 })
 
 test('Should say it when a save collides with a change made on top of the copy of Google Drive', async () => {
@@ -384,7 +390,7 @@ test('Should say it when a save collides with a change made on top of the copy o
   box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 6 }
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect(result.current.notice).toBe(UNSAVED_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(UNSAVED_NOTICE)
 })
 
 test('Should say that Google Drive replaced the settings and the last change was not saved when a save collides', async () => {
@@ -394,7 +400,7 @@ test('Should say that Google Drive replaced the settings and the last change was
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
   expect(result.current.state?.symbol).toBe('KO')
-  expect(result.current.notice).toBe(UNSAVED_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(UNSAVED_NOTICE)
   expect(result.current.unsaved).toBe(true)
 })
 
@@ -403,7 +409,7 @@ const slowReason = () => {
   const setup = withReason(() => new Promise<Why>((done) => (answer = done)))
   const arrive = () =>
     act(async () => {
-      answer({ text: UNSAVED_NOTICE, rev: 9 })
+      answer({ message: { key: 'reload.copy.refused' }, rev: 9 })
       await vi.advanceTimersByTimeAsync(0)
     })
   return { setup, arrive }
@@ -423,7 +429,7 @@ test.each([
   act(() => result.current.dispatch({ type: 'setTimeframe', timeframe: 'W' }))
   await wait(300)
   await arrive()
-  expect(result.current.notice).toBe(notice)
+  expect(noticeText(result.current.notice)).toBe(notice)
 })
 
 test('Should keep naming another tab when Google Drive had nothing to do with the reload', async () => {
@@ -432,7 +438,7 @@ test('Should keep naming another tab when Google Drive had nothing to do with th
   box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 9 }
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect(result.current.notice).toBe(RELOADED_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(RELOADED_NOTICE)
 })
 
 test('Should reload as before when it cannot find out why', async () => {
@@ -443,7 +449,7 @@ test('Should reload as before when it cannot find out why', async () => {
   box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 5 }
   await wait(5_000)
   expect(result.current.state?.symbol).toBe('MSFT')
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should not bring up an old reason after the settings were reloaded again', async () => {
@@ -461,10 +467,10 @@ test('Should not bring up an old reason after the settings were reloaded again',
   box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 6 }
   await wait(5_000)
   await act(async () => {
-    answer({ text: DRIVE_NOTICE, rev: 5 })
+    answer({ message: { key: 'reload.copy.seen' }, rev: 5 })
     await vi.advanceTimersByTimeAsync(0)
   })
-  expect(result.current.notice).toBe(null)
+  expect(noticeText(result.current.notice)).toBe(null)
 })
 
 test('Should put aside a notice that only informs, and tell of a later replacement', async () => {
@@ -473,11 +479,11 @@ test('Should put aside a notice that only informs, and tell of a later replaceme
   box.server = { ...DEFAULT_STATE, symbol: 'MSFT', rev: 5 }
   await wait(5_000)
   act(() => result.current.dismissNews())
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
   setup.api.whyReloaded.mockImplementation(driveReplaced(8))
   box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 8 }
   await wait(5_000)
-  expect(result.current.notice).toBe(DRIVE_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(DRIVE_NOTICE)
 })
 
 test('Should put aside the reason of a reload still on its way when it only informs', async () => {
@@ -485,7 +491,7 @@ test('Should put aside the reason of a reload still on its way when it only info
   const { result } = await mount(setup)
   act(() => result.current.dismissNews())
   await arrive()
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
 })
 
 test('Should still tell why a change was not saved when the reason arrives after news were put aside', async () => {
@@ -497,7 +503,7 @@ test('Should still tell why a change was not saved when the reason arrives after
   await wait(300)
   act(() => result.current.dismissNews())
   await arrive()
-  expect(result.current.notice).toBe(UNSAVED_NOTICE)
+  expect(noticeText(result.current.notice)).toBe(UNSAVED_NOTICE)
 })
 
 test('Should keep the notice of a change not saved when asked to put news aside', async () => {
@@ -506,7 +512,7 @@ test('Should keep the notice of a change not saved when asked to put news aside'
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
   act(() => result.current.dismissNews())
-  expect(result.current.notice).toBe('Could not save your changes')
+  expect(noticeText(result.current.notice)).toBe('Could not save your changes')
 })
 
 test('Should take away the notice of a change lost to Google Drive once the news are seen, and keep any other not saved', async () => {
@@ -515,18 +521,18 @@ test('Should take away the notice of a change lost to Google Drive once the news
   lost.box.server = { ...DEFAULT_STATE, symbol: 'KO', rev: 8 }
   act(() => lost.result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect([lost.result.current.notice, lost.result.current.unsaved]).toEqual([UNSAVED_NOTICE, true])
+  expect([noticeText(lost.result.current.notice), lost.result.current.unsaved]).toEqual([UNSAVED_NOTICE, true])
   act(() => lost.result.current.dismissNews())
-  expect(lost.result.current.notice).toBe(UNSAVED_NOTICE)
+  expect(noticeText(lost.result.current.notice)).toBe(UNSAVED_NOTICE)
   act(() => lost.result.current.dismissNews(true))
-  expect(lost.result.current.notice).toBeNull()
+  expect(noticeText(lost.result.current.notice)).toBeNull()
   lost.unmount()
   const failed = await mount()
   failed.box.reply = 'failed'
   act(() => failed.result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
   act(() => failed.result.current.dismissNews(true))
-  expect(failed.result.current.notice).toBe('Could not save your changes')
+  expect(noticeText(failed.result.current.notice)).toBe('Could not save your changes')
 })
 
 test('Should report a reload by Google Drive as news, live only when it happens with the page open', async () => {
@@ -569,7 +575,7 @@ test('Should mark the notice as one from Google Drive', async () => {
   box.reply = 'failed'
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect([result.current.notice, result.current.noticeFromDrive]).toEqual(['Could not save your changes', false])
+  expect([noticeText(result.current.notice), result.current.noticeFromDrive]).toEqual(['Could not save your changes', false])
 })
 
 test('Should report a change of Drive though a later save has had its say before the reason arrives', async () => {
@@ -580,7 +586,7 @@ test('Should report a change of Drive though a later save has had its say before
   act(() => result.current.dispatch({ type: 'setTimeframe', timeframe: 'W' }))
   await wait(300)
   await arrive()
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
   expect(result.current.driveReload).toMatchObject({ rev: 9, live: true })
 })
 
@@ -703,13 +709,13 @@ test('Should say in an open page that nothing is saved while the settings cannot
   const { result, box } = await mount()
   box.problem = PROBLEM
   await wait(5000)
-  expect([result.current.notice, result.current.unsaved]).toEqual([UNREADABLE, true])
+  expect([noticeText(result.current.notice), result.current.unsaved]).toEqual([UNREADABLE, true])
   expect(result.current.problem).toBeNull()
   act(() => result.current.dismissNews())
-  expect(result.current.notice).toBe(UNREADABLE)
+  expect(noticeText(result.current.notice)).toBe(UNREADABLE)
   box.problem = null
   await wait(5000)
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
 })
 
 test('Should leave another notice alone when a look at the settings works', async () => {
@@ -719,7 +725,7 @@ test('Should leave another notice alone when a look at the settings works', asyn
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
   await wait(5000)
-  expect(result.current.notice).toBe('The settings changed in another tab and were reloaded')
+  expect(noticeText(result.current.notice)).toBe('The settings changed in another tab and were reloaded')
 })
 
 test('Should say that nothing is saved when a save finds settings that cannot be read, until one works', async () => {
@@ -727,10 +733,10 @@ test('Should say that nothing is saved when a save finds settings that cannot be
   box.reply = 'unreadable'
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect([result.current.notice, result.current.unsaved]).toEqual([UNREADABLE, true])
+  expect([noticeText(result.current.notice), result.current.unsaved]).toEqual([UNREADABLE, true])
   box.reply = 'ok'
   await wait(5000)
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
   expect(box.server.theme).toBe('light')
 })
 
@@ -740,7 +746,7 @@ test('Should say that nothing is saved when the settings cannot be read after a 
   box.problem = PROBLEM
   act(() => result.current.dispatch({ type: 'setTheme', theme: 'light' }))
   await wait(300)
-  expect([result.current.notice, result.current.unsaved]).toEqual([UNREADABLE, true])
+  expect([noticeText(result.current.notice), result.current.unsaved]).toEqual([UNREADABLE, true])
 })
 
 // As after starting over, once doji restarts before anything else is saved.
@@ -794,5 +800,5 @@ test('Should say that the change is not saved when saving it at once fails, and 
     saved = await result.current.saveNow()
   })
   expect(saved).toBe(false)
-  expect(result.current.notice).toBe('Could not save your changes')
+  expect(noticeText(result.current.notice)).toBe('Could not save your changes')
 })

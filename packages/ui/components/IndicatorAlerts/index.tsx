@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { indicatorLabel } from '../../../shared/indicatorAlerts'
 import { displaySymbol } from '../../../shared/symbols'
 import type { IndicatorAlert, IndicatorAlertKind, SmaConfig } from '../../../shared/types'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type Draft = Omit<IndicatorAlert, 'id'>
@@ -15,17 +16,14 @@ type IndicatorAlertsProps = {
   onRemove: (id: string) => void
 }
 
-const CONDITIONS: [IndicatorAlertKind, string][] = [
-  ['rsi', 'RSI 14 crosses'],
-  ['average', 'Price crosses average'],
-  ['move', 'Day move beyond %'],
-]
+const CONDITIONS: IndicatorAlertKind[] = ['rsi', 'average', 'move']
 
 const DEFAULT_VALUES: Record<IndicatorAlertKind, string> = { rsi: '30', average: '0', move: '3' }
 
 const averageName = (config: SmaConfig): string => `${config.kind === 'ema' ? 'EMA' : 'SMA'} ${config.length}`
 
 export const IndicatorAlerts = ({ symbol, alerts, averages, onAdd, onArm, onRemove }: IndicatorAlertsProps) => {
+  const t = useT()
   const [kind, setKind] = useState<IndicatorAlertKind>('rsi')
   const [value, setValue] = useState(DEFAULT_VALUES.rsi)
   const [averageId, setAverageId] = useState(averages[0]?.id ?? '')
@@ -47,9 +45,9 @@ export const IndicatorAlerts = ({ symbol, alerts, averages, onAdd, onArm, onRemo
 
   return (
     <Styles.Panel>
-      <Styles.Title>{`Alerts for ${displaySymbol(symbol)}`}</Styles.Title>
+      <Styles.Title>{t('indicatorAlerts.title', { symbol: displaySymbol(symbol) })}</Styles.Title>
       {alerts.length === 0 ? (
-        <Styles.Note>{`No alerts for ${displaySymbol(symbol)} yet`}</Styles.Note>
+        <Styles.Note>{t('indicatorAlerts.empty', { symbol: displaySymbol(symbol) })}</Styles.Note>
       ) : (
         <Styles.List>
           {alerts.map((alert) => {
@@ -60,7 +58,12 @@ export const IndicatorAlerts = ({ symbol, alerts, averages, onAdd, onArm, onRemo
                   <input type="checkbox" checked={alert.armed} onChange={(event) => onArm(alert.id, event.target.checked)} />
                   {label}
                 </Styles.ItemLabel>
-                <Styles.Remove type="button" aria-label={`Remove alert ${label}`} title="Remove alert" onClick={() => onRemove(alert.id)}>
+                <Styles.Remove
+                  type="button"
+                  aria-label={t('indicatorAlerts.remove', { label })}
+                  title={t('indicatorAlerts.removeTitle')}
+                  onClick={() => onRemove(alert.id)}
+                >
                   ×
                 </Styles.Remove>
               </Styles.Item>
@@ -69,15 +72,15 @@ export const IndicatorAlerts = ({ symbol, alerts, averages, onAdd, onArm, onRemo
         </Styles.List>
       )}
       <Styles.Form onSubmit={handleSubmit}>
-        <Styles.Select aria-label="Condition" value={kind} onChange={(event) => choose(event.target.value as IndicatorAlertKind)}>
-          {CONDITIONS.map(([option, label]) => (
+        <Styles.ConditionSelect aria-label={t('indicatorAlerts.condition')} value={kind} onChange={(event) => choose(event.target.value as IndicatorAlertKind)}>
+          {CONDITIONS.map((option) => (
             <option key={option} value={option}>
-              {label}
+              {t(`indicatorAlerts.${option}`)}
             </option>
           ))}
-        </Styles.Select>
+        </Styles.ConditionSelect>
         {needsAverage && averages.length > 0 && (
-          <Styles.Select aria-label="Average" value={chosenAverage} onChange={(event) => setAverageId(event.target.value)}>
+          <Styles.Select aria-label={t('indicatorAlerts.averageField')} value={chosenAverage} onChange={(event) => setAverageId(event.target.value)}>
             {averages.map((average) => (
               <option key={average.id} value={average.id}>
                 {averageName(average)}
@@ -86,12 +89,19 @@ export const IndicatorAlerts = ({ symbol, alerts, averages, onAdd, onArm, onRemo
           </Styles.Select>
         )}
         {!needsAverage && (
-          <Styles.Input aria-label="Value" type="number" min="0" step="any" value={value} onChange={(event) => setValue(event.target.value)} />
+          <Styles.Input
+            aria-label={t('indicatorAlerts.value')}
+            type="number"
+            min="0"
+            step="any"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
         )}
         <Styles.Add type="submit" disabled={!ready}>
-          Add alert
+          {t('indicatorAlerts.add')}
         </Styles.Add>
-        {needsAverage && averages.length === 0 && <Styles.Note>Add a moving average first</Styles.Note>}
+        {needsAverage && averages.length === 0 && <Styles.Note>{t('indicatorAlerts.addAverageFirst')}</Styles.Note>}
       </Styles.Form>
     </Styles.Panel>
   )

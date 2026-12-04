@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../shared/i18n/translate'
 import { type ThemeUi, themeUi } from '../../shared/themeUi'
 import type { ThemeName } from '../../shared/types'
 
@@ -111,10 +112,10 @@ export const themes: Record<ThemeName, Theme> = {
   },
 }
 
-export const THEME_OPTIONS: { name: ThemeName; label: string }[] = [
-  { name: 'doji', label: 'Doji' },
-  { name: 'midnight', label: 'Midnight' },
-  { name: 'light', label: 'Light' },
+export const THEME_OPTIONS: { name: ThemeName; label: MessageKey }[] = [
+  { name: 'doji', label: 'theme.doji' },
+  { name: 'midnight', label: 'theme.midnight' },
+  { name: 'light', label: 'theme.light' },
 ]
 
 export const LINE_COLORS = ['#2962FF', '#F23645', '#089981', '#FF9800', '#9C27B0', '#00BCD4', '#FDD835', '#787B86', '#FFFFFF']

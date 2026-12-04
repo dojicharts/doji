@@ -43,3 +43,8 @@ test('Should say any other thing the same way', () => {
   renderWithTheme(<NoticeToast text="Your settings were replaced." onDismiss={vi.fn()} />)
   expect(screen.getByRole('status').textContent).toBe('Your settings were replaced.OK')
 })
+
+test('Should announce who signed in in Spanish', () => {
+  renderWithTheme(<SignedInToast email="ana@example.com" onDismiss={vi.fn()} />, { language: 'es' })
+  expect(screen.getByRole('status').textContent).toBe('Has entrado como ana@example.com. doji guardará tus ajustes en tu Drive.OK')
+})

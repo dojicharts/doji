@@ -1,5 +1,6 @@
 import type { Logical } from 'lightweight-charts'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Translate } from '../../shared/i18n/translate'
 import type { Drawing, DrawingKind, LineLook, PaneId, Timeframe } from '../../shared/types'
 import { kindOf, withLook } from '../domain/lineLooks'
 import { newId } from '../domain/newId'
@@ -37,6 +38,7 @@ type UseDrawingArgs = {
   levelLook: LineLook
   handleFill: string
   priceBasis: string
+  t: Translate
   locked?: boolean
 }
 
@@ -46,7 +48,7 @@ const DEFAULT_WIDTH = 2
 const notNull = <T>(value: T | null): value is T => value !== null
 
 export const useDrawing = (args: UseDrawingArgs) => {
-  const { handles, symbol, lines, timeframe, rsiVisible, tool, onLinesChange, handleFill, locked } = args
+  const { handles, symbol, lines, timeframe, rsiVisible, tool, onLinesChange, handleFill, locked, t } = args
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const latest = useRef(args)
   const draftRef = useRef<Draft | null>(null)
@@ -91,7 +93,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
       const drafted = draft && draft.pane === pane ? [draftDrawing(draft, style)].map((shape) => withLook(shape, lookFor(kindOf(shape)))) : []
       return [...saved, ...drafted]
         .map((drawing) =>
-          viewOf(drawing, geometry, drawing.id === selectedRef.current || drawing.id === DRAFT_ID, current.symbol, current.tones),
+          viewOf(drawing, geometry, drawing.id === selectedRef.current || drawing.id === DRAFT_ID, current.t, current.symbol, current.tones),
         )
         .filter(notNull)
     }
@@ -107,7 +109,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
       const bars = timeIndex.dateToIndex(measuring.p2.date) - timeIndex.dateToIndex(measuring.p1.date)
       const reading = readMeasure(measuring.p1, measuring.p2, bars)
       const color = reading.change >= 0 ? current.measureColors.up : current.measureColors.down
-      return { from, to, color, lines: measureLines(reading, current.symbol) }
+      return { from, to, color, lines: measureLines(reading, current.symbol, current.t) }
     }
 
     const measure = (pane: PaneId): PaneBox | null => {
@@ -144,6 +146,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
       onToolDone: () => latest.current.onToolDone(),
       newId,
       priceBasis: () => latest.current.priceBasis,
+      newNoteText: () => latest.current.t('chart.newNote'),
       lookFor,
       levels: () => latest.current.levels,
       levelLook: () => latest.current.levelLook,
@@ -195,7 +198,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
 
   useEffect(() => {
     tools.redraw()
-  }, [tools, lines, timeframe, rsiVisible, handleFill, handles, selectedId])
+  }, [tools, lines, timeframe, rsiVisible, handleFill, handles, selectedId, t])
 
   useEffect(() => {
     if (locked) tools.controller.select(null)

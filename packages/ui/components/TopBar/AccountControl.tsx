@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import { type DriveLook, initialOf } from '../../domain/driveLook'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type AccountControlProps = {
@@ -18,30 +19,33 @@ const CloudIcon = () => (
 
 // The end of the top bar: the offer to sign in, or who is signed in and how Google Drive stands. One button whatever it
 // shows, so that the keyboard stays on it as that changes.
-export const AccountControl = ({ look, email, expanded, onToggle, ref }: AccountControlProps) => (
-  <Styles.AccountButton
-    ref={ref}
-    type="button"
-    $signIn={look.look === 'signIn'}
-    aria-label={look.label}
-    title={look.label}
-    aria-expanded={expanded}
-    onClick={onToggle}
-    // Where a window that closes puts the keyboard back.
-    data-account-control
-  >
-    {look.look === 'signIn' && (
-      <>
-        <CloudIcon />
-        <Styles.SignInLabel>Sign in</Styles.SignInLabel>
-      </>
-    )}
-    {look.look === 'signingIn' && <Styles.Ring />}
-    {look.look === 'account' && email && look.mark && (
-      <Styles.Avatar>
-        {initialOf(email)}
-        <Styles.Mark $kind={look.mark} data-mark={look.mark} />
-      </Styles.Avatar>
-    )}
-  </Styles.AccountButton>
-)
+export const AccountControl = ({ look, email, expanded, onToggle, ref }: AccountControlProps) => {
+  const t = useT()
+  return (
+    <Styles.AccountButton
+      ref={ref}
+      type="button"
+      $signIn={look.look === 'signIn'}
+      aria-label={look.label}
+      title={look.label}
+      aria-expanded={expanded}
+      onClick={onToggle}
+      // Where a window that closes puts the keyboard back.
+      data-account-control
+    >
+      {look.look === 'signIn' && (
+        <>
+          <CloudIcon />
+          <Styles.SignInLabel>{t('account.signIn')}</Styles.SignInLabel>
+        </>
+      )}
+      {look.look === 'signingIn' && <Styles.Ring />}
+      {look.look === 'account' && email && look.mark && (
+        <Styles.Avatar>
+          {initialOf(email)}
+          <Styles.Mark $kind={look.mark} data-mark={look.mark} />
+        </Styles.Avatar>
+      )}
+    </Styles.AccountButton>
+  )
+}

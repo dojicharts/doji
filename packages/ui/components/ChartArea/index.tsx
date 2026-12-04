@@ -3,6 +3,7 @@ import { displaySymbol } from '../../../shared/symbols'
 import type { ChartSettings, Drawing, DrawingKind, History, Indicators, LineLook, Timeframe, Holding } from '../../../shared/types'
 import { ChartView } from '../../chart/ChartView'
 import type { LivePrice } from '../../domain/liveBar'
+import { useT } from '../../i18n/LanguageContext'
 import type { Tool } from '../../state/appReducer'
 import * as Styles from '../../styles'
 
@@ -63,24 +64,25 @@ export const ChartArea = ({
   inEuros = false,
   locked = false,
 }: ChartAreaProps) => {
+  const t = useT()
   const [lastShown, setLastShown] = useState<History | null>(hasBars(history) ? history : null)
   const loading = status === 'loading'
   const shown = hasBars(history) ? history : loading ? lastShown : null
 
   if (hasBars(history) && history !== lastShown) setLastShown(history)
 
-  if (loading && !shown) return <Styles.Message>Loading…</Styles.Message>
+  if (loading && !shown) return <Styles.Message>{t('chart.loading')}</Styles.Message>
 
   if (errorCode === 'not_found' || (history && history.bars.length === 0)) {
-    return <Styles.Message>No data for {displaySymbol(symbol)}</Styles.Message>
+    return <Styles.Message>{t('chart.noData', { symbol: displaySymbol(symbol) })}</Styles.Message>
   }
 
   if (!shown) {
     return (
       <Styles.Message>
-        Could not load the data
+        {t('chart.loadFailed')}
         <Styles.ActionButton type="button" onClick={onRetry}>
-          Retry
+          {t('chart.retry')}
         </Styles.ActionButton>
       </Styles.Message>
     )
@@ -109,7 +111,7 @@ export const ChartArea = ({
         inEuros={inEuros}
         locked={locked}
       />
-      {loading && <Styles.Veil role="status">{`Loading ${displaySymbol(symbol)}…`}</Styles.Veil>}
+      {loading && <Styles.Veil role="status">{t('chart.loadingSymbol', { symbol: displaySymbol(symbol) })}</Styles.Veil>}
     </>
   )
 }

@@ -3,6 +3,7 @@ import { useTheme } from 'styled-components'
 import type { TickerItem } from '../../../shared/ticker'
 import type { Quote } from '../../../shared/types'
 import { formatPercent, formatPrice } from '../../chart/format'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type MarketTickerProps = {
@@ -18,7 +19,6 @@ type MarketTickerProps = {
 type MarketProps = { item: TickerItem; quote: Quote | undefined; active: boolean; onPick: (symbol: string) => void }
 
 const MISSING = '—'
-const LABEL = 'Market ticker'
 
 const EditIcon = () => (
   <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -28,13 +28,14 @@ const EditIcon = () => (
 
 const Market = ({ item, quote, active, onPick }: MarketProps) => {
   const theme = useTheme()
+  const t = useT()
   const price = quote ? formatPrice(quote.price, item.symbol) : MISSING
   const change = quote ? formatPercent(quote.changePercent) : ''
   const color = quote && quote.change < 0 ? theme.ui.down : theme.ui.up
   return (
     <Styles.Market
       type="button"
-      title={`Open the ${item.name} chart`}
+      title={t('ticker.open', { name: item.name })}
       aria-label={[item.name, price, change].filter(Boolean).join(' ')}
       aria-current={active ? 'true' : undefined}
       $active={active}
@@ -48,47 +49,48 @@ const Market = ({ item, quote, active, onPick }: MarketProps) => {
 }
 
 export const MarketTicker = ({ items, quotes, active, onPick, onAdd, onRemove, onHide }: MarketTickerProps) => {
+  const t = useT()
   const [editing, setEditing] = useState(false)
 
   if (editing) {
     return (
-      <Styles.Strip aria-label={LABEL}>
+      <Styles.Strip aria-label={t('ticker.label')}>
         <Styles.Markets>
           {items.map((item) => (
             <Styles.Chip key={item.symbol}>
               <Styles.Name>{item.name}</Styles.Name>
-              <Styles.Remove type="button" aria-label={`Remove ${item.name} from the ticker`} onClick={() => onRemove(item.symbol)}>
+              <Styles.Remove type="button" aria-label={t('ticker.remove', { name: item.name })} onClick={() => onRemove(item.symbol)}>
                 ×
               </Styles.Remove>
             </Styles.Chip>
           ))}
         </Styles.Markets>
         <Styles.Action type="button" onClick={onAdd}>
-          Add to ticker
+          {t('ticker.add')}
         </Styles.Action>
         <Styles.Action type="button" onClick={onHide}>
-          Hide ticker
+          {t('ticker.hide')}
         </Styles.Action>
         <Styles.Action type="button" $strong onClick={() => setEditing(false)}>
-          Done
+          {t('ticker.done')}
         </Styles.Action>
       </Styles.Strip>
     )
   }
 
   return (
-    <Styles.Strip aria-label={LABEL}>
+    <Styles.Strip aria-label={t('ticker.label')}>
       <Styles.Markets>
         {items.map((item) => (
           <Market key={item.symbol} item={item} quote={quotes[item.symbol]} active={item.symbol === active} onPick={onPick} />
         ))}
         {items.length === 0 && (
           <Styles.Action type="button" onClick={onAdd}>
-            Add to ticker
+            {t('ticker.add')}
           </Styles.Action>
         )}
       </Styles.Markets>
-      <Styles.Edit type="button" aria-label="Edit ticker" title="Edit ticker" onClick={() => setEditing(true)}>
+      <Styles.Edit type="button" aria-label={t('ticker.edit')} title={t('ticker.edit')} onClick={() => setEditing(true)}>
         <EditIcon />
       </Styles.Edit>
     </Styles.Strip>

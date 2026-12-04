@@ -35,3 +35,16 @@ test('Should offer to pause while playing', () => {
   renderWithTheme(<ReplayBar replay={{ status: 'on', cutoff: '2026-06-10', playing: true, speed: 3 }} {...handlers()} />)
   expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy()
 })
+
+test('Should speak Spanish and write the replayed date with its month in Spanish', () => {
+  renderWithTheme(
+    <ReplayBar
+      replay={{ status: 'on', cutoff: '2026-12-04', playing: false, speed: 1 }}
+      {...handlers()}
+    />,
+    { language: 'es' },
+  )
+  expect(screen.getByText('Repitiendo el 4 dic 2026')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Salir de la repetición' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Reproducir' })).toBeTruthy()
+})

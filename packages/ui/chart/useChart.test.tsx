@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
 import type { IChartApi } from 'lightweight-charts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Language } from '../../shared/i18n/languages'
 import { DEFAULT_STATE, type History } from '../../shared/types'
+import { LanguageProvider } from '../i18n/LanguageContext'
 import { themes } from '../theme/tokens'
 import { createViewStore } from './savedViews'
 import { useChart } from './useChart'
@@ -16,6 +18,7 @@ const fakeChart = () => {
   let moved: (param: object) => void = () => undefined
   let drawn = 1
   let heights: number[] = []
+  const applied: object[] = []
   const panes: {
     moveTo: () => void
     paneIndex: () => number
@@ -60,7 +63,9 @@ const fakeChart = () => {
       return { width: 100, height: PANE_HEIGHT }
     },
     priceScale: () => scale,
-    applyOptions: () => undefined,
+    applyOptions: (options: object) => {
+      applied.push(options)
+    },
     removeSeries: () => undefined,
     remove: () => undefined,
     subscribeCrosshairMove: (listener: (param: object) => void) => {
@@ -71,6 +76,7 @@ const fakeChart = () => {
   }
   return {
     chart: chart as unknown as IChartApi,
+    applied,
     move: () => moved({}),
     draw: () => {
       drawn = panes.length
@@ -193,4 +199,25 @@ test('Should move the RSI and MACD legends with their panes as the line between 
   flushFrames()
   resized(element(1))
   expect([0, 1, 2].map((index) => observed.get(element(index)))).toEqual([1, 1, 1])
+})
+
+test('Should give the time axis the locale of the language and change it with the language', () => {
+  const { chart, applied } = fakeChart()
+  fake.create = () => chart
+  const container = document.createElement('div')
+  const views = createViewStore(null)
+  let language: Language = 'en'
+  const { rerender } = renderHook(
+    () => {
+      const value = useChart({ history, timeframe: 'D', theme: themes.midnight, settings: DEFAULT_STATE.chart, indicators, views })
+      value.containerRef.current = container
+      return value
+    },
+    { wrapper: ({ children }) => <LanguageProvider language={language}>{children}</LanguageProvider> },
+  )
+  const locales = () => applied.map((options) => (options as { localization?: { locale: string } }).localization?.locale)
+  expect(locales().at(-1)).toBe('en-US')
+  language = 'es'
+  rerender()
+  expect(locales().at(-1)).toBe('es-ES')
 })

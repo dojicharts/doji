@@ -27,3 +27,12 @@ test('Should go to the date written', async () => {
   await user.type(field, '{Enter}')
   expect(handlers.onGoTo).toHaveBeenCalledWith('2024-03-15')
 })
+
+test('Should name the spans in Spanish', async () => {
+  const handlers = { onRange: vi.fn(), onGoTo: vi.fn() }
+  renderWithTheme(<RangeBar {...handlers} />, { language: 'es' })
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['1M', '3M', '6M', 'YTD', '1A', '5A', 'Todo'])
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Mostrar 1 año' }))
+  expect(handlers.onRange).toHaveBeenCalledWith('1Y')
+  expect(screen.getByLabelText('Ir a la fecha')).toBeTruthy()
+})

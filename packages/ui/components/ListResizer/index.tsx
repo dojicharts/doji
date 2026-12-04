@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { LIST_MIN_WIDTH } from '../../../shared/limits'
 import { clampListWidth, listMaxWidth } from '../../../shared/listWidth'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type ListResizerProps = {
@@ -14,6 +15,7 @@ type Grip = { x: number; width: number }
 const KEY_STEP = 16
 
 export const ListResizer = ({ width, extraColumns = 0, onResize }: ListResizerProps) => {
+  const t = useT()
   const [grip, setGrip] = useState<Grip | null>(null)
   const latest = useRef(onResize)
 
@@ -52,11 +54,11 @@ export const ListResizer = ({ width, extraColumns = 0, onResize }: ListResizerPr
         role="separator"
         tabIndex={0}
         aria-orientation="vertical"
-        aria-label="Watchlist width"
+        aria-label={t('list.widthLabel')}
         aria-valuemin={LIST_MIN_WIDTH}
         aria-valuemax={listMaxWidth(extraColumns)}
         aria-valuenow={width}
-        title="Drag to resize the watchlist"
+        title={t('list.widthHint')}
         $active={grip !== null}
         onPointerDown={handleDown}
         onKeyDown={handleKey}

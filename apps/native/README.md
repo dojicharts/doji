@@ -125,6 +125,7 @@ Limitaciones conocidas, sin incidencia propia:
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
 - En Windows, las notificaciones salen con el nombre de doji solo si está instalado con el instalador (su acceso directo del menú Inicio le da a Windows el identificador de la app). El `.exe` compilado a mano las manda desde `target\release` como «Windows PowerShell», y copiado a otra carpeta no las enseña. Falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
 - El aviso de Telegram una sola vez entre varios ordenadores con Drive no llega a la app: Rust lo manda directamente, así que con la misma alerta en otro ordenador con Drive el aviso puede llegar dos veces.
+- Con el idioma en español, el texto de las notificaciones de alertas del sistema sigue en inglés, igual que los menús que macOS pone a la app por defecto (Edit, Window…); el menú de la bandeja y «Quit doji» sí cambian de idioma.
 - Con la ventana abierta hay dos conexiones con Yahoo: la de la página, para enseñar los precios, y la de Rust, para las alertas.
 - Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q y «Quit doji» esperan.
 - Las claves no están en el llavero del sistema.

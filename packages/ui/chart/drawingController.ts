@@ -24,6 +24,7 @@ export type ControllerDeps = {
   onToolDone: () => void
   newId: () => string
   priceBasis: () => string
+  newNoteText: () => string
   lookFor: (kind: DrawingKind) => LineLook
   levels?: () => number[]
   levelLook?: () => LineLook
@@ -60,7 +61,6 @@ const POSITION_RISK = 40
 const REWARD_TO_RISK = 2
 
 const RELEASE_DISTANCE = 5
-const NEW_NOTE = 'Text'
 const IDLE: Mode = { kind: 'idle' }
 
 const samePoint = (a: LinePoint, b: LinePoint): boolean => a.date === b.date && a.value === b.value
@@ -257,7 +257,7 @@ export const createDrawingController = (deps: ControllerDeps): DrawingController
   const placeNote = (pane: PaneId, xy: XY): boolean => {
     const at = pointAt(pane, xy)
     if (!at) return false
-    add(styled('note', pane, (base) => ({ ...base, kind: 'note', p1: at, text: NEW_NOTE })))
+    add(styled('note', pane, (base) => ({ ...base, kind: 'note', p1: at, text: deps.newNoteText() })))
     return true
   }
 

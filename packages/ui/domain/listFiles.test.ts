@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import type { SymbolList } from '../../shared/types'
 import { exportFileName, findSymbols, importedItems, listFile, listNameFromFile, listToCsv, listToTradingView, parseListFile } from './listFiles'
+
+const t = translator('en')
 
 const list: SymbolList = {
   id: 'l',
@@ -16,7 +19,7 @@ const list: SymbolList = {
 
 describe('parseListFile', () => {
   test('Should read a TradingView export with its sections and exchanges', () => {
-    expect(parseListFile('tech.txt', '###US large,NASDAQ:AAPL,NYSE:BRK.B,###Spain,BME:SAN')).toEqual([
+    expect(parseListFile('tech.txt', '###US large,NASDAQ:AAPL,NYSE:BRK.B,###Spain,BME:SAN', t)).toEqual([
       { kind: 'section', title: 'US large' },
       { kind: 'symbol', text: 'NASDAQ:AAPL', candidates: ['AAPL'] },
       { kind: 'symbol', text: 'NYSE:BRK.B', candidates: ['BRK-B'] },
@@ -26,12 +29,12 @@ describe('parseListFile', () => {
   })
 
   test('Should also read one symbol per line', () => {
-    expect(parseListFile('list.txt', 'AAPL\r\n\r\nMSFT\n').map((entry) => (entry.kind === 'symbol' ? entry.text : entry.title))).toEqual(['AAPL', 'MSFT'])
+    expect(parseListFile('list.txt', 'AAPL\r\n\r\nMSFT\n', t).map((entry) => (entry.kind === 'symbol' ? entry.text : entry.title))).toEqual(['AAPL', 'MSFT'])
   })
 
   test('Should read a CSV with a header, taking the symbol and section columns wherever they are', () => {
     const text = 'Name,Symbol,Section\nApple,AAPL,Tech\nMicrosoft,MSFT,Tech\nCoca-Cola,KO,\nRepsol,"BME:REP","Spain"\n'
-    expect(parseListFile('mine.CSV', text)).toEqual([
+    expect(parseListFile('mine.CSV', text, t)).toEqual([
       { kind: 'symbol', text: 'KO', candidates: ['KO'] },
       { kind: 'section', title: 'Tech' },
       { kind: 'symbol', text: 'AAPL', candidates: ['AAPL'] },
@@ -42,22 +45,22 @@ describe('parseListFile', () => {
   })
 
   test('Should read a CSV without a header as symbols and an optional section', () => {
-    expect(parseListFile('a.csv', 'AAPL;Tech\nKO;Food\n').map((entry) => (entry.kind === 'symbol' ? entry.text : `#${entry.title}`))).toEqual([
+    expect(parseListFile('a.csv', 'AAPL;Tech\nKO;Food\n', t).map((entry) => (entry.kind === 'symbol' ? entry.text : `#${entry.title}`))).toEqual([
       '#Tech',
       'AAPL',
       '#Food',
       'KO',
     ])
-    expect(parseListFile('a.csv', 'AAPL\nKO\n').map((entry) => (entry.kind === 'symbol' ? entry.text : entry.title))).toEqual(['AAPL', 'KO'])
+    expect(parseListFile('a.csv', 'AAPL\nKO\n', t).map((entry) => (entry.kind === 'symbol' ? entry.text : entry.title))).toEqual(['AAPL', 'KO'])
   })
 
   test('Should read quoted cells with commas and doubled quotes', () => {
-    const [entry] = parseListFile('a.csv', 'Symbol,Name\n"AAPL","Apple, ""Inc."""\n')
+    const [entry] = parseListFile('a.csv', 'Symbol,Name\n"AAPL","Apple, ""Inc."""\n', t)
     expect(entry).toEqual({ kind: 'symbol', text: 'AAPL', candidates: ['AAPL'] })
   })
 
   test('Should keep text that is not a symbol so it can be reported as not found', () => {
-    expect(parseListFile('a.txt', 'AAPL,not a symbol')).toEqual([
+    expect(parseListFile('a.txt', 'AAPL,not a symbol', t)).toEqual([
       { kind: 'symbol', text: 'AAPL', candidates: ['AAPL'] },
       { kind: 'symbol', text: 'not a symbol', candidates: [] },
     ])
@@ -66,7 +69,7 @@ describe('parseListFile', () => {
 
 describe('importedItems', () => {
   test('Should keep the sections and the symbols found, once each, and list the rest as not found', () => {
-    const entries = parseListFile('a.txt', '###Tech,NASDAQ:AAPL,ZZZZ,AAPL,###Empty,,')
+    const entries = parseListFile('a.txt', '###Tech,NASDAQ:AAPL,ZZZZ,AAPL,###Empty,,', t)
     const apple = { symbol: 'AAPL', name: 'Apple Inc.', exchange: 'NASDAQ' }
     let next = 0
     const result = importedItems(entries, [apple, null, apple], () => `id-${(next += 1)}`)
@@ -77,7 +80,7 @@ describe('importedItems', () => {
 
 describe('findSymbols', () => {
   test('Should check the symbols in batches, skip text that cannot be a symbol and report the progress', async () => {
-    const entries = parseListFile('a.txt', ['###S', 'not a symbol', ...Array.from({ length: 30 }, (_, index) => `S${index}`)].join(','))
+    const entries = parseListFile('a.txt', ['###S', 'not a symbol', ...Array.from({ length: 30 }, (_, index) => `S${index}`)].join(','), t)
     const asked: string[][][] = []
     const progress: number[] = []
     const resolve = async (groups: string[][]) => {
@@ -108,7 +111,7 @@ describe('listToCsv', () => {
   })
 
   test('Should read back what it writes', () => {
-    const entries = parseListFile('back.csv', listToCsv(list))
+    const entries = parseListFile('back.csv', listToCsv(list), t)
     expect(entries.map((entry) => (entry.kind === 'symbol' ? entry.text : `#${entry.title}`))).toEqual(['#US, large', 'AAPL', 'BRK-B', '#Spain', 'SAN.MC'])
   })
 })
@@ -121,12 +124,18 @@ describe('listToTradingView', () => {
 
 describe('file names', () => {
   test('Should name the import after the file and the export after the list', () => {
-    expect(listNameFromFile('Dividendos 2026.txt')).toBe('Dividendos 2026')
-    expect(listNameFromFile('.csv')).toBe('Imported list')
-    expect(listNameFromFile(`${'x'.repeat(60)}.csv`)).toHaveLength(40)
+    expect(listNameFromFile('Dividendos 2026.txt', t)).toBe('Dividendos 2026')
+    expect(listNameFromFile('.csv', t)).toBe('Imported list')
+    expect(listNameFromFile('.csv', translator('es'))).toBe('Lista importada')
+    expect(listNameFromFile(`${'x'.repeat(60)}.csv`, t)).toHaveLength(40)
     expect(exportFileName(list, 'csv')).toBe('Tech - -Big-.csv')
     expect(exportFileName({ ...list, name: '///' }, 'tradingview')).toBe('watchlist.txt')
   })
+})
+
+test('Should name a section the file leaves without a name in the language of the interface', () => {
+  expect(parseListFile('a.txt', '###,AAPL', t)[0]).toEqual({ kind: 'section', title: 'Section' })
+  expect(parseListFile('a.txt', '###,AAPL', translator('es'))[0]).toEqual({ kind: 'section', title: 'Sección' })
 })
 
 describe('listFile', () => {
@@ -140,19 +149,19 @@ describe('edge cases', () => {
   const texts = (entries: ReturnType<typeof parseListFile>) => entries.map((entry) => (entry.kind === 'symbol' ? entry.text : `#${entry.title}`))
 
   test('Should pick the separator of a CSV without counting the ones inside quotes', () => {
-    expect(texts(parseListFile('l.csv', 'AAPL,"Tech; growth; income"\nKO,Staples\n'))).toEqual(['#Tech; growth; income', 'AAPL', '#Staples', 'KO'])
-    expect(texts(parseListFile('l.csv', 'AAPL;"Tech, US"\nKO;Staples\n'))).toEqual(['#Tech, US', 'AAPL', '#Staples', 'KO'])
+    expect(texts(parseListFile('l.csv', 'AAPL,"Tech; growth; income"\nKO,Staples\n', t))).toEqual(['#Tech; growth; income', 'AAPL', '#Staples', 'KO'])
+    expect(texts(parseListFile('l.csv', 'AAPL;"Tech, US"\nKO;Staples\n', t))).toEqual(['#Tech, US', 'AAPL', '#Staples', 'KO'])
   })
 
   test('Should keep the symbols without a section out of the section before them', () => {
-    expect(texts(parseListFile('l.csv', 'Symbol,Section\nAAPL,Tech\nKO,\nMSFT,Tech\n'))).toEqual(['KO', '#Tech', 'AAPL', 'MSFT'])
+    expect(texts(parseListFile('l.csv', 'Symbol,Section\nAAPL,Tech\nKO,\nMSFT,Tech\n', t))).toEqual(['KO', '#Tech', 'AAPL', 'MSFT'])
   })
 
   test('Should write text that a spreadsheet would run as a formula as plain text, and read it back the same', () => {
     const risky: SymbolList = { id: 'r', name: 'r', items: [{ kind: 'section', id: 's', title: '=1+1' }, { symbol: 'AAPL', name: '@Apple', exchange: 'NASDAQ' }] }
     const csv = listToCsv(risky)
     expect(csv).toBe("Symbol,Name,Exchange,Section\nAAPL,'@Apple,NASDAQ,'=1+1\n")
-    expect(texts(parseListFile('r.csv', csv))).toEqual(['#=1+1', 'AAPL'])
+    expect(texts(parseListFile('r.csv', csv, t))).toEqual(['#=1+1', 'AAPL'])
   })
 
   test('Should keep line breaks out of the section titles written for TradingView', () => {

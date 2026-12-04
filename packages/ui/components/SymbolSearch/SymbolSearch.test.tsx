@@ -232,3 +232,10 @@ test('Should start with the character typed on the chart, keep typing after it a
   await user.keyboard('{Enter}')
   await waitFor(() => expect(onPick).toHaveBeenCalledWith(apple))
 })
+
+test('Should write the search in Spanish', () => {
+  renderWithTheme(<SymbolSearch search={async () => []} onPick={vi.fn()} onClose={vi.fn()} />, { language: 'es' })
+  expect(screen.getByRole('dialog', { name: 'Búsqueda de símbolos' })).toBeTruthy()
+  expect(screen.getByPlaceholderText('Busca un símbolo o una empresa')).toBeTruthy()
+  expect(screen.getByText('Escribe un símbolo o el nombre de una empresa')).toBeTruthy()
+})

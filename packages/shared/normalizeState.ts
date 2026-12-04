@@ -1,3 +1,4 @@
+import { isLanguageChoice } from './i18n/languages'
 import { toListIcon } from './listIcon'
 import {
   BAND_MAX_MULTIPLIER,
@@ -442,6 +443,7 @@ export const normalizeState = (raw: unknown): AppState => {
     version: 1,
     rev: rev !== null && Number.isInteger(rev) && rev >= 1 ? rev : 1,
     theme: toTheme(source.theme),
+    language: isLanguageChoice(source.language) ? source.language : DEFAULT_STATE.language,
     symbol: asText(source.symbol) ?? DEFAULT_STATE.symbol,
     timeframe: asTimeframe(source.timeframe) ?? DEFAULT_STATE.timeframe,
     watchlists,
