@@ -24,3 +24,11 @@ test('Should build for Windows one installer that needs no admin rights and inst
   expect(config.bundle.windows.nsis.installMode).toBe('currentUser')
   expect(config.bundle.windows.webviewInstallMode.type).toBe('downloadBootstrapper')
 })
+
+test('Should build for Linux an AppImage, a deb and an rpm', async () => {
+  const config = JSON.parse(await readFile(resolve(SRC_TAURI, 'tauri.linux.conf.json'), 'utf8')) as {
+    bundle: { active: boolean; targets: string[] }
+  }
+  expect(config.bundle.active).toBe(true)
+  expect([...config.bundle.targets].sort()).toEqual(['appimage', 'deb', 'rpm'])
+})
