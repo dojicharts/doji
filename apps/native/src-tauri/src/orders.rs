@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::alerts::Alerts;
 use crate::{closing, login, window};
@@ -10,6 +10,7 @@ pub enum Order {
     Quit,
     Prices(Vec<(String, f64)>),
     Login(bool),
+    SignIn,
 }
 
 impl Order {
@@ -19,6 +20,7 @@ impl Order {
             "close" => Order::Close,
             "show" => Order::Show,
             "quit" => Order::Quit,
+            "google" => Order::SignIn,
             "login" => match words.next()? {
                 "on" => Order::Login(true),
                 "off" => Order::Login(false),
@@ -56,6 +58,9 @@ fn run(app: &AppHandle, order: Order) {
         Order::Show => window::show(app),
         Order::Quit => closing::begin(app),
         Order::Prices(prices) => app.state::<Alerts>().judge_prices(&prices),
+        Order::SignIn => {
+            let _ = app.emit_to("main", "doji:test-sign-in", ());
+        }
         Order::Login(on) => match login::set(app, on) {
             Ok(now) => println!("start at login: {}", if now { "on" } else { "off" }),
             Err(error) => println!("start at login failed: {}", error.message()),
@@ -83,6 +88,12 @@ mod tests {
         assert_eq!(Order::parse("close"), Some(Order::Close));
         assert_eq!(Order::parse("  show \n"), Some(Order::Show));
         assert_eq!(Order::parse("quit"), Some(Order::Quit));
+    }
+
+    #[test]
+    fn should_parse_the_google_order() {
+        assert_eq!(Order::parse("google"), Some(Order::SignIn));
+        assert_eq!(Order::parse("google now"), None);
     }
 
     #[test]

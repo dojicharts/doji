@@ -16,7 +16,9 @@
         { "url": "https://api.telegram.org/*" },
         { "url": "https://api.twelvedata.com/*" },
         { "url": "https://www.alphavantage.co/*" },
-        { "url": "https://finnhub.io/*" }
+        { "url": "https://finnhub.io/*" },
+        { "url": "https://oauth2.googleapis.com/*" },
+        { "url": "https://www.googleapis.com/*" }
       ]
     },
     "websocket:default"

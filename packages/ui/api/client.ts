@@ -115,7 +115,10 @@ export type EarningsCalendarAnswer = CalendarAnswer
 
 export type WatchMetricsAnswer = { metrics: Record<string, SymbolMetrics>; pending: number }
 
-export type DesktopApi = { startAtLogin: { get: () => Promise<boolean>; set: (on: boolean) => Promise<boolean> } }
+export type DesktopApi = {
+  startAtLogin: { get: () => Promise<boolean>; set: (on: boolean) => Promise<boolean> }
+  onGoogleReturn?: (hear: () => void) => () => void
+}
 
 export type DojiClient = {
   getState: () => Promise<AppState>

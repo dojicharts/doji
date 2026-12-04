@@ -19,6 +19,20 @@ export const useArrival = (api?: Pick<GoogleApi, 'arrival'>) => {
       .catch(() => undefined)
   }, [google])
 
+  const onGoogleReturn = doji.desktop?.onGoogleReturn
+  useEffect(
+    () =>
+      onGoogleReturn?.(() => {
+        google
+          .arrival()
+          .then((answer) => {
+            if (answer.email) setEmail(answer.email)
+          })
+          .catch(() => undefined)
+      }),
+    [onGoogleReturn, google],
+  )
+
   const dismiss = useCallback(() => setEmail(null), [])
 
   // What the app learns of Google Drive: once signed out, there is nothing left to say.

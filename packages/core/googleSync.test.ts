@@ -130,7 +130,7 @@ const fakeAuth = (google: Google, clock: { at: number }) => {
   let exchange: () => Promise<void> = async () => undefined
   let refreshing: () => Promise<void> = async () => undefined
   const auth: GoogleAuth = {
-    start: () => (pending = 'https://accounts.example/sign-in?state=s1'),
+    start: async () => (pending = 'https://accounts.example/sign-in?state=s1'),
     pendingUrl: () => pending,
     cancel: () => {
       pending = null

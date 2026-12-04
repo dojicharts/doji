@@ -221,6 +221,38 @@ test('Should send the Google sign-in back to the address it is given', async () 
   expect(new URL(signIn.body.url).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4790/oauth/google')
 })
 
+test('Should send Google back to the address the platform opens for each sign-in', async () => {
+  let port = 5000
+  const closed: string[] = []
+  const googleReturn = {
+    open: async () => `http://127.0.0.1:${(port += 1)}/oauth/google`,
+    close: () => void closed.push('closed'),
+  }
+  const { ask } = makeDoji({ google: { client: { id: 'client', secret: 'secret' }, urls: googleUrlsFrom({}) } }, { googleReturn })
+  const first = (await ask('POST', '/api/google/sign-in')) as { body: { url: string } }
+  expect(new URL(first.body.url).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:5001/oauth/google')
+  const second = (await ask('POST', '/api/google/sign-in')) as { body: { url: string } }
+  expect(new URL(second.body.url).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:5002/oauth/google')
+  expect(closed).toEqual([])
+  await ask('DELETE', '/api/google/sign-in')
+  expect(closed).toEqual(['closed'])
+})
+
+test('Should offer no way back on the return page when the platform answers the return', async () => {
+  const googleReturn = { open: async () => 'http://127.0.0.1:5001/oauth/google', close: () => undefined }
+  const app = makeDoji({}, { googleReturn })
+  const page = await app.doji.returnPage('denied')
+  expect(page).toContain('You can close this tab.')
+  expect(page).not.toContain('href=')
+  const web = makeDoji()
+  expect(await web.doji.returnPage('denied')).toContain('<a href="/">Back to doji</a>')
+})
+
+test('Should refuse to start a sign-in with no address to come back to', async () => {
+  const { ask } = makeDoji({ google: { client: { id: 'client', secret: 'secret' }, urls: googleUrlsFrom({}) } })
+  expect(await ask('POST', '/api/google/sign-in')).toMatchObject({ status: 409, body: { error: 'not_configured' } })
+})
+
 test('Should show the page Google returns to in the theme of doji, asking nothing of the network', async () => {
   const { doji, ask, asked, sockets } = makeDoji()
   await ask('PUT', '/api/state', { ...DEFAULT_STATE, theme: 'light' })

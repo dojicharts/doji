@@ -8,6 +8,7 @@ import type { PendingWork } from '../pendingWork'
 import { createTauriAlertWatch } from './alertWatch'
 import { createWindowClock } from './clock'
 import { createTauriFiles } from './files'
+import { createTauriGoogleReturn } from './googleReturn'
 import { createTauriSecrets } from './secrets'
 import { createTauriSocket } from './socket'
 import { createTauriYahooSession } from './yahooSession'
@@ -32,5 +33,6 @@ export const createTauriPorts = (work: PendingWork): Ports => {
     clock: createWindowClock(),
     openYahooSession: createTauriYahooSession(http),
     alertWatch: createTauriAlertWatch(invoke, listen),
+    googleReturn: createTauriGoogleReturn(invoke),
   }
 }

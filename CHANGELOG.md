@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- En la app de escritorio ya puedes entrar con Google: se abre tu navegador, y al terminar doji vuelve delante con tu configuración guardada en tu Google Drive, como en el navegador.
 - La app de escritorio sigue en la barra de menús (Mac) o en la bandeja del sistema (Windows y Linux) al cerrar la ventana y sigue vigilando tus alertas: avisa con una notificación del sistema y por Telegram aunque la ventana esté cerrada.
 - En "Settings", "Open doji when the computer starts" abre la app al encender el ordenador, sin ventana, y abrirla otra vez enseña la que ya estaba en marcha.
 - Al importar una configuración desde "Settings", doji enseña antes qué trae y qué hay ahora, avisa de lo que no puede leer y no acepta la copia de la configuración guardada de un doji más nuevo; con eso puedes pasar a la app de escritorio lo que tenías en el doji del repositorio.

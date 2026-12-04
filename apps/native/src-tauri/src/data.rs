@@ -116,6 +116,7 @@ pub struct Launch {
     data_dir: Option<String>,
     offline: bool,
     test_hooks: bool,
+    google_api: Option<String>,
 }
 
 fn system_name(os: &str) -> Result<&'static str, FileError> {
@@ -125,6 +126,13 @@ fn system_name(os: &str) -> Result<&'static str, FileError> {
         "linux" => Ok("linux"),
         other => Err(FileError::refused(format!("doji does not run on {other}"))),
     }
+}
+
+pub fn test_google_api(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let on = var("DOJI_TEST_HOOKS").as_deref() == Some("1");
+    var("DOJI_GOOGLE_API")
+        .map(|api| api.trim_end_matches('/').to_string())
+        .filter(|api| on && !api.is_empty())
 }
 
 pub fn launch_from(
@@ -143,6 +151,7 @@ pub fn launch_from(
         data_dir: filled("DOJI_DATA_DIR"),
         offline: filled("DOJI_OFFLINE").is_some(),
         test_hooks: var("DOJI_TEST_HOOKS").as_deref() == Some("1"),
+        google_api: test_google_api(&var),
     })
 }
 
@@ -654,7 +663,8 @@ mod tests {
                 "env": { "XDG_DATA_HOME": "/share" },
                 "dataDir": "/tmp/doji",
                 "offline": true,
-                "testHooks": true
+                "testHooks": true,
+                "googleApi": null
             })
         );
     }
@@ -669,6 +679,47 @@ mod tests {
         assert_eq!(
             kind_of(launch_from("freebsd", Path::new("/home/ana"), |_| None)),
             "refused"
+        );
+    }
+
+    #[test]
+    fn should_only_honour_the_google_address_with_test_hooks() {
+        let vars = |hooks: Option<&'static str>, api: &'static str| {
+            move |name: &str| match name {
+                "DOJI_TEST_HOOKS" => hooks.map(str::to_string),
+                "DOJI_GOOGLE_API" => Some(api.to_string()),
+                _ => None,
+            }
+        };
+        assert_eq!(
+            test_google_api(vars(Some("1"), "http://127.0.0.1:5000/")),
+            Some("http://127.0.0.1:5000".to_string())
+        );
+        assert_eq!(test_google_api(vars(None, "http://127.0.0.1:5000")), None);
+        assert_eq!(
+            test_google_api(vars(Some("0"), "http://127.0.0.1:5000")),
+            None
+        );
+        assert_eq!(test_google_api(vars(Some("1"), "")), None);
+        let launch = launch_from(
+            "macos",
+            Path::new("/Users/ana"),
+            vars(Some("1"), "http://127.0.0.1:5000"),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&launch).unwrap()["googleApi"],
+            "http://127.0.0.1:5000"
+        );
+        let plain = launch_from(
+            "macos",
+            Path::new("/Users/ana"),
+            vars(None, "http://127.0.0.1:5000"),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&plain).unwrap()["googleApi"],
+            serde_json::Value::Null
         );
     }
 

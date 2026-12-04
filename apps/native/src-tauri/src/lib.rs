@@ -1,17 +1,19 @@
 mod alerts;
 mod closing;
 mod data;
+mod google;
 mod links;
 mod login;
 mod orders;
 mod window;
 
+use tauri::ipc::CapabilityBuilder;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
 
 const TEST_HOOKS: &str = "DOJI_TEST_HOOKS";
 
-fn test_hooks_on() -> bool {
+pub(crate) fn test_hooks_on() -> bool {
     std::env::var(TEST_HOOKS).as_deref() == Ok("1")
 }
 
@@ -74,6 +76,7 @@ pub fn run() {
         .manage(data::DataFolder::default())
         .manage(closing::Closing::default())
         .manage(window::Tray::default())
+        .manage(google::GoogleReturn::default())
         .invoke_handler(tauri::generate_handler![
             data::launch,
             data::use_data_folder,
@@ -94,9 +97,23 @@ pub fn run() {
             alerts::alerts_recorded,
             login::start_at_login,
             login::set_start_at_login,
+            google::google_return_open,
+            google::google_return_close,
+            google::google_return_answer,
         ])
         .setup(|app| {
             let hidden = starts_hidden();
+            if let Some(api) = data::test_google_api(|name| std::env::var(name).ok()) {
+                app.add_capability(
+                    CapabilityBuilder::new("test-google")
+                        .window("main")
+                        .permission_scoped(
+                            "http:default",
+                            vec![serde_json::json!({ "url": format!("{api}/*") })],
+                            Vec::<serde_json::Value>::new(),
+                        ),
+                )?;
+            }
             app.manage(alerts::Alerts::new(
                 app.handle().clone(),
                 alerts::Config::from_vars(|name| std::env::var(name).ok()),

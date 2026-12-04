@@ -110,6 +110,7 @@ export const GooglePanel = ({
   onNewsShown,
 }: GooglePanelProps) => {
   const doji = useDoji()
+  const onGoogleReturn = doji.desktop?.onGoogleReturn
   const api = given ?? doji.google
   const [status, setStatus] = useState<GoogleStatus | null>(null)
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null)
@@ -286,12 +287,14 @@ export const GooglePanel = ({
       look()
     }
     window.addEventListener('pageshow', back)
+    const unlisten = onGoogleReturn?.(back)
     const gaveUp = setTimeout(back, LEAVE_WAIT_MS)
     return () => {
       window.removeEventListener('pageshow', back)
+      unlisten?.()
       clearTimeout(gaveUp)
     }
-  }, [leaving, stay, look])
+  }, [leaving, stay, look, onGoogleReturn])
 
   const signIn = () => goToGoogle(async () => (await api.signIn()).url)
 

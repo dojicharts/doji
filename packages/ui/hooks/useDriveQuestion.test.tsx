@@ -1,6 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { DojiProvider } from '../api/DojiContext'
 import type { GoogleStatus } from '../api/client'
+import { createHttpClient } from '../api/httpClient'
 import { shownNotice, useDriveQuestion } from './useDriveQuestion'
 
 const NOTICE = 'Google Drive differs. Choose in Settings.'
@@ -216,4 +219,28 @@ test('Should hand over the last status it knows, the same one while nothing chan
   box.sync = 'syncing'
   await act(async () => result.current.told({ sync: 'syncing', signInUrl: null } as GoogleStatus))
   expect(result.current.status?.sync).toBe('syncing')
+})
+
+test('Should look at Google Drive again when the app hears of a return from Google', async () => {
+  vi.useFakeTimers()
+  const hears = new Set<() => void>()
+  const desktop = {
+    startAtLogin: { get: async () => false, set: async () => false },
+    onGoogleReturn: (hear: () => void) => {
+      hears.add(hear)
+      return () => hears.delete(hear)
+    },
+  }
+  const wrapper = ({ children }: { children: ReactNode }) => <DojiProvider value={{ ...createHttpClient(), desktop }}>{children}</DojiProvider>
+  const box = { sync: 'signedOut' as GoogleStatus['sync'] }
+  const api = { status: vi.fn(async () => ({ sync: box.sync }) as GoogleStatus) }
+  const { result, unmount } = renderHook(() => useDriveQuestion(1, undefined, api), { wrapper })
+  await act(async () => vi.advanceTimersByTimeAsync(0))
+  expect(result.current.status?.sync).toBe('signedOut')
+  box.sync = 'idle'
+  await act(async () => hears.forEach((hear) => hear()))
+  expect(api.status).toHaveBeenCalledTimes(2)
+  expect(result.current.status?.sync).toBe('idle')
+  unmount()
+  expect(hears.size).toBe(0)
 })

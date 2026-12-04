@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { ThemeProvider } from 'styled-components'
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
-import type { GoogleApi, GoogleStatus } from '../../api/client'
+import { DojiProvider } from '../../api/DojiContext'
+import type { DesktopApi, GoogleApi, GoogleStatus } from '../../api/client'
+import { createHttpClient } from '../../api/httpClient'
 import { useDriveQuestion } from '../../hooks/useDriveQuestion'
 import { renderWithTheme } from '../../test/render'
 import { declared } from '../../test/styleRules'
@@ -1442,4 +1444,33 @@ test('Should make the revoke action smaller than the others', async () => {
   mount(SIGNED_IN)
   await screen.findByRole('button', { name: REVOKE })
   expect(getComputedStyle(button(REVOKE)).fontSize).toBe('12px')
+})
+
+test('Should stop waiting and look again when the app hears of the return from Google', async () => {
+  vi.useFakeTimers()
+  const hears = new Set<() => void>()
+  const desktop: DesktopApi = {
+    startAtLogin: { get: async () => false, set: async () => false },
+    onGoogleReturn: (hear) => {
+      hears.add(hear)
+      return () => hears.delete(hear)
+    },
+  }
+  const leave = vi.fn()
+  const { api, box } = fakeApi(SIGNED_OUT)
+  renderWithTheme(
+    <DojiProvider value={{ ...createHttpClient(), desktop }}>
+      <GooglePanel api={api} leave={leave} />
+    </DojiProvider>,
+  )
+  await advance(0)
+  await act(async () => button('Sign in with Google').click())
+  expect(leave).toHaveBeenCalledTimes(1)
+  expect(hears.size).toBe(1)
+  box.status = SIGNED_IN
+  await advance(1_000)
+  await act(async () => hears.forEach((hear) => hear()))
+  expect(screen.getByText('ana@example.com')).toBeTruthy()
+  expect(screen.queryByText(UNFINISHED)).toBeNull()
+  expect(hears.size).toBe(0)
 })
