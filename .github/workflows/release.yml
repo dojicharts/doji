@@ -53,6 +53,9 @@ jobs:
     needs: version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +65,11 @@ jobs:
             rust-targets: aarch64-apple-darwin x86_64-apple-darwin
             tauri-args: --target universal-apple-darwin --bundles app,dmg
             files: apps/native/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - system: windows
+            runner: windows-latest
+            rust-targets: x86_64-pc-windows-msvc
+            tauri-args: --bundles nsis
+            files: apps/native/src-tauri/target/release/bundle/nsis/*-setup.exe
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -96,6 +104,63 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Check the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $webview2Key = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          function Get-WebView2 {
+            foreach ($root in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients', 'HKCU:\Software\Microsoft\EdgeUpdate\Clients') {
+              $pv = (Get-ItemProperty -Path "$root\$webview2Key" -Name pv -ErrorAction SilentlyContinue).pv
+              if ($pv -and $pv -ne '0.0.0.0') { return $pv }
+            }
+            return $null
+          }
+          function Fail($message) {
+            Write-Host "::error::$message"
+            exit 1
+          }
+
+          $before = Get-WebView2
+          if ($before) { Write-Host "WebView2 before the install: $before" } else { Write-Host 'WebView2 before the install: none' }
+
+          $setup = Get-ChildItem apps/native/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (-not $setup) { Fail 'There is no Windows installer' }
+          Write-Host "installer: $($setup.Name) ($($setup.Length) bytes)"
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { Fail "The installer ended with code $($install.ExitCode)" }
+
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            ForEach-Object { Get-ItemProperty $_.PSPath } |
+            Where-Object { $_.DisplayName -eq 'doji' } |
+            Select-Object -First 1
+          if (-not $entry) { Fail 'The installer left no uninstall entry' }
+          Write-Host "DisplayVersion: $($entry.DisplayVersion)"
+          Write-Host "Publisher: $($entry.Publisher)"
+
+          $folder = Join-Path $env:LOCALAPPDATA 'doji'
+          if ($entry.UninstallString) {
+            $folder = Split-Path -Parent ($entry.UninstallString.Trim('"'))
+          }
+          $exe = Join-Path $folder 'doji.exe'
+          if (-not (Test-Path $exe)) {
+            Get-ChildItem $folder -ErrorAction SilentlyContinue
+            Fail "There is no doji.exe in $folder"
+          }
+          Write-Host "installed in: $folder"
+
+          $shortcut = Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Recurse -Filter 'doji.lnk' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $shortcut) { Fail 'There is no doji shortcut in the Start menu' }
+          Write-Host "shortcut: $($shortcut.FullName)"
+
+          $after = Get-WebView2
+          if (-not $after) { Fail 'WebView2 is not installed' }
+          Write-Host "WebView2 after the install: $after"
+
+          $env:DOJI_NATIVE_APP = $exe
+          npm run smoke:native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Keep the installer
         uses: actions/upload-artifact@v7
@@ -143,6 +208,8 @@ jobs:
           ---
 
           **Mac (Apple Silicon e Intel):** descarga el `.dmg`, ábrelo y arrastra doji a Aplicaciones. doji no paga la firma de Apple, así que la primera vez macOS avisa de que no puede verificarla: abre Ajustes del Sistema, «Privacidad y seguridad», y pulsa «Abrir igualmente».
+
+          **Windows (10 y 11, 64 bits):** descarga el `-setup.exe` y ábrelo. Se instala solo para tu usuario, sin pedir permisos de administrador, y deja doji en el menú Inicio; si al equipo le falta WebView2, lo descarga e instala. doji no paga la firma de Microsoft, así que la primera vez Windows avisa de que protegió el equipo: pulsa «Más información» y luego «Ejecutar de todas formas».
           NOTES
 
       - name: Publish the release

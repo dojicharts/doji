@@ -10,3 +10,17 @@ test('Should sign the Mac app ad hoc, so macOS lets a downloaded copy open inste
   }
   expect(config.bundle.macOS.signingIdentity).toBe('-')
 })
+
+test('Should build for Windows one installer that needs no admin rights and installs WebView2 when it is missing', async () => {
+  const config = JSON.parse(await readFile(resolve(SRC_TAURI, 'tauri.windows.conf.json'), 'utf8')) as {
+    bundle: {
+      active: boolean
+      targets: string[]
+      windows: { nsis: { installMode: string }; webviewInstallMode: { type: string } }
+    }
+  }
+  expect(config.bundle.active).toBe(true)
+  expect(config.bundle.targets).toEqual(['nsis'])
+  expect(config.bundle.windows.nsis.installMode).toBe('currentUser')
+  expect(config.bundle.windows.webviewInstallMode.type).toBe('downloadBootstrapper')
+})
