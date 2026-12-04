@@ -112,7 +112,7 @@ Limitaciones conocidas, sin incidencia propia:
 
 - «Export settings», la exportación a CSV y las capturas del gráfico no descargan todavía: la página libera el archivo enseguida y WebKit necesita un manejador de descargas que aún no está.
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
-- Las notificaciones de Windows solo salen con doji instalado con el instalador (el `.exe` compilado a mano no tiene el acceso directo que Windows exige), y falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
+- En Windows, las notificaciones salen con el nombre de doji solo si está instalado con el instalador (su acceso directo del menú Inicio le da a Windows el identificador de la app). El `.exe` compilado a mano las manda desde `target\release` como «Windows PowerShell», y copiado a otra carpeta no las enseña. Falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
 - El aviso de Telegram una sola vez entre varios ordenadores con Drive espera a que la app tenga Google ([#56](https://github.com/dojicharts/doji/issues/56)): por ahora la app lo manda directamente.
 - Con la ventana abierta hay dos conexiones con Yahoo: la de la página, para enseñar los precios, y la de Rust, para las alertas.
 - Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q y «Quit doji» esperan.
