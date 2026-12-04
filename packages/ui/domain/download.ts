@@ -6,6 +6,3 @@ export const downloadBlob = (blob: Blob, name: string): void => {
   link.click()
   URL.revokeObjectURL(url)
 }
-
-export const downloadText = (text: string, name: string, type = 'application/json'): void =>
-  downloadBlob(new Blob([text], { type }), name)

@@ -581,6 +581,7 @@
   "googleReturn.back": "Back to doji",
   "googleReturn.close": "You can close this tab.",
   "native.couldNotOpen": "doji could not open: {message}",
+  "native.couldNotSave": "doji could not save {name}: {message}",
   "company.title": "Company",
   "company.toggle": "Company sheet for {symbol}",
   "company.loading": "Loading…",

@@ -17,6 +17,7 @@ import { createTauriDesktop } from './tauri/desktop'
 import { asError } from './tauri/failure'
 import { answerGoogleReturns } from './tauri/googleReturn'
 import { createTauriPorts } from './tauri/ports'
+import { pressButton } from './testClick'
 
 const root = document.getElementById('root') as HTMLElement
 
@@ -47,6 +48,11 @@ const boot = async (): Promise<void> => {
         ({ url }) => leaveFor(url),
         (error: unknown) => console.error('Could not start the sign-in:', error),
       )
+    })
+    await listen<string>('doji:test-click', ({ payload }) => {
+      void pressButton(payload).then((pressed) => {
+        if (!pressed) console.error('No button called', payload)
+      })
     })
   }
   createRoot(root).render(

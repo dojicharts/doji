@@ -5,6 +5,7 @@ mod google;
 mod links;
 mod login;
 mod orders;
+mod saving;
 mod updates;
 mod window;
 
@@ -69,6 +70,7 @@ pub fn run() {
         .plugin(tauri_plugin_websocket::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![login::HIDDEN_FLAG]),
@@ -79,6 +81,7 @@ pub fn run() {
         .manage(window::AppMenu::default())
         .manage(google::GoogleReturn::default())
         .manage(updates::Updates::default())
+        .manage(saving::Saving::default())
         .invoke_handler(tauri::generate_handler![
             data::launch,
             data::use_data_folder,
@@ -103,6 +106,7 @@ pub fn run() {
             google::google_return_open,
             google::google_return_close,
             google::google_return_answer,
+            saving::save_file,
         ])
         .setup(|app| {
             let hidden = starts_hidden();

@@ -16,7 +16,7 @@ Desde la raíz del repositorio:
 ```bash
 npm run native         # la app con recarga en caliente (usa el puerto 1430 para la ventana)
 npm run native:build   # compila la app: en macOS, apps/native/src-tauri/target/release/bundle/macos/doji.app
-npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, rechaza una actualización falsa que no firmó doji, entra con un Google falso, vigila una alerta con la ventana oculta y cierra guardando
+npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, rechaza una actualización falsa que no firmó doji, entra con un Google falso, exporta los ajustes, una lista y la imagen del gráfico, vigila una alerta con la ventana oculta y cierra guardando
 npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
@@ -71,7 +71,8 @@ Variables de entorno, para quien desarrolla y prueba:
 
 - `DOJI_DATA_DIR=/ruta/completa`: usa esa carpeta en vez de la de arriba. Tiene que ser una ruta completa.
 - `DOJI_OFFLINE=1`: no pide nada fuera (Yahoo, Telegram ni las fuentes de reserva).
-- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo), `login on|off` (como la casilla de abrir al iniciar el ordenador) y `google` (como «Sign in with Google»). Lo usa `npm run smoke:native`.
+- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo), `login on|off` (como la casilla de abrir al iniciar el ordenador), `google` (como «Sign in with Google») y `click <botón>` (pulsa ese botón de la página, por su nombre o su texto, por ejemplo `click Export settings`). Lo usa `npm run smoke:native`.
+- `DOJI_SAVE_DIR=/ruta/completa`: solo con `DOJI_TEST_HOOKS=1`: guarda ahí los archivos que se exportan, sin abrir el diálogo de guardar.
 - `DOJI_TELEGRAM_API=http://127.0.0.1:puerto`: manda los avisos de Telegram a esa dirección en vez de a `api.telegram.org`. Solo vale con `DOJI_TEST_HOOKS=1`.
 - `DOJI_UPDATES_URL=http://127.0.0.1:puerto/latest.json`: busca actualizaciones en ese servidor, de inmediato, en vez de en GitHub, aunque esté `DOJI_OFFLINE`, y acepta `http`. Solo vale con `DOJI_TEST_HOOKS=1`; sin `DOJI_UPDATES_URL`, `DOJI_TEST_HOOKS=1` no busca actualizaciones. La firma se comprueba igual.
 - `DOJI_GOOGLE_API=http://127.0.0.1:puerto`: habla con ese Google falso en vez de con el de verdad. Solo vale con `DOJI_TEST_HOOKS=1`, que además permite a la ventana llamar a esa dirección y hace que la app imprima `opened outside: <dirección>` en vez de abrir el navegador.
@@ -126,13 +127,24 @@ La app instalada se actualiza sola con el [actualizador de Tauri](https://v2.tau
 - Si una instalación falla (por ejemplo, el archivo está en una carpeta de solo lectura o no das la contraseña), no lo reintenta hasta la próxima vez que abras doji.
 - La 0.1.0 no trae el actualizador: pasar de ella a la primera versión que lo trae se hace a mano, descargando el instalador.
 
+## Guardar archivos
+
+La ventana no puede descargar archivos: WebKit, WebView2 y WebKitGTK no hacen lo mismo con un enlace de descarga, y la página libera el archivo enseguida. Por eso «Export settings», «Export as CSV», «Export for TradingView» y la cámara del gráfico («Save image») no descargan: la página le da a Rust el nombre y el contenido (`saveFile` en `tauri/desktop.ts`, que lo pasa en base64 al comando `save_file`) y Rust (`src-tauri/src/saving.rs`) hace el resto, igual en los tres sistemas:
+
+1. Abre el diálogo de guardar del sistema, en la carpeta de Descargas, con el nombre ya puesto y la extensión del archivo. Si se cancela, no se guarda nada.
+2. Escribe el archivo directamente en el sitio elegido, sin crear otros archivos a su lado, y lo sincroniza con el disco. Si la escritura falla, borra lo escrito: el archivo queda entero o no queda.
+3. Solo abre un diálogo a la vez: otro clic mientras hay uno abierto no abre otro.
+4. Si no puede escribir, enseña un diálogo de error con el motivo.
+
+En la web, `packages/ui` sigue descargando como siempre: solo usa `saveFile` si la app de escritorio lo da.
+
 ## Cómo cierra
 
 Solo «Quit doji» y Cmd+Q salen de verdad: la app no sale de inmediato, avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar. Al ocultar la ventana la página también guarda lo pendiente, porque ya no puede fiarse de que se despierte.
 
 ## Seguridad
 
-La página tiene una política de contenido estricta (`tauri.conf.json`): solo carga lo suyo, y todo lo que sale a internet lo hace por los plugins de Tauri (`plugin-http` y `plugin-websocket`), que solo conocen los servidores de los que doji pide datos (`src-tauri/capabilities/default.json`). Fuera de entrar con Google, la app no escucha en ningún puerto; mientras entras, escucha en `127.0.0.1`, en un puerto que elige el sistema y como mucho 10 minutos (arriba). Para ello la ventana también puede llamar a `oauth2.googleapis.com` y `www.googleapis.com`; la página de Google, `accounts.google.com`, nunca se pide desde la ventana: se abre en el navegador. La ventana nunca sale de doji: un enlace de una noticia, de la web de una empresa o el logo de TradingView se abre en el navegador del sistema.
+La página tiene una política de contenido estricta (`tauri.conf.json`): solo carga lo suyo, y todo lo que sale a internet lo hace por los plugins de Tauri (`plugin-http` y `plugin-websocket`), que solo conocen los servidores de los que doji pide datos (`src-tauri/capabilities/default.json`). Fuera de entrar con Google, la app no escucha en ningún puerto; mientras entras, escucha en `127.0.0.1`, en un puerto que elige el sistema y como mucho 10 minutos (arriba). Para ello la ventana también puede llamar a `oauth2.googleapis.com` y `www.googleapis.com`; la página de Google, `accounts.google.com`, nunca se pide desde la ventana: se abre en el navegador. El plugin del diálogo de guardar solo se usa desde Rust, y la ventana no tiene permiso para abrir diálogos ni para tocar archivos: solo puede pedir a la app que guarde el archivo que ella misma acaba de generar, y es la persona la que elige dónde. La ventana nunca sale de doji: un enlace de una noticia, de la web de una empresa o el logo de TradingView se abre en el navegador del sistema.
 
 ## Lo que aún no hace
 
@@ -142,7 +154,6 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 
 Limitaciones conocidas, sin incidencia propia:
 
-- «Export settings», la exportación a CSV y las capturas del gráfico no descargan todavía: la página libera el archivo enseguida y WebKit necesita un manejador de descargas que aún no está.
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
 - Con el `.deb` o el `.rpm`, la actualización pide la contraseña de administrador al salir con «Quit doji»; si no la das, vuelve a pedirla en la siguiente salida tras otra búsqueda.
 - El aviso de que hay una actualización lista sale en inglés.
