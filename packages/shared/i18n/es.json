@@ -581,6 +581,7 @@
   "googleReturn.back": "Volver a doji",
   "googleReturn.close": "Puedes cerrar esta pestaña.",
   "native.couldNotOpen": "doji no pudo abrirse: {message}",
+  "native.couldNotSave": "doji no pudo guardar {name}: {message}",
   "company.title": "Empresa",
   "company.toggle": "Ficha de la empresa {symbol}",
   "company.loading": "Cargando…",

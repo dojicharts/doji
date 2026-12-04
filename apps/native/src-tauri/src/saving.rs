@@ -110,13 +110,40 @@ async fn ask_where(app: &AppHandle, window: &WebviewWindow, name: &str) -> Optio
         .and_then(|path| path.into_path().ok())
 }
 
-fn tell_failure(app: &AppHandle, window: &WebviewWindow, name: &str, error: &FileError) {
+pub fn failure_text(template: &str, name: &str, message: &str) -> String {
+    let mut text = String::new();
+    let mut rest = template;
+    while let Some(at) = rest.find('{') {
+        text.push_str(&rest[..at]);
+        let hole = &rest[at..];
+        if let Some(after) = hole.strip_prefix("{name}") {
+            text.push_str(name);
+            rest = after;
+        } else if let Some(after) = hole.strip_prefix("{message}") {
+            text.push_str(message);
+            rest = after;
+        } else {
+            text.push('{');
+            rest = &hole[1..];
+        }
+    }
+    text.push_str(rest);
+    text
+}
+
+fn tell_failure(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    failed: &str,
+    name: &str,
+    error: &FileError,
+) {
     if crate::test_hooks_on() {
         println!("save failed: {}", error.message());
         return;
     }
     app.dialog()
-        .message(format!("doji could not save {name}: {}", error.message()))
+        .message(failure_text(failed, name, error.message()))
         .kind(MessageDialogKind::Error)
         .title("doji")
         .parent(window)
@@ -129,6 +156,7 @@ pub async fn save_file(
     window: WebviewWindow,
     name: String,
     content: String,
+    failed: String,
     saving: State<'_, Saving>,
 ) -> Result<bool, FileError> {
     let bytes = decode(&content)?;
@@ -154,7 +182,7 @@ pub async fn save_file(
             Ok(true)
         }
         Err(error) => {
-            tell_failure(&app, &window, &saved, &error);
+            tell_failure(&app, &window, &failed, &saved, &error);
             Err(error)
         }
     }
@@ -188,6 +216,22 @@ mod tests {
         assert_eq!(extension_of("a.toolongext1"), None);
         assert_eq!(extension_of("a.b c"), None);
         assert_eq!(extension_of("a."), None);
+    }
+
+    #[test]
+    fn should_fill_the_name_and_the_reason_in_the_text_of_the_page() {
+        assert_eq!(
+            failure_text(
+                "doji no pudo guardar {name}: {message}",
+                "ñ.csv",
+                "Permission denied"
+            ),
+            "doji no pudo guardar ñ.csv: Permission denied"
+        );
+        assert_eq!(
+            failure_text("{message} ({name}) {name}", "a{message}", "b"),
+            "b (a{message}) a{message}"
+        );
     }
 
     #[test]

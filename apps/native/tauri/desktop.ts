@@ -17,6 +17,6 @@ export const createTauriDesktop = (invoke: Invoke): DesktopApi => ({
     get: () => orFail(invoke<boolean>('start_at_login')),
     set: (on) => orFail(invoke<boolean>('set_start_at_login', { on })),
   },
-  saveFile: async (name, file) => orFail(invoke<boolean>('save_file', { name, content: await base64Of(file) })),
+  saveFile: async (name, file, failed) => orFail(invoke<boolean>('save_file', { name, content: await base64Of(file), failed })),
   menuTexts: (texts) => orFail(invoke<void>('menu_texts', texts)),
 })

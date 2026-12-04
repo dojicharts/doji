@@ -41,6 +41,8 @@ test('Should reject with an Error when the app cannot change it', async () => {
   await expect(createTauriDesktop(invoke).startAtLogin.set(true)).rejects.toMatchObject({ message: 'no autostart' })
 })
 
+const FAILED = 'doji could not save {name}: {message}'
+
 const sentTo = (answer: () => unknown) => {
   const calls: { command: string; args: Record<string, unknown> | undefined }[] = []
   const invoke: Invoke = async <Result>(command: string, args?: Record<string, unknown>) => {
@@ -59,26 +61,26 @@ test('Should send the app the name and the bytes of the file in base64', async (
   const bytes = new Uint8Array(100_000 + 256)
   for (let index = 0; index < bytes.length; index += 1) bytes[index] = index < 256 ? index : (index * 7) % 256
   const { calls, desktop } = sentTo(() => true)
-  expect(await saveFile(desktop)('Lista ñ.csv', new Blob([bytes]))).toBe(true)
-  expect(calls).toEqual([{ command: 'save_file', args: { name: 'Lista ñ.csv', content: Buffer.from(bytes).toString('base64') } }])
+  expect(await saveFile(desktop)('Lista ñ.csv', new Blob([bytes]), FAILED)).toBe(true)
+  expect(calls).toEqual([{ command: 'save_file', args: { name: 'Lista ñ.csv', content: Buffer.from(bytes).toString('base64'), failed: FAILED } }])
 })
 
 test('Should send an empty file as empty content', async () => {
   const { calls, desktop } = sentTo(() => true)
-  await saveFile(desktop)('vacio.txt', new Blob([]))
-  expect(calls[0].args).toEqual({ name: 'vacio.txt', content: '' })
+  await saveFile(desktop)('vacio.txt', new Blob([]), FAILED)
+  expect(calls[0].args).toEqual({ name: 'vacio.txt', content: '', failed: FAILED })
 })
 
 test('Should say false when the person cancels', async () => {
   const { desktop } = sentTo(() => false)
-  expect(await saveFile(desktop)('nota.txt', new Blob(['hola']))).toBe(false)
+  expect(await saveFile(desktop)('nota.txt', new Blob(['hola']), FAILED)).toBe(false)
 })
 
 test('Should reject with an Error when the app cannot save', async () => {
   const invoke: Invoke = async () => {
     throw { kind: 'failed', message: 'disk full' }
   }
-  const rejected = saveFile(createTauriDesktop(invoke))('nota.txt', new Blob(['hola']))
+  const rejected = saveFile(createTauriDesktop(invoke))('nota.txt', new Blob(['hola']), FAILED)
   await expect(rejected).rejects.toBeInstanceOf(Error)
   await expect(rejected).rejects.toMatchObject({ message: 'disk full' })
 })
