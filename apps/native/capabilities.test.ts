@@ -19,3 +19,8 @@ test("Should let the window reach Google's token, revoke and Drive addresses, an
   expect(allowed().some((url) => url.includes('accounts.google.com'))).toBe(false)
   expect(new URL(urls.auth).origin).toBe('https://accounts.google.com')
 })
+
+test('Should not let the window check for or install updates', () => {
+  const identifiers = capability.permissions.map((permission) => (typeof permission === 'string' ? permission : permission.identifier))
+  expect(identifiers.filter((identifier) => identifier.startsWith('updater:'))).toEqual([])
+})

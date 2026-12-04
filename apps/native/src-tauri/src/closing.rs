@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::updates;
+
 // The most a quit waits for the page to save: a stuck page must not keep the app open.
 const GRACE: Duration = Duration::from_secs(5);
 
@@ -11,6 +13,7 @@ const GRACE: Duration = Duration::from_secs(5);
 pub struct Closing {
     asked: AtomicBool,
     ready: AtomicBool,
+    left: AtomicBool,
 }
 
 pub fn begin(app: &AppHandle) {
@@ -20,17 +23,46 @@ pub fn begin(app: &AppHandle) {
     }
     if !closing.ready.load(Ordering::SeqCst) {
         println!("doji closed before the page was ready");
-        app.exit(0);
+        leave(app);
         return;
     }
     if app.emit_to("main", "doji:closing", ()).is_err() {
-        app.exit(0);
+        leave(app);
         return;
     }
     let handle = app.clone();
     thread::spawn(move || {
         thread::sleep(GRACE);
+        if leaving(&handle) {
+            return;
+        }
         println!("doji closed without waiting for the page");
+        leave(&handle);
+    });
+}
+
+fn first_leave(left: &AtomicBool) -> bool {
+    !left.swap(true, Ordering::SeqCst)
+}
+
+pub fn leaving(app: &AppHandle) -> bool {
+    app.state::<Closing>().left.load(Ordering::SeqCst)
+}
+
+pub fn leave(app: &AppHandle) {
+    if !first_leave(&app.state::<Closing>().left) {
+        return;
+    }
+    if !app.state::<updates::Updates>().has_ready() {
+        app.exit(0);
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    let handle = app.clone();
+    thread::spawn(move || {
+        updates::install_on_quit(&handle);
         handle.exit(0);
     });
 }
@@ -52,12 +84,19 @@ pub fn page_ready(lists: Option<usize>, problem: Option<String>, closing: State<
 #[tauri::command]
 pub fn close_now(app: AppHandle) {
     println!("doji closed after saving");
-    app.exit(0);
+    leave(&app);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_leave_only_once() {
+        let left = AtomicBool::new(false);
+        assert!(first_leave(&left));
+        assert!(!first_leave(&left));
+    }
 
     #[test]
     fn should_say_how_many_lists_the_page_read() {

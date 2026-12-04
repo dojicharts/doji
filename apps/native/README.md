@@ -16,7 +16,7 @@ Desde la raíz del repositorio:
 ```bash
 npm run native         # la app con recarga en caliente (usa el puerto 1430 para la ventana)
 npm run native:build   # compila la app: en macOS, apps/native/src-tauri/target/release/bundle/macos/doji.app
-npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, entra con un Google falso, exporta los ajustes, una lista y la imagen del gráfico, vigila una alerta con la ventana oculta y cierra guardando
+npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, rechaza una actualización falsa que no firmó doji, entra con un Google falso, exporta los ajustes, una lista y la imagen del gráfico, vigila una alerta con la ventana oculta y cierra guardando
 npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
@@ -45,6 +45,10 @@ Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/work
 
 Un sistema nuevo es una entrada más en la matriz del job `installer`: el runner, los targets de Rust, los argumentos de `tauri build` y los archivos que sube. El último job reúne los archivos de todos y crea la release.
 
+Las actualizaciones van firmadas con una clave propia y gratuita (más abajo, en [Actualizaciones](#actualizaciones)). El job `installer` firma con los secretos `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` de GitHub Actions, a través de `src-tauri/tauri.release.conf.json` (`--config`, solo en `release.yml`): un `npm run native:build` en tu ordenador no necesita la clave. Cada sistema sube su archivo de actualización con su firma (`.app.tar.gz`, `-setup.exe`, `.AppImage`, `.deb`, `.rpm`) y el job `publish` escribe `latest.json` con `scripts/updateManifest.ts`, que falla si falta una firma, antes de crear la release. Las firmas no se suben: su contenido va dentro de `latest.json`. `latest.json` y el `.app.tar.gz` son para la app; no hace falta descargarlos.
+
+La clave privada no está en el repositorio: la guarda en un lugar seguro quien publica, además de en los secretos. Sin ella, o sin su contraseña, no se pueden firmar más actualizaciones: las apps instaladas solo pasarían a otra clave reinstalando a mano. Para probar una actualización de verdad sin publicar, compila con la clave en el entorno, por ejemplo `TAURI_SIGNING_PRIVATE_KEY=<ruta de la clave> TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat <archivo de la contraseña>)" npm run build:app -w apps/native -- --bundles appimage --config src-tauri/tauri.release.conf.json`, y sirve el `latest.json` desde `127.0.0.1` con `DOJI_UPDATES_URL` (más abajo).
+
 Sin firma de pago: la app va firmada ad-hoc (`signingIdentity: "-"` en `tauri.macos.conf.json`), que es gratis y no necesita cuenta de Apple. Sin eso, macOS diría en Apple Silicon que la app está dañada. La primera vez avisa de que no puede verificarla y se abre desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».
 
 El instalador de Windows (NSIS, solo x64) tampoco va firmado: SmartScreen avisa la primera vez y se abre con «Más información» › «Ejecutar de todas formas». Se instala para el usuario en `%LOCALAPPDATA%\doji`, sin administrador, y si falta WebView2 lo instala (`webviewInstallMode` en `tauri.windows.conf.json`).
@@ -70,6 +74,7 @@ Variables de entorno, para quien desarrolla y prueba:
 - `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo), `login on|off` (como la casilla de abrir al iniciar el ordenador), `google` (como «Sign in with Google») y `click <botón>` (pulsa ese botón de la página, por su nombre o su texto, por ejemplo `click Export settings`). Lo usa `npm run smoke:native`.
 - `DOJI_SAVE_DIR=/ruta/completa`: solo con `DOJI_TEST_HOOKS=1`: guarda ahí los archivos que se exportan, sin abrir el diálogo de guardar.
 - `DOJI_TELEGRAM_API=http://127.0.0.1:puerto`: manda los avisos de Telegram a esa dirección en vez de a `api.telegram.org`. Solo vale con `DOJI_TEST_HOOKS=1`.
+- `DOJI_UPDATES_URL=http://127.0.0.1:puerto/latest.json`: busca actualizaciones en ese servidor, de inmediato, en vez de en GitHub, aunque esté `DOJI_OFFLINE`, y acepta `http`. Solo vale con `DOJI_TEST_HOOKS=1`; sin `DOJI_UPDATES_URL`, `DOJI_TEST_HOOKS=1` no busca actualizaciones. La firma se comprueba igual.
 - `DOJI_GOOGLE_API=http://127.0.0.1:puerto`: habla con ese Google falso en vez de con el de verdad. Solo vale con `DOJI_TEST_HOOKS=1`, que además permite a la ventana llamar a esa dirección y hace que la app imprima `opened outside: <dirección>` en vez de abrir el navegador.
 
 El sistema crea además carpetas propias de la ventana: `~/Library/WebKit/io.github.dojicharts.doji` y `~/Library/Caches/io.github.dojicharts.doji` en macOS. Esta última guarda el bote de cookies del cliente HTTP (la sesión de Yahoo), que es el mismo para cualquier `DOJI_DATA_DIR`.
@@ -108,6 +113,20 @@ Con Google Drive, entrar con la misma cuenta trae la copia de Drive sin pregunta
 
 Deja de escuchar cuando ha contestado la vuelta buena, cuando se cancela o se cierra la sesión, o a los 10 minutos. Escucha solo en `127.0.0.1`, nunca en `0.0.0.0` ni en `::`, y rechaza lo que no pida ese `Host`. La sesión queda en `google.json`, en la carpeta de datos, con permisos `0600`.
 
+## Actualizaciones
+
+La app instalada se actualiza sola con el [actualizador de Tauri](https://v2.tauri.app/plugin/updater/) (`src-tauri/src/updates.rs`). Busca `https://github.com/dojicharts/doji/releases/latest/download/latest.json` un minuto después de arrancar y cada 6 horas. Una release con sufijo (`v0.2.0-prueba`) es prerelease y esa dirección nunca la sirve.
+
+- Solo instala lo que firmó doji: la clave pública está en `tauri.conf.json` y la privada solo en los secretos de GitHub Actions. Además, la firma lleva la versión que anuncia (`requireSignedVersion`), así que no se puede ofrecer una versión vieja con la firma de otra.
+- En macOS (`.app`) y con el `.AppImage` la instala nada más descargarla: la app sigue funcionando y la versión nueva se abre la próxima vez.
+- En Windows (instalador NSIS), con el `.deb` y con el `.rpm` instalar interrumpe (el instalador de Windows cierra doji; el `.deb` y el `.rpm` piden la contraseña de administrador), así que la deja descargada y la instala al salir con «Quit doji» desde el icono de la bandeja, cuando la página ya ha guardado. En Windows doji no se vuelve a abrir solo; con el `.deb` y el `.rpm` la ventana se oculta mientras el sistema pide la contraseña. Cuando hay una así lista, una notificación del sistema lo dice.
+- Una copia que no viene de un instalador (el binario suelto) comprueba la firma y no instala nada. En Linux, como el binario suelto no tiene paquete y la release no ofrece una actualización genérica, ni siquiera la encuentra: imprime `updates: check failed: …` cada 6 horas.
+- No busca nada en `npm run native`, con `DOJI_OFFLINE=1` ni con `DOJI_TEST_HOOKS=1` (salvo `DOJI_UPDATES_URL`).
+- La ventana no puede buscar ni instalar actualizaciones: no tiene ningún permiso del actualizador y solo lo hace Rust.
+- Lo cuenta en la salida: `updates: off (<motivo>)`, `updates: up to date (<versión>)`, `updates: <versión> found (running <versión>)`, `updates: <versión> installed, opens next time`, `updates: <versión> ready, installs on quit`, `updates: installing <versión> before quitting`, `updates: <versión> installed`, `updates: <versión> rejected: <motivo>`, `updates: <versión> not installed: <motivo>`, `updates: <versión> verified, not installed: <motivo>`, `updates: notification failed: <motivo>` y `updates: check failed: <motivo>`.
+- Si una instalación falla (por ejemplo, el archivo está en una carpeta de solo lectura o no das la contraseña), no lo reintenta hasta la próxima vez que abras doji.
+- La 0.1.0 no trae el actualizador: pasar de ella a la primera versión que lo trae se hace a mano, descargando el instalador.
+
 ## Guardar archivos
 
 La ventana no puede descargar archivos: WebKit, WebView2 y WebKitGTK no hacen lo mismo con un enlace de descarga, y la página libera el archivo enseguida. Por eso «Export settings», «Export as CSV», «Export for TradingView» y la cámara del gráfico («Save image») no descargan: la página le da a Rust el nombre y el contenido (`saveFile` en `tauri/desktop.ts`, que lo pasa en base64 al comando `save_file`) y Rust (`src-tauri/src/saving.rs`) hace el resto, igual en los tres sistemas:
@@ -129,13 +148,16 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 
 ## Lo que aún no hace
 
-- Actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
+- Firma de pago de Apple y Microsoft: no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
 
 Limitaciones conocidas, sin incidencia propia:
 
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
+- Con el `.deb` o el `.rpm`, la actualización pide la contraseña de administrador al salir con «Quit doji»; si no la das, vuelve a pedirla en la siguiente salida tras otra búsqueda.
+- El aviso de que hay una actualización lista sale en inglés.
+- En Mac, la actualización puede no instalarse si la app se abre desde el `.dmg` o desde Descargas (macOS la ejecuta desde una copia aislada): lo reintenta la próxima vez que abras doji. Si la app instalada no es tuya (la instaló otra cuenta de administrador), el sistema pide la contraseña de administrador un minuto después de abrir doji.
 - En Windows, las notificaciones salen con el nombre de doji solo si está instalado con el instalador (su acceso directo del menú Inicio le da a Windows el identificador de la app). El `.exe` compilado a mano las manda desde `target\release` como «Windows PowerShell», y copiado a otra carpeta no las enseña. Falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
 - El aviso de Telegram una sola vez entre varios ordenadores con Drive no llega a la app: Rust lo manda directamente, así que con la misma alerta en otro ordenador con Drive el aviso puede llegar dos veces.
 - Con el idioma en español, el texto de las notificaciones de alertas del sistema sigue en inglés, igual que los menús que macOS pone a la app por defecto (Edit, Window…); el menú de la bandeja y «Quit doji» sí cambian de idioma.

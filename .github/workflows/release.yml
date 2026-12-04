@@ -64,20 +64,28 @@ jobs:
             runner: macos-latest
             rust-targets: aarch64-apple-darwin x86_64-apple-darwin
             tauri-args: --target universal-apple-darwin --bundles app,dmg
-            files: apps/native/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            files: |
+              apps/native/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              apps/native/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+              apps/native/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - system: windows
             runner: windows-latest
             rust-targets: x86_64-pc-windows-msvc
             tauri-args: --bundles nsis
-            files: apps/native/src-tauri/target/release/bundle/nsis/*-setup.exe
+            files: |
+              apps/native/src-tauri/target/release/bundle/nsis/*-setup.exe
+              apps/native/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
           - system: linux
             runner: ubuntu-22.04
             rust-targets: x86_64-unknown-linux-gnu
             tauri-args: --bundles appimage,deb,rpm
             files: |
               apps/native/src-tauri/target/release/bundle/appimage/*.AppImage
+              apps/native/src-tauri/target/release/bundle/appimage/*.AppImage.sig
               apps/native/src-tauri/target/release/bundle/deb/*.deb
+              apps/native/src-tauri/target/release/bundle/deb/*.deb.sig
               apps/native/src-tauri/target/release/bundle/rpm/*.rpm
+              apps/native/src-tauri/target/release/bundle/rpm/*.rpm.sig
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -103,7 +111,10 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb rpm desktop-file-utils
 
       - name: Build the installer
-        run: npm run build:app -w apps/native -- ${{ matrix.tauri-args }} -- --locked
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run build:app -w apps/native -- ${{ matrix.tauri-args }} --config src-tauri/tauri.release.conf.json -- --locked
 
       - name: Check the Mac app
         if: runner.os == 'macOS'
@@ -117,6 +128,19 @@ jobs:
               echo "::error::The Mac app has no $arch code (found: $archs)"
               exit 1
             fi
+          done
+
+      - name: Name the Mac update
+        if: runner.os == 'macOS'
+        run: |
+          folder=apps/native/src-tauri/target/universal-apple-darwin/release/bundle/macos
+          version=$(jq -r .version package.json)
+          for suffix in '' '.sig'; do
+            if [ ! -f "$folder/doji.app.tar.gz$suffix" ]; then
+              echo "::error::There is no doji.app.tar.gz$suffix to name"
+              exit 1
+            fi
+            mv "$folder/doji.app.tar.gz$suffix" "$folder/doji_${version}_universal.app.tar.gz$suffix"
           done
 
       - name: Check the Windows installer
@@ -259,6 +283,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
       - name: Download the installers
         uses: actions/download-artifact@v8
         with:
@@ -289,7 +318,14 @@ jobs:
           **Windows (10 y 11, 64 bits):** descarga el `-setup.exe` y ábrelo. Se instala solo para tu usuario, sin pedir permisos de administrador, y deja doji en el menú Inicio; si al equipo le falta WebView2, lo descarga e instala. doji no paga la firma de Microsoft, así que la primera vez Windows avisa de que protegió el equipo: pulsa «Más información» y luego «Ejecutar de todas formas».
 
           **Linux (Intel o AMD de 64 bits; Ubuntu 22.04 o Debian 12 en adelante, o una Fedora reciente):** en Ubuntu, Debian y derivadas, descarga el `.deb` y ábrelo con el instalador de aplicaciones (o `sudo apt install ./` seguido del nombre del archivo); en Fedora, el `.rpm`. Así doji queda entre tus aplicaciones. Si prefieres no instalar nada, descarga el `.AppImage`, márcalo como ejecutable (en sus propiedades, «Permitir ejecutar como programa», o con `chmod +x`) y ábrelo. En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
+
+          **Actualizaciones automáticas:** la app instalada busca sola las versiones nuevas; `latest.json` y el `.app.tar.gz` son para eso y no hace falta descargarlos.
           NOTES
+
+      - name: Write the update manifest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/updateManifest.ts installers "$TAG" "$(jq -r .version package.json)" "$GITHUB_REPOSITORY" > latest.json
 
       - name: Publish the release
         env:
@@ -299,11 +335,12 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          mapfile -t files < <(find installers -type f | sort)
+          mapfile -t files < <(find installers -type f ! -name '*.sig' | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::There are no installers to publish"
             exit 1
           fi
+          files+=(latest.json)
           duplicates=$(printf '%s\n' "${files[@]}" | xargs -n1 basename | sort | uniq -d)
           if [ -n "$duplicates" ]; then
             echo "::error::Two installers have the same name: $duplicates"

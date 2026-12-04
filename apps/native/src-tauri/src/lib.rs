@@ -6,6 +6,7 @@ mod links;
 mod login;
 mod orders;
 mod saving;
+mod updates;
 mod window;
 
 use tauri::ipc::CapabilityBuilder;
@@ -62,10 +63,13 @@ pub fn run() {
             println!("doji shown: opened again");
         }));
     }
+    let mut context = tauri::generate_context!();
+    updates::use_test_server(context.config_mut(), |name| std::env::var(name).ok());
     let app = builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_websocket::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -76,6 +80,7 @@ pub fn run() {
         .manage(window::Tray::default())
         .manage(window::AppMenu::default())
         .manage(google::GoogleReturn::default())
+        .manage(updates::Updates::default())
         .manage(saving::Saving::default())
         .invoke_handler(tauri::generate_handler![
             data::launch,
@@ -135,6 +140,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             set_menu(app)?;
             window::build_tray(app.handle());
+            updates::start(
+                app.handle(),
+                updates::plan_from(|name| std::env::var(name).ok(), cfg!(debug_assertions)),
+            );
             if hidden {
                 #[cfg(target_os = "macos")]
                 let _ = app
@@ -158,7 +167,7 @@ pub fn run() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("doji could not start");
     app.run(on_run);
 }

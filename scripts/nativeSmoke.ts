@@ -29,6 +29,11 @@ const GOOGLE_STOP_LIMIT_MS = 3000
 const GOOGLE_SYNC_LIMIT_MS = 20_000
 const SAVE_LIMIT_MS = 10_000
 const FAKE_EMAIL = 'ana@example.com'
+const NEWER_VERSION = '99.0.0'
+const NEWER_FILE = `/doji-${NEWER_VERSION}.bin`
+const NEWER_PAYLOAD = 'not doji'
+const THROWAWAY_KEY_SIGNATURE =
+  'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNjlwSVU5UWwwR0lNUy9MblpoMU4vL294S2padkFiOWVDQWVCemJpaUZqRkhKUGxseW1oNGNrNlNUdVJ4ak8yOFBHNzdBTjJZZmRnZXFGV3d3VmhVY3M1MkpoOWRsb1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mzg0MzEyCWZpbGU6cGF5bG9hZApqVnlNRlFBbkRadmsxT3NKVE1TWnFIb0I5SWVnOGQxV3hzWFJBMU8xYkhzbW9uYUdUOFp0YnpVK0gvNUZHcDBZK2hTU1RKVlYra20yczdnWFZUbkFBQT09Cg=='
 const PNG_SIGNATURE = '89504e470d0a1a0a'
 
 const SYMBOL = 'BTC-USD'
@@ -92,6 +97,7 @@ const heard = new Set<() => void>()
 let child: ChildProcess | null = null
 const servers: Server[] = []
 const sent: { path: string; body: string }[] = []
+const updatesAsked: string[] = []
 const ended: { exit: { code: number | null; signal: NodeJS.Signals | null } | null } = { exit: null }
 
 function fail(message: string): never {
@@ -220,6 +226,47 @@ const startGoogle = (): Promise<string> =>
       done(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`)
     })
   })
+
+const startUpdates = (): Promise<string> =>
+  new Promise((done) => {
+    const server = createServer((request, response) => {
+      const path = request.url ?? '/'
+      updatesAsked.push(path)
+      const address = server.address()
+      const home = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
+      if (path === '/latest.json') {
+        const platform = { url: `${home}${NEWER_FILE}`, signature: THROWAWAY_KEY_SIGNATURE }
+        const platforms = Object.fromEntries(['darwin-aarch64', 'darwin-x86_64', 'windows-x86_64', 'linux-x86_64'].map((key) => [key, platform]))
+        response.setHeader('Content-Type', 'application/json')
+        response.end(JSON.stringify({ version: NEWER_VERSION, pub_date: new Date().toISOString(), platforms }))
+      } else if (path === NEWER_FILE) {
+        response.end(NEWER_PAYLOAD)
+      } else {
+        response.writeHead(404)
+        response.end()
+      }
+    })
+    servers.push(server)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      done(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`)
+    })
+  })
+
+const fileHash = async (): Promise<string> => createHash('sha256').update(await readFile(app)).digest('hex')
+
+const rejectForeignUpdate = async (before: string): Promise<void> => {
+  const rejected = await waitFor((line) => line.startsWith(`updates: ${NEWER_VERSION} rejected: `), `que la app rechazara la ${NEWER_VERSION}`, START_LIMIT_MS)
+  for (const path of ['/latest.json', NEWER_FILE]) {
+    if (!updatesAsked.includes(path)) fail(`la app no pidió ${path} al servidor de actualizaciones de prueba`)
+  }
+  if (output.some((line) => line.startsWith(`updates: ${NEWER_VERSION} installed`) || line.startsWith(`updates: ${NEWER_VERSION} ready`))) {
+    fail(`la app aceptó la ${NEWER_VERSION}, que no firmó doji`)
+  }
+  if (ended.exit !== null) fail('la app se cerró al rechazar la actualización')
+  if ((await fileHash()) !== before) fail('el archivo de la app cambió al rechazar la actualización')
+  console.log(`la app pregunta al servidor de actualizaciones de prueba, descarga la ${NEWER_VERSION} y la rechaza porque no la firmó doji (${rejected.slice(`updates: ${NEWER_VERSION} rejected: `.length)})`)
+}
 
 const telegramGot = async (limitMs: number): Promise<{ path: string; body: string } | undefined> => {
   const started = Date.now()
@@ -381,6 +428,8 @@ try {
   const env: Record<string, string> = { ...process.env, DOJI_DATA_DIR: dir, DOJI_TEST_HOOKS: '1', DOJI_SAVE_DIR: saveDir } as Record<string, string>
   const googleApi = await startGoogle()
   env.DOJI_GOOGLE_API = googleApi
+  env.DOJI_UPDATES_URL = `${await startUpdates()}/latest.json`
+  const appBefore = await fileHash()
   if (long) env.DOJI_TELEGRAM_API = await startTelegram()
   else env.DOJI_OFFLINE = '1'
   child = spawn(app, [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -405,6 +454,8 @@ try {
 
   await waitFor((line) => line === 'alerts: watching 1 alerts on 1 symbols', 'que la app empezara a vigilar la alerta', START_LIMIT_MS)
   console.log('Rust recibe el plan de alertas de la página y vigila una alerta en un símbolo')
+
+  await rejectForeignUpdate(appBefore)
 
   await signInWithGoogle(googleApi)
 
@@ -479,8 +530,10 @@ try {
   const kept = await savedState()
   if (kept.watchlists?.length !== expected) fail('los ajustes de la carpeta de prueba cambiaron al cerrar')
   console.log('los ajustes siguen enteros tras cerrar')
+  if ((await fileHash()) !== appBefore) fail('el archivo de la app cambió durante la prueba')
+  console.log('el archivo de la app no cambió')
   if (long) console.log(`resumen de la ventana oculta:\n${table.join('\n')}`)
-  console.log('todo correcto: la app arranca, entra con Google, exporta, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
+  console.log('todo correcto: la app arranca, rechaza una actualización que no es de doji, entra con Google, exporta, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
 } catch (error) {
   console.error(`falló la prueba de la app de escritorio: ${error instanceof Error ? error.message : String(error)}`)
   if (output.length > 0) console.error(`lo que imprimió la app:\n${output.join('\n')}`)
