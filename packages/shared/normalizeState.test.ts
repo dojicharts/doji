@@ -503,6 +503,16 @@ test('Should keep the support and resistance levels hidden with three per side u
   expect(normalizeState({ indicators: { levels: { visible: true, perSide: 0 } } }).indicators.levels).toEqual({ visible: true, perSide: 3 })
 })
 
+test('Should keep the language of the interface, and leave it to the system when it is missing or unknown', () => {
+  expect(normalizeState({}).language).toBe('system')
+  expect(normalizeState({ language: 'es' }).language).toBe('es')
+  expect(normalizeState({ language: 'en' }).language).toBe('en')
+  expect(normalizeState({ language: 'system' }).language).toBe('system')
+  expect(normalizeState({ language: 'fr' }).language).toBe('system')
+  expect(normalizeState({ language: 'ES' }).language).toBe('system')
+  expect(normalizeState({ language: 3 }).language).toBe('system')
+})
+
 test('Should keep the earnings warning of the watchlist off unless the configuration turned it on', () => {
   expect(normalizeState({}).earningsBadge).toBe(false)
   expect(normalizeState({ earningsBadge: true }).earningsBadge).toBe(true)

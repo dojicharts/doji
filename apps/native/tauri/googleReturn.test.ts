@@ -68,7 +68,7 @@ test('Should answer each return Rust hears with its result and page', async () =
     queries.push(query.toString())
     return { result: 'ok', page: '<p>done</p>' }
   }
-  await answerGoogleReturns(listen, invoke, answer)
+  await answerGoogleReturns(listen, invoke, answer, 'en')
   hear(7, 'code=abc&state=xyz')
   hear(8, 'error=access_denied&state=xyz')
   await settled()
@@ -82,9 +82,14 @@ test('Should answer each return Rust hears with its result and page', async () =
 test('Should answer unavailable when the return cannot be dealt with', async () => {
   const { invoke, calls } = withAnswers()
   const { listen, hear } = listening()
-  await answerGoogleReturns(listen, invoke, async () => {
-    throw new Error('broken')
-  })
+  await answerGoogleReturns(
+    listen,
+    invoke,
+    async () => {
+      throw new Error('broken')
+    },
+    'en',
+  )
   hear(3, 'code=abc')
   await settled()
   expect(calls).toHaveLength(1)
@@ -92,4 +97,21 @@ test('Should answer unavailable when the return cannot be dealt with', async () 
   expect(calls[0].args).toMatchObject({ id: 3, result: 'unavailable' })
   expect(String(calls[0].args?.page)).toContain("Google didn't finish the sign-in")
   expect(String(calls[0].args?.page)).not.toContain('href=')
+})
+
+test('Should answer unavailable in the language it is given', async () => {
+  const { invoke, calls } = withAnswers()
+  const { listen, hear } = listening()
+  await answerGoogleReturns(
+    listen,
+    invoke,
+    async () => {
+      throw new Error('broken')
+    },
+    'es',
+  )
+  hear(4, 'code=abc')
+  await settled()
+  expect(String(calls[0].args?.page)).toContain('<html lang="es">')
+  expect(String(calls[0].args?.page)).toContain('Google no terminó el inicio de sesión')
 })

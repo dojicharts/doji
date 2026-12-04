@@ -5,6 +5,7 @@ import { type SignInResult, failedResultOf } from '../../packages/core/googleRet
 import type { Ports } from '../../packages/core/ports'
 import type { DesktopApi, DojiClient } from '../../packages/ui/api/client'
 import { createInProcessClient } from '../../packages/ui/api/inProcessClient'
+import { systemLanguages } from '../../packages/ui/i18n/formats'
 import type { PendingWork } from './pendingWork'
 
 export type Launch = {
@@ -28,6 +29,7 @@ export const dojiOptionsFor = (launch: Launch, version: string): DojiOptions => 
     apis: DEFAULT_APIS,
     offline: { yahoo: cut, telegram: cut, google: cut && !launch.googleApi, twelveData: cut, alphaVantage: cut, finnhub: cut },
     testHooks: launch.testHooks,
+    systemLanguages,
     logError: (message, error) => console.error(message, error),
   }
 }

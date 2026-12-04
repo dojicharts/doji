@@ -1,3 +1,4 @@
+import type { Translate } from '../../shared/i18n/translate'
 import { LIST_NAME_MAX_LENGTH } from '../../shared/limits'
 import { isSection } from '../../shared/listItems'
 import type { ListItem, SymbolInfo, SymbolList } from '../../shared/types'
@@ -8,7 +9,6 @@ export type ImportEntry = { kind: 'symbol'; text: string; candidates: string[] }
 export type ListFormat = 'csv' | 'tradingview'
 
 const SECTION_MARK = '###'
-const DEFAULT_IMPORT_NAME = 'Imported list'
 const DEFAULT_EXPORT_NAME = 'watchlist'
 const CSV_HEADER = ['Symbol', 'Name', 'Exchange', 'Section']
 const SYMBOL_HEADERS = ['symbol', 'ticker', 'símbolo', 'simbolo']
@@ -20,12 +20,12 @@ const symbolEntry = (text: string): ImportEntry => ({ kind: 'symbol', text, cand
 
 const sectionTitle = (text: string): string => text.trim().slice(0, LIST_NAME_MAX_LENGTH)
 
-const parseTradingViewList = (text: string): ImportEntry[] =>
+const parseTradingViewList = (text: string, t: Translate): ImportEntry[] =>
   text
     .split(/[,\r\n]+/)
     .map((entry) => entry.trim())
     .filter(Boolean)
-    .map((entry) => (entry.startsWith(SECTION_MARK) ? { kind: 'section', title: sectionTitle(entry.slice(SECTION_MARK.length)) || 'Section' } : symbolEntry(entry)))
+    .map((entry) => (entry.startsWith(SECTION_MARK) ? { kind: 'section', title: sectionTitle(entry.slice(SECTION_MARK.length)) || t('listImport.defaultSection') } : symbolEntry(entry)))
 
 const FORMULA_START = /^[=+\-@\t\r]/
 const PLAIN_MARK = "'"
@@ -100,8 +100,8 @@ const parseCsvList = (text: string): ImportEntry[] => {
   return [...loose, ...grouped]
 }
 
-export const parseListFile = (fileName: string, text: string): ImportEntry[] =>
-  fileName.toLowerCase().endsWith('.csv') ? parseCsvList(text) : parseTradingViewList(text)
+export const parseListFile = (fileName: string, text: string, t: Translate): ImportEntry[] =>
+  fileName.toLowerCase().endsWith('.csv') ? parseCsvList(text) : parseTradingViewList(text, t)
 
 const CHECK_BATCH = 25
 
@@ -175,8 +175,8 @@ export const listToTradingView = (list: SymbolList): string =>
     .map((item) => (isSection(item) ? `${SECTION_MARK}${item.title.replace(/\s*[,\r\n]+\s*/g, ' ')}` : tradingViewSymbol(item)))
     .join(',')
 
-export const listNameFromFile = (fileName: string): string =>
-  fileName.replace(/\.[^.]*$/, '').trim().slice(0, LIST_NAME_MAX_LENGTH) || DEFAULT_IMPORT_NAME
+export const listNameFromFile = (fileName: string, t: Translate): string =>
+  fileName.replace(/\.[^.]*$/, '').trim().slice(0, LIST_NAME_MAX_LENGTH) || t('listImport.defaultName')
 
 export const exportFileName = (list: SymbolList, format: ListFormat): string => {
   const safe = list.name.replace(/[/\\:*?"<>|]/g, '-').trim()

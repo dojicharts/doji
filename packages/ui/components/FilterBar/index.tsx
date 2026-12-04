@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SavedFilter } from '../../../shared/types'
-import { describeCondition } from '../../domain/filters'
+import { describeConditions } from '../../domain/filters'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type FilterBarProps = {
@@ -21,6 +22,7 @@ const FunnelIcon = () => (
 )
 
 export const FilterBar = ({ filters, active, shown, total, onApply, onNew, onEdit, onSaveAsList }: FilterBarProps) => {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
 
@@ -49,49 +51,49 @@ export const FilterBar = ({ filters, active, shown, total, onApply, onNew, onEdi
     <Styles.Bar ref={barRef}>
       <Styles.Trigger
         type="button"
-        aria-label="Filter"
+        aria-label={t('filter.label')}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={active ? active.conditions.map(describeCondition).join(' and ') : 'Filter the watchlist'}
+        title={active ? describeConditions(active.conditions, t) : t('filter.hint')}
         $active={active !== null}
         onClick={() => setOpen((current) => !current)}
       >
         <FunnelIcon />
-        <Styles.Name>{active ? active.name : 'Filter'}</Styles.Name>
+        <Styles.Name>{active ? active.name : t('filter.label')}</Styles.Name>
       </Styles.Trigger>
-      {active && <Styles.Count>{`${shown} of ${total}`}</Styles.Count>}
+      {active && <Styles.Count>{t('filter.count', { shown, total })}</Styles.Count>}
       <Styles.Spacer />
       {active && (
         <>
           <Styles.Action type="button" onClick={onEdit}>
-            Edit filter
+            {t('filter.edit')}
           </Styles.Action>
           <Styles.Action type="button" disabled={shown === 0} onClick={onSaveAsList}>
-            Save as list
+            {t('filter.saveAsList')}
           </Styles.Action>
-          <Styles.Action type="button" aria-label="Clear filter" title="Clear filter" onClick={() => onApply(null)}>
+          <Styles.Action type="button" aria-label={t('filter.clear')} title={t('filter.clear')} onClick={() => onApply(null)}>
             ×
           </Styles.Action>
         </>
       )}
       {open && (
-        <Styles.Menu role="menu" aria-label="Saved filters">
+        <Styles.Menu role="menu" aria-label={t('filter.saved')}>
           {filters.map((filter) => (
             <Styles.Item
               key={filter.id}
               type="button"
               role="menuitem"
-              aria-label={filter.scope === 'all' ? `${filter.name} · all watchlists` : filter.name}
-              title={filter.conditions.map(describeCondition).join(' and ')}
+              aria-label={filter.scope === 'all' ? `${filter.name} · ${t('filter.allLists')}` : filter.name}
+              title={describeConditions(filter.conditions, t)}
               onClick={() => choose(() => onApply(filter.id))}
             >
               {filter.name}
-              {filter.scope === 'all' && <Styles.Scope> · all watchlists</Styles.Scope>}
+              {filter.scope === 'all' && <Styles.Scope>{` · ${t('filter.allLists')}`}</Styles.Scope>}
             </Styles.Item>
           ))}
           {filters.length > 0 && <Styles.Divider />}
           <Styles.Item type="button" role="menuitem" onClick={() => choose(onNew)}>
-            New filter…
+            {t('filter.new')}
           </Styles.Item>
         </Styles.Menu>
       )}

@@ -6,7 +6,7 @@ Gráficos de bolsa que corren en tu ordenador. Sin cuentas de doji, sin suscripc
 
 Tiene listas de seguimiento, indicadores, dibujos y alertas que te llegan a Telegram aunque no tengas el navegador abierto. Además, tu aplicación de IA puede leer tus gráficos y trabajar sobre ellos.
 
-La interfaz está en inglés.
+La interfaz está en inglés y en español: por defecto usa el idioma de tu sistema, y lo cambias en "Settings" › "Language".
 
 ## Empezar
 

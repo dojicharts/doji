@@ -1,23 +1,26 @@
 import { type FormEvent, useEffect, useState } from 'react'
+import type { MessageKey } from '../../../shared/i18n/translate'
 import { type TelegramApi, type TelegramStatus, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 import { useKeyboardHome } from './useKeyboardHome'
 
 type TelegramPanelProps = { api?: TelegramApi }
 
-type Note = { text: string; problem: boolean } | null
+type Note = { text: MessageKey; problem: boolean } | null
 
-const PROBLEMS: Record<string, string> = {
-  invalid_token: 'Telegram did not accept that token.',
-  no_message: 'The bot has not received any message yet. Send it one and try again.',
-  not_linked: 'Link the chat first.',
-  not_connected: 'Connect a bot first.',
+const PROBLEMS: Record<string, MessageKey> = {
+  invalid_token: 'telegram.problem.invalidToken',
+  no_message: 'telegram.problem.noMessage',
+  not_linked: 'telegram.problem.notLinked',
+  not_connected: 'telegram.problem.notConnected',
 }
 
-const problemOf = (error: unknown): string => (isApiError(error) && PROBLEMS[error.code]) || 'Could not reach Telegram. Try again later.'
+const problemOf = (error: unknown): MessageKey => (isApiError(error) && PROBLEMS[error.code]) || 'telegram.problem.unreached'
 
 export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
+  const t = useT()
   const doji = useDoji()
   const api = given ?? doji.telegram
   const [status, setStatus] = useState<TelegramStatus | null>(null)
@@ -41,7 +44,7 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
     }
   }, [api])
 
-  const run = async (work: () => Promise<TelegramStatus | null>, done: string | null = null) => {
+  const run = async (work: () => Promise<TelegramStatus | null>, done: MessageKey | null = null) => {
     setBusy(true)
     setNote(null)
     try {
@@ -74,41 +77,41 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
 
   return (
     <Styles.PanelPart ref={part}>
-      <Styles.MenuSection>Telegram alerts</Styles.MenuSection>
+      <Styles.MenuSection>{t('telegram.title')}</Styles.MenuSection>
       {!status.connected && (
         <Styles.TelegramForm onSubmit={handleConnect}>
-          <Styles.MenuNote>Get your price alerts on your phone, even with doji closed in the browser. Create a bot with @BotFather and paste its token.</Styles.MenuNote>
+          <Styles.MenuNote>{t('telegram.offer')}</Styles.MenuNote>
           <Styles.TokenInput
             ref={asHome}
             type="password"
-            aria-label="Bot token"
-            placeholder="Bot token"
+            aria-label={t('telegram.token')}
+            placeholder={t('telegram.token')}
             autoComplete="off"
             value={token}
             onChange={(event) => setToken(event.target.value)}
           />
           <Styles.TextButton type="submit" disabled={token.trim() === ''} aria-disabled={busy}>
-            Connect
+            {t('telegram.connect')}
           </Styles.TextButton>
         </Styles.TelegramForm>
       )}
       {status.connected && !status.linked && (
         <>
-          <Styles.MenuNote>{`@${status.bot} connected. Open it in Telegram, send it any message, then press Link chat.`}</Styles.MenuNote>
-          <Styles.ConfirmActions>
+          <Styles.MenuNote>{t('telegram.connected', { bot: status.bot ?? '' })}</Styles.MenuNote>
+          <Styles.WrappingActions>
             <Styles.TextButton ref={asHome} type="button" aria-disabled={busy} onClick={() => !busy && run(() => api.link())}>
-              Link chat
+              {t('telegram.link')}
             </Styles.TextButton>
             <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && disconnect()}>
-              Disconnect
+              {t('telegram.disconnect')}
             </Styles.TextButton>
-          </Styles.ConfirmActions>
+          </Styles.WrappingActions>
         </>
       )}
       {status.linked && (
         <>
-          <Styles.MenuNote>{`Alerts go to @${status.bot}.`}</Styles.MenuNote>
-          <Styles.ConfirmActions>
+          <Styles.MenuNote>{t('telegram.linked', { bot: status.bot ?? '' })}</Styles.MenuNote>
+          <Styles.WrappingActions>
             <Styles.TextButton
               ref={asHome}
               type="button"
@@ -118,20 +121,20 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
                 run(async () => {
                   await api.test()
                   return null
-                }, 'Test message sent.')
+                }, 'telegram.testSent')
               }
             >
-              Send test message
+              {t('telegram.test')}
             </Styles.TextButton>
             <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && disconnect()}>
-              Disconnect
+              {t('telegram.disconnect')}
             </Styles.TextButton>
-          </Styles.ConfirmActions>
+          </Styles.WrappingActions>
         </>
       )}
       {note && (
         <Styles.MenuNote role={note.problem ? 'alert' : 'status'} $danger={note.problem}>
-          {note.text}
+          {t(note.text)}
         </Styles.MenuNote>
       )}
     </Styles.PanelPart>

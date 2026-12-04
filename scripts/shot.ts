@@ -8,7 +8,7 @@ if (!url || !output) {
 }
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
-const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } })
+const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) }, locale: 'en-US' })
 await page.goto(url)
 await page.waitForSelector('canvas', { timeout: 8000 }).catch(() => undefined)
 await page.waitForTimeout(1500)

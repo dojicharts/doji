@@ -59,3 +59,13 @@ test('Should keep Tab inside the dialog and give the focus back to what opened i
   expect(document.activeElement).toBe(opener)
   opener.remove()
 })
+
+test('Should list the shortcuts in Spanish, with the names of the keys too', () => {
+  renderWithTheme(<ShortcutsDialog onClose={vi.fn()} />, { language: 'es' })
+  const dialog = screen.getByRole('dialog', { name: 'Atajos de teclado' })
+  const rows = within(dialog).getAllByRole('row').map((row) => row.textContent)
+  expect(rows).toEqual(
+    expect.arrayContaining(['Alt+TLínea de tendencia', 'Supr / RetrocesoBorrar el dibujo seleccionado', 'IntroAbrir el primer resultado de la búsqueda']),
+  )
+  expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy()
+})

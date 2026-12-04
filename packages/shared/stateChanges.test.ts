@@ -153,6 +153,7 @@ const everything: AppState = {
   version: 1,
   rev: 9,
   theme: 'light',
+  language: 'es',
   symbol: 'KO',
   timeframe: 'W',
   watchlists: [{ id: 'banks', name: 'Banks', items: [] }],

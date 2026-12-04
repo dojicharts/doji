@@ -1,4 +1,6 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import type { MessageKey } from '../../../shared/i18n/translate'
+import { useT } from '../../i18n/LanguageContext'
 import type { Tool } from '../../state/appReducer'
 import * as Styles from './styles'
 
@@ -102,44 +104,44 @@ const TextIcon = () => (
   </svg>
 )
 
-type ToolItem = { tool: Tool; label: string; icon: ReactNode }
+type ToolItem = { tool: Tool; label: MessageKey; icon: ReactNode }
 
-type Group = { id: string; name?: string; more?: string; tools: ToolItem[] }
+type Group = { id: string; name?: MessageKey; more?: MessageKey; tools: ToolItem[] }
 
 const GROUPS: Group[] = [
-  { id: 'cursor', tools: [{ tool: 'cursor', label: 'Cursor', icon: <CursorIcon /> }] },
+  { id: 'cursor', tools: [{ tool: 'cursor', label: 'leftToolbar.cursor', icon: <CursorIcon /> }] },
   {
     id: 'lines',
-    name: 'Line tools',
-    more: 'More line tools',
+    name: 'leftToolbar.lineTools',
+    more: 'leftToolbar.moreLineTools',
     tools: [
-      { tool: 'trendline', label: 'Trend line', icon: <TrendLineIcon /> },
-      { tool: 'hline', label: 'Horizontal line', icon: <HorizontalLineIcon /> },
-      { tool: 'ray', label: 'Horizontal ray', icon: <RayIcon /> },
-      { tool: 'vline', label: 'Vertical line', icon: <VerticalLineIcon /> },
+      { tool: 'trendline', label: 'leftToolbar.trendline', icon: <TrendLineIcon /> },
+      { tool: 'hline', label: 'leftToolbar.hline', icon: <HorizontalLineIcon /> },
+      { tool: 'ray', label: 'leftToolbar.ray', icon: <RayIcon /> },
+      { tool: 'vline', label: 'leftToolbar.vline', icon: <VerticalLineIcon /> },
     ],
   },
   {
     id: 'shapes',
-    name: 'Shapes',
-    more: 'More shapes',
+    name: 'leftToolbar.shapes',
+    more: 'leftToolbar.moreShapes',
     tools: [
-      { tool: 'channel', label: 'Parallel channel', icon: <ChannelIcon /> },
-      { tool: 'rect', label: 'Rectangle', icon: <RectangleIcon /> },
-      { tool: 'zone', label: 'Horizontal zone', icon: <ZoneIcon /> },
+      { tool: 'channel', label: 'leftToolbar.channel', icon: <ChannelIcon /> },
+      { tool: 'rect', label: 'leftToolbar.rect', icon: <RectangleIcon /> },
+      { tool: 'zone', label: 'leftToolbar.zone', icon: <ZoneIcon /> },
     ],
   },
-  { id: 'text', tools: [{ tool: 'note', label: 'Text', icon: <TextIcon /> }] },
+  { id: 'text', tools: [{ tool: 'note', label: 'leftToolbar.note', icon: <TextIcon /> }] },
   {
     id: 'positions',
-    name: 'Position tools',
-    more: 'More position tools',
+    name: 'leftToolbar.positionTools',
+    more: 'leftToolbar.morePositionTools',
     tools: [
-      { tool: 'long', label: 'Long position', icon: <LongIcon /> },
-      { tool: 'short', label: 'Short position', icon: <ShortIcon /> },
+      { tool: 'long', label: 'leftToolbar.long', icon: <LongIcon /> },
+      { tool: 'short', label: 'leftToolbar.short', icon: <ShortIcon /> },
     ],
   },
-  { id: 'measure', tools: [{ tool: 'measure', label: 'Measure', icon: <RulerIcon /> }] },
+  { id: 'measure', tools: [{ tool: 'measure', label: 'leftToolbar.measure', icon: <RulerIcon /> }] },
 ]
 
 const EyeIcon = ({ closed }: { closed: boolean }) => (
@@ -174,6 +176,7 @@ const MENU_KEYS: Record<string, (at: number, count: number) => number> = {
 }
 
 export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = false, onLocked, drawingsList }: LeftToolbarProps) => {
+  const t = useT()
   const [chosen, setChosen] = useState<Record<string, Tool>>({})
   const [open, setOpen] = useState<string | null>(null)
   const barRef = useRef<HTMLElement>(null)
@@ -226,15 +229,16 @@ export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = f
     group.tools.find((item) => item.tool === tool) ?? group.tools.find((item) => item.tool === chosen[group.id]) ?? group.tools[0]
 
   return (
-    <Styles.Bar ref={barRef} aria-label="Tools">
+    <Styles.Bar ref={barRef} aria-label={t('leftToolbar.tools')}>
       {GROUPS.map((group) => {
         const shown = shownOf(group)
+        const shownLabel = t(shown.label)
         return (
           <Styles.Group key={group.id}>
             <Styles.ToolButton
               type="button"
-              title={shown.label}
-              aria-label={shown.label}
+              title={shownLabel}
+              aria-label={shownLabel}
               aria-pressed={shown.tool === tool}
               $active={shown.tool === tool}
               onClick={() => pick(group, shown)}
@@ -244,8 +248,8 @@ export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = f
             {group.more && (
               <Styles.More
                 type="button"
-                title={group.more}
-                aria-label={group.more}
+                title={t(group.more)}
+                aria-label={t(group.more)}
                 aria-expanded={open === group.id}
                 ref={(element) => {
                   triggersRef.current[group.id] = element
@@ -254,18 +258,18 @@ export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = f
               />
             )}
             {open === group.id && (
-              <Styles.Flyout ref={flyoutRef} role="menu" aria-label={group.name} onKeyDown={moveInMenu}>
+              <Styles.Flyout ref={flyoutRef} role="menu" aria-label={group.name && t(group.name)} onKeyDown={moveInMenu}>
                 {group.tools.map((item) => (
                   <Styles.FlyoutItem
                     key={item.tool}
                     type="button"
                     role="menuitem"
-                    aria-label={item.label}
+                    aria-label={t(item.label)}
                     $active={item.tool === tool}
                     onClick={() => pickFromMenu(group, item)}
                   >
                     {item.icon}
-                    <span>{item.label}</span>
+                    <span>{t(item.label)}</span>
                   </Styles.FlyoutItem>
                 ))}
               </Styles.Flyout>
@@ -277,8 +281,8 @@ export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = f
       {onHidden && (
         <Styles.ToolButton
           type="button"
-          title={hidden ? 'Show all drawings' : 'Hide all drawings'}
-          aria-label={hidden ? 'Show all drawings' : 'Hide all drawings'}
+          title={t(hidden ? 'leftToolbar.showAll' : 'leftToolbar.hideAll')}
+          aria-label={t(hidden ? 'leftToolbar.showAll' : 'leftToolbar.hideAll')}
           aria-pressed={hidden}
           $active={hidden}
           onClick={() => onHidden(!hidden)}
@@ -287,7 +291,14 @@ export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = f
         </Styles.ToolButton>
       )}
       {onLocked && (
-        <Styles.ToolButton type="button" title="Lock drawings" aria-label="Lock drawings" aria-pressed={locked} $active={locked} onClick={() => onLocked(!locked)}>
+        <Styles.ToolButton
+          type="button"
+          title={t('leftToolbar.lock')}
+          aria-label={t('leftToolbar.lock')}
+          aria-pressed={locked}
+          $active={locked}
+          onClick={() => onLocked(!locked)}
+        >
           <LockIcon shut={locked} />
         </Styles.ToolButton>
       )}
@@ -295,8 +306,8 @@ export const LeftToolbar = ({ tool, onTool, hidden = false, onHidden, locked = f
         <Styles.Group>
           <Styles.ToolButton
             type="button"
-            title="Drawings list"
-            aria-label="Drawings list"
+            title={t('leftToolbar.list')}
+            aria-label={t('leftToolbar.list')}
             aria-expanded={open === LIST}
             ref={(element) => {
               triggersRef.current[LIST] = element

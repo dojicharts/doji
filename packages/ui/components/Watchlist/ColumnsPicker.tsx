@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { WATCH_COLUMNS } from '../../../shared/watchColumns'
 import type { WatchColumn } from '../../../shared/types'
-import { WATCH_COLUMN_NAMES } from '../../domain/watchColumns'
+import { watchColumnName } from '../../domain/watchColumns'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type ColumnsPickerProps = {
@@ -19,6 +20,7 @@ const ColumnsIcon = () => (
 )
 
 export const ColumnsPicker = ({ columns, onColumns, onlyFlagged, onOnlyFlagged }: ColumnsPickerProps) => {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
 
@@ -43,24 +45,24 @@ export const ColumnsPicker = ({ columns, onColumns, onlyFlagged, onOnlyFlagged }
 
   return (
     <Styles.Picker ref={pickerRef}>
-      <Styles.IconButton type="button" aria-label="Columns" title="Columns" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+      <Styles.IconButton type="button" aria-label={t('columns.title')} title={t('columns.title')} aria-expanded={open} onClick={() => setOpen((current) => !current)}>
         <ColumnsIcon />
       </Styles.IconButton>
       {open && (
-        <Styles.ColumnsMenu role="group" aria-label="Columns">
-          <Styles.ColumnsTitle>Columns</Styles.ColumnsTitle>
+        <Styles.ColumnsMenu role="group" aria-label={t('columns.title')}>
+          <Styles.ColumnsTitle>{t('columns.title')}</Styles.ColumnsTitle>
           {WATCH_COLUMNS.map((column) => (
             <Styles.ColumnOption key={column}>
               <input type="checkbox" checked={columns.includes(column)} onChange={(event) => toggle(column, event.target.checked)} />
-              {WATCH_COLUMN_NAMES[column].name}
+              {watchColumnName(column, t).name}
             </Styles.ColumnOption>
           ))}
           {onOnlyFlagged && (
             <>
-              <Styles.ColumnsTitle>View</Styles.ColumnsTitle>
+              <Styles.ColumnsTitle>{t('columns.view')}</Styles.ColumnsTitle>
               <Styles.ColumnOption>
                 <input type="checkbox" checked={onlyFlagged} onChange={(event) => onOnlyFlagged(event.target.checked)} />
-                Only flagged symbols
+                {t('columns.onlyFlagged')}
               </Styles.ColumnOption>
             </>
           )}

@@ -23,9 +23,9 @@ test('Should bump STATE_FORMAT when the saved state gains fields', () => {
     'The saved state changed: bump STATE_FORMAT in packages/shared/stateDoc.ts, describe the new parts in packages/shared/stateShape.ts and update this list. ' +
     'A field added inside any of these counts too: a file stamped with this format is damaged by one doji does not read'
   expect({ format: STATE_FORMAT, fields: Object.keys(DEFAULT_STATE), indicators: Object.keys(DEFAULT_STATE.indicators), chart: Object.keys(DEFAULT_STATE.chart) }, instruction).toEqual({
-    format: 1,
+    format: 2,
     fields: [
-      'version', 'rev', 'theme', 'symbol', 'timeframe', 'watchlists', 'activeWatchlistId', 'indicators', 'chart', 'listWidth',
+      'version', 'rev', 'theme', 'language', 'symbol', 'timeframe', 'watchlists', 'activeWatchlistId', 'indicators', 'chart', 'listWidth',
       'lines', 'notes', 'secondChart', 'watchlistSort', 'watchlistColumns', 'flags', 'onlyFlagged', 'filters', 'activeFilterId',
       'holdings', 'shareHoldings', 'indicatorAlerts', 'drawingsHidden', 'drawingsLocked', 'lineLooks', 'earningsBadge', 'ticker',
       'alertHistory', 'listHidden',
@@ -48,6 +48,11 @@ test.each([
 ])('Should read in full what doji writes: %s', (_name, state) => {
   expect(isWhole(written(state))).toBe(true)
   expect(isWhole(written(written(state)))).toBe(true)
+})
+
+test('Should read in full a file an earlier format signed, which has no language', () => {
+  const { language: _language, ...earlier } = written(richState())
+  expect(isWhole({ ...earlier, doji: { holds: STATE_FORMAT - 1 } })).toBe(true)
 })
 
 test('Should read in full the files doji wrote before it signed them', () => {

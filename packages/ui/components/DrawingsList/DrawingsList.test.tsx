@@ -47,3 +47,17 @@ test('Should say when the symbol has no drawings', () => {
   setup([])
   expect(screen.getByText('No drawings on KO')).toBeTruthy()
 })
+
+test('Should list the drawings in Spanish', () => {
+  renderWithTheme(<DrawingsList symbol="KO" drawings={drawings} onChange={vi.fn()} />, { language: 'es' })
+  expect(screen.getByText('Dibujos de KO')).toBeTruthy()
+  const items = screen.getAllByRole('listitem').map((item) => item.textContent)
+  expect(items[0]).toContain('Línea horizontal')
+  expect(items[1]).toContain('Línea de tendencia')
+  expect(screen.getByRole('button', { name: 'Mostrar Línea de tendencia 58.00 → 61.00' })).toBeTruthy()
+})
+
+test('Should say in Spanish that there are no drawings', () => {
+  renderWithTheme(<DrawingsList symbol="KO" drawings={[]} onChange={vi.fn()} />, { language: 'es' })
+  expect(screen.getByText('No hay dibujos en KO')).toBeTruthy()
+})

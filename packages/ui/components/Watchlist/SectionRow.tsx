@@ -1,4 +1,5 @@
 import type { ListSection } from '../../../shared/types'
+import { useT } from '../../i18n/LanguageContext'
 import { SectionField } from './SectionField'
 import * as Styles from './styles'
 
@@ -18,10 +19,11 @@ const PencilIcon = () => (
 )
 
 export const SectionRow = ({ section, editing, onEdit, onRename, onCancel, onRemove }: SectionRowProps) => {
+  const t = useT()
   if (editing) {
     return (
       <Styles.Section>
-        <SectionField label="Section name" initial={section.title} onCommit={onRename} onCancel={onCancel} />
+        <SectionField label={t('watchlist.sectionName')} initial={section.title} onCommit={onRename} onCancel={onCancel} />
       </Styles.Section>
     )
   }
@@ -29,10 +31,10 @@ export const SectionRow = ({ section, editing, onEdit, onRename, onCancel, onRem
   return (
     <Styles.Section>
       <Styles.SectionTitle>{section.title}</Styles.SectionTitle>
-      <Styles.SectionButton type="button" title="Rename" aria-label={`Rename section ${section.title}`} onClick={onEdit}>
+      <Styles.SectionButton type="button" title={t('watchlist.rename')} aria-label={t('watchlist.renameSection', { title: section.title })} onClick={onEdit}>
         <PencilIcon />
       </Styles.SectionButton>
-      <Styles.SectionButton type="button" title="Remove" aria-label={`Remove section ${section.title}`} onClick={onRemove}>
+      <Styles.SectionButton type="button" title={t('watchlist.remove')} aria-label={t('watchlist.removeSection', { title: section.title })} onClick={onRemove}>
         ×
       </Styles.SectionButton>
     </Styles.Section>

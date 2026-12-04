@@ -1,4 +1,5 @@
 import type { BackupSourceId } from '../shared/backupSources'
+import { resolveLanguage } from '../shared/i18n/languages'
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { type AlertBus, createAlertBus } from './alertBus'
 import { createAlertMonitor, followSaves } from './alertMonitor'
@@ -47,6 +48,7 @@ export type DojiOptions = {
   offline: { yahoo: boolean; telegram: boolean; google: boolean; twelveData: boolean; alphaVantage: boolean; finnhub: boolean }
   // Lets the full test in Chrome give prices of its own and make Yahoo fail.
   testHooks: boolean
+  systemLanguages?: () => readonly string[]
   logError: (message: string, error: unknown) => void
 }
 
@@ -66,7 +68,7 @@ export type Doji = {
   finishSignIn: GoogleSync['finishSignIn']
   // The page of the result asked for after the return from Google. Null when there is nothing true to show: no such
   // result, or a success while nobody is signed in.
-  returnPage: (asked: string | null) => Promise<string | null>
+  returnPage: (asked: string | null, languages?: readonly string[]) => Promise<string | null>
   // Begins to watch the alerts and to keep up with Drive.
   start: () => void
 }
@@ -87,6 +89,7 @@ const unreachable = async (): Promise<never> => {
 export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
   const { files, secrets, clock, http } = ports
   const { offline } = options
+  const systemLanguages = options.systemLanguages ?? (() => [new Intl.DateTimeFormat().resolvedOptions().locale])
   const timers = { setTimer: clock.setTimer, clearTimer: clock.clearTimer }
   const today = (): Date => new Date(clock.now())
   const yahooHttp = offline.yahoo ? unreachable : http
@@ -286,18 +289,19 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
         ...timers,
       })
 
-  const returnPage = async (asked: string | null): Promise<string | null> => {
+  const returnPage = async (asked: string | null, languages?: readonly string[]): Promise<string | null> => {
     const result = signInResultIn(asked)
     if (result === null) return null
     const account = result === 'ok' ? await googleSync.status() : null
     // An expired sign-in waits to be done again, whether or not that has begun.
     if (account && (account.email === null || account.sync === 'expired' || account.sync === 'waiting')) return null
     // Read as it is kept, without a look at Drive.
-    const theme = await stateStore.read().then(
-      (state) => state.theme,
-      () => null,
+    const kept = await stateStore.read().then(
+      (state) => ({ theme: state.theme, choice: state.language }),
+      () => ({ theme: null, choice: 'system' as const }),
     )
-    return googleReturnPage({ result, theme, email: account?.email ?? null, linkBack: !ports.googleReturn })
+    const language = resolveLanguage(kept.choice, languages?.length ? languages : systemLanguages())
+    return googleReturnPage({ result, theme: kept.theme, email: account?.email ?? null, language, linkBack: !ports.googleReturn })
   }
 
   const start = (): void => {

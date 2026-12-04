@@ -397,3 +397,18 @@ test('Should not offer an arrow on a horizontal line', async () => {
   await userEvent.setup().click(screen.getByRole('button', { name: 'Line style' }))
   expect(screen.queryByRole('button', { name: 'Arrow' })).toBeNull()
 })
+
+test('Should speak Spanish in the toolbar of a line', () => {
+  renderWithTheme(
+    <LineToolbar
+      line={{ id: 'a', pane: 'price', timeframe: 'D', color: '#fff', width: 1, pricedAt: '2020-01-01', kind: 'hline', value: 10 }}
+      onChange={vi.fn()}
+      onDelete={vi.fn()}
+    />,
+    { language: 'es' },
+  )
+  expect(screen.getByRole('toolbar', { name: 'Línea seleccionada' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Borrar la línea' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Precio en el eje' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Color #FFFFFF' })).toBeTruthy()
+})

@@ -19,6 +19,7 @@ import {
   createChart,
 } from 'lightweight-charts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type Language, localeOf } from '../../shared/i18n/languages'
 import type {
   Bar,
   ChartSettings,
@@ -31,6 +32,7 @@ import type {
   Timeframe,
 } from '../../shared/types'
 import { type LivePrice, withLivePrice } from '../domain/liveBar'
+import { useLanguage } from '../i18n/LanguageContext'
 import { withAlpha } from '../theme/alpha'
 import type { Theme } from '../theme/tokens'
 import { formatWithPrecision, priceFormatOf } from './priceFormat'
@@ -114,7 +116,8 @@ const CURSOR_MODES: Record<CursorMode, CrosshairMode> = {
   magnetOhlc: CrosshairMode.MagnetOHLC,
 }
 
-const chartOptions = (theme: Theme, cursor: CursorMode) => ({
+const chartOptions = (theme: Theme, cursor: CursorMode, language: Language) => ({
+  localization: { locale: localeOf(language) },
   layout: {
     background: { type: ColorType.Solid as const, color: theme.chart.bg },
     textColor: theme.chart.text,
@@ -436,6 +439,8 @@ export const useChart = ({
   views = sharedViewStore,
   inEuros = false,
 }: UseChartArgs) => {
+  const language = useLanguage()
+  const languageRef = useRef<Language>(language)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<SeriesSet | null>(null)
@@ -514,6 +519,10 @@ export const useChart = ({
   const dataRef = useRef(data)
 
   useEffect(() => {
+    languageRef.current = language
+  }, [language])
+
+  useEffect(() => {
     const save = (): void => {
       const chart = chartRef.current
       const series = seriesRef.current
@@ -533,7 +542,11 @@ export const useChart = ({
   useEffect(() => {
     const container = containerRef.current
     if (!container) return undefined
-    const chart = createChart(container, { autoSize: true, timeScale: { rightOffset: RIGHT_OFFSET_BARS } })
+    const chart = createChart(container, {
+      autoSize: true,
+      timeScale: { rightOffset: RIGHT_OFFSET_BARS },
+      localization: { locale: localeOf(languageRef.current) },
+    })
     const measure = () => {
       const next = paneTops(chart, seriesRef.current)
       setTops((current) => (next.rsi === current.rsi && next.macd === current.macd ? current : next))
@@ -605,7 +618,7 @@ export const useChart = ({
       views.set(viewKey(viewId, previous.symbol, previous.inEuros), captureView(previousRange, previous.timeIndex, previous.timeframe, manualPriceRange(series)))
     }
 
-    chart.applyOptions(chartOptions(theme, cursorMode))
+    chart.applyOptions(chartOptions(theme, cursorMode, language))
     chart.priceScale('right', 0).applyOptions({
       scaleMargins: { top: 0.1, bottom: volumeVisible ? 0.25 : 0.1 },
       invertScale: invertScale,
@@ -704,6 +717,7 @@ export const useChart = ({
     scaleMode,
     invertScale,
     cursorMode,
+    language,
   ])
 
   useEffect(() => {

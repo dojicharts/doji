@@ -312,7 +312,9 @@ export const ColumnsMenu = styled.div`
   display: flex;
   flex-direction: column;
   gap: 2px;
+  width: max-content;
   min-width: 200px;
+  max-width: 320px;
   padding: 6px;
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
@@ -330,8 +332,8 @@ export const ColumnOption = styled.label`
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 8px;
+  min-height: 30px;
+  padding: 4px 8px;
   border-radius: 4px;
   cursor: pointer;
 

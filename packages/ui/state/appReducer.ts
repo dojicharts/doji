@@ -1,3 +1,4 @@
+import type { LanguageChoice } from '../../shared/i18n/languages'
 import { LIST_NAME_MAX_LENGTH, MAX_FILTERS, MAX_LISTS, NOTE_MAX_LENGTH, WATCH_COLUMN_WIDTH } from '../../shared/limits'
 import { toListIcon } from '../../shared/listIcon'
 import { isSection } from '../../shared/listItems'
@@ -30,6 +31,7 @@ export type Tool = 'cursor' | 'trendline' | 'hline' | 'ray' | 'vline' | 'channel
 
 export type Action =
   | { type: 'setTheme'; theme: ThemeName }
+  | { type: 'setLanguage'; language: LanguageChoice }
   | { type: 'setSymbol'; symbol: string }
   | { type: 'setTimeframe'; timeframe: Timeframe }
   | { type: 'addToWatchlist'; info: SymbolInfo }
@@ -293,6 +295,7 @@ const rememberLook = (state: AppState, kind: DrawingKind, look: LineLook): AppSt
 
 export const appReducer = (state: AppState, action: Action): AppState => {
   if (action.type === 'setTheme') return action.theme === state.theme ? state : { ...state, theme: action.theme }
+  if (action.type === 'setLanguage') return action.language === state.language ? state : { ...state, language: action.language }
   if (action.type === 'setTimeframe') {
     return action.timeframe === state.timeframe ? state : { ...state, timeframe: action.timeframe }
   }

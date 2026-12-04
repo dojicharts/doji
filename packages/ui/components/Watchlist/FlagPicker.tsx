@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { FLAG_COLORS } from '../../../shared/flags'
 import { displaySymbol } from '../../../shared/symbols'
 import type { FlagColor } from '../../../shared/types'
-import { FLAG_NAMES } from '../../domain/flags'
+import { flagName, flagTitle } from '../../domain/flags'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type FlagPickerProps = { symbol: string; flag: FlagColor | null; onFlag: (color: FlagColor | null) => void }
@@ -15,6 +16,7 @@ export const FlagIcon = () => (
 )
 
 export const FlagPicker = ({ symbol, flag, onFlag }: FlagPickerProps) => {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const paletteRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -46,8 +48,8 @@ export const FlagPicker = ({ symbol, flag, onFlag }: FlagPickerProps) => {
       <Styles.FlagButton
         ref={buttonRef}
         type="button"
-        aria-label={`Flag ${displaySymbol(symbol)}`}
-        title={flag ? `${FLAG_NAMES[flag]} flag` : 'Flag'}
+        aria-label={t('flags.flagSymbol', { symbol: displaySymbol(symbol) })}
+        title={flag ? flagTitle(flag, t) : t('flags.title')}
         aria-expanded={open}
         $color={flag}
         onClick={() => setOpen((current) => !current)}
@@ -55,20 +57,20 @@ export const FlagPicker = ({ symbol, flag, onFlag }: FlagPickerProps) => {
         <FlagIcon />
       </Styles.FlagButton>
       {open && (
-        <Styles.FlagPalette ref={paletteRef} role="group" aria-label="Flag colour">
+        <Styles.FlagPalette ref={paletteRef} role="group" aria-label={t('flags.colour')}>
           {FLAG_COLORS.map((color) => (
             <Styles.Swatch
               key={color}
               type="button"
-              aria-label={FLAG_NAMES[color]}
-              title={FLAG_NAMES[color]}
+              aria-label={flagName(color, t)}
+              title={flagName(color, t)}
               aria-pressed={flag === color}
               $color={color}
               onClick={() => choose(color)}
             />
           ))}
           <Styles.NoFlag type="button" onClick={() => choose(null)}>
-            No flag
+            {t('flags.none')}
           </Styles.NoFlag>
         </Styles.FlagPalette>
       )}

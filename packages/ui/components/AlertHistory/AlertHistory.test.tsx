@@ -46,3 +46,18 @@ test('Should say when no alert has gone off yet', () => {
   expect(screen.getByText('No alert has gone off yet')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Clear history' })).toBeNull()
 })
+
+const spanishEvents: AlertEvent[] = [
+  { id: 'b', symbol: 'KO', level: 30, price: 29.4, direction: 'down', at: new Date(2026, 11, 4, 9, 41).toISOString(), text: null, label: 'RSI 14 crosses 30' },
+]
+
+test('Should write the title, the empty note and the month in Spanish', () => {
+  const view = renderWithTheme(<AlertHistory events={[]} onPick={vi.fn()} onClear={vi.fn()} />, { language: 'es' })
+  expect(screen.getByText('Historial')).toBeTruthy()
+  expect(screen.getByText('Todavía no ha saltado ninguna alerta')).toBeTruthy()
+  view.unmount()
+  renderWithTheme(<AlertHistory events={spanishEvents} onPick={vi.fn()} onClear={vi.fn()} />, { language: 'es' })
+  const row = within(screen.getByRole('list', { name: 'Historial de alertas' })).getByRole('button')
+  expect(row.textContent).toBe('4 dic 09:41KORSI 14 crosses 30 ▼29.40')
+  expect(screen.getByRole('button', { name: 'Borrar el historial' })).toBeTruthy()
+})

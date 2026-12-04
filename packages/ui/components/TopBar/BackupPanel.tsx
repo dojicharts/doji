@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useState } from 'react'
+import type { MessageKey } from '../../../shared/i18n/translate'
 import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../../shared/backupSources'
 import { type BackupApi, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 import { useKeyboardHome } from './useKeyboardHome'
 
@@ -9,32 +11,21 @@ type BackupPanelProps = { api?: BackupApi }
 
 type SourceProps = { api: BackupApi; source: BackupStatus['sources'][number] }
 
-type Texts = { offer: string; set: string; invalid: string }
+type Texts = { offer: MessageKey; set: MessageKey; invalid: MessageKey }
 
 const TEXTS: Record<BackupSourceId, Texts> = {
-  twelveData: {
-    offer: 'If Yahoo stops answering, doji can take daily prices of US stocks, crypto and forex from Twelve Data. Paste a free key from twelvedata.com.',
-    set: 'Twelve Data steps in when Yahoo fails three times in a row.',
-    invalid: 'That does not look like a Twelve Data key.',
-  },
-  alphaVantage: {
-    offer: 'If Yahoo fails and Twelve Data cannot answer, Alpha Vantage gives recent daily prices of US stocks and forex (the last 100 days) and crypto (about a year), up to 25 requests a day. Paste a free key from alphavantage.co.',
-    set: 'Alpha Vantage steps in when Yahoo fails and Twelve Data cannot answer.',
-    invalid: 'That does not look like an Alpha Vantage key.',
-  },
-  finnhub: {
-    offer: 'When Yahoo fails, Finnhub gives the last price of US stocks for your lists. It gives no chart history and fires no alerts. Paste a free key from finnhub.io.',
-    set: 'Finnhub gives the last price of US stocks when Yahoo fails three times in a row.',
-    invalid: 'That does not look like a Finnhub key.',
-  },
+  twelveData: { offer: 'backup.twelveData.offer', set: 'backup.twelveData.set', invalid: 'backup.twelveData.invalid' },
+  alphaVantage: { offer: 'backup.alphaVantage.offer', set: 'backup.alphaVantage.set', invalid: 'backup.alphaVantage.invalid' },
+  finnhub: { offer: 'backup.finnhub.offer', set: 'backup.finnhub.set', invalid: 'backup.finnhub.invalid' },
 }
 
 const NONE_SET: BackupStatus = { sources: BACKUP_SOURCES.map((source) => ({ ...source, configured: false })) }
 
 const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: SourceProps) => {
+  const t = useT()
   const [configured, setConfigured] = useState(saved)
   const [key, setKey] = useState('')
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<MessageKey | null>(null)
   const [busy, setBusy] = useState(false)
   const { part, asHome, note } = useKeyboardHome(configured)
 
@@ -48,7 +39,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
       setConfigured(status.sources.some((source) => source.id === id && source.configured))
       setKey('')
     } catch (error) {
-      setProblem(isApiError(error) && error.code === 'invalid_key' ? TEXTS[id].invalid : 'Could not save the key. Try again.')
+      setProblem(isApiError(error) && error.code === 'invalid_key' ? TEXTS[id].invalid : 'backup.saveFailed')
     } finally {
       setBusy(false)
     }
@@ -65,31 +56,31 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
       {configured ? (
         // Laid out as the offer is, so that the texts of both line up.
         <Styles.TelegramForm as="div">
-          <Styles.MenuNote>{TEXTS[id].set}</Styles.MenuNote>
+          <Styles.MenuNote>{t(TEXTS[id].set)}</Styles.MenuNote>
           <Styles.LineButton ref={asHome} type="button" $danger aria-disabled={busy} onClick={() => !busy && run(() => api.remove(id))}>
-            Remove {name} key
+            {t('backup.remove', { name })}
           </Styles.LineButton>
         </Styles.TelegramForm>
       ) : (
         <Styles.TelegramForm onSubmit={handleSave}>
-          <Styles.MenuNote>{TEXTS[id].offer}</Styles.MenuNote>
+          <Styles.MenuNote>{t(TEXTS[id].offer)}</Styles.MenuNote>
           <Styles.TokenInput
             ref={asHome}
             type="password"
-            aria-label={`${name} key`}
-            placeholder={`${name} key`}
+            aria-label={t('backup.key', { name })}
+            placeholder={t('backup.key', { name })}
             autoComplete="off"
             value={key}
             onChange={(event) => setKey(event.target.value)}
           />
           <Styles.TextButton type="submit" disabled={key.trim() === ''} aria-disabled={busy}>
-            Save {name} key
+            {t('backup.save', { name })}
           </Styles.TextButton>
         </Styles.TelegramForm>
       )}
       {problem && (
         <Styles.MenuNote role="alert" $danger>
-          {problem}
+          {t(problem)}
         </Styles.MenuNote>
       )}
     </Styles.PanelPart>
@@ -97,6 +88,7 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
 }
 
 export const BackupPanel = ({ api: given }: BackupPanelProps) => {
+  const t = useT()
   const doji = useDoji()
   const api = given ?? doji.backup
   const [status, setStatus] = useState<BackupStatus | null>(null)
@@ -120,7 +112,7 @@ export const BackupPanel = ({ api: given }: BackupPanelProps) => {
 
   return (
     <>
-      <Styles.MenuSection>Backup data</Styles.MenuSection>
+      <Styles.MenuSection>{t('backup.title')}</Styles.MenuSection>
       {status.sources.map((source) => (
         <BackupSourceForm key={source.id} api={api} source={source} />
       ))}

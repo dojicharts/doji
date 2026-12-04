@@ -136,3 +136,39 @@ test('Should say the day of each report of the weekend', () => {
   expect(entry.textContent).toContain('Sun')
   expect(entry.getAttribute('aria-label')).toContain('Sun Nov 29')
 })
+
+const spanishLists: SymbolList[] = [{ id: 'tech', name: 'Tecnología', items: [{ symbol: 'NVDA', name: 'NVIDIA Corporation', exchange: 'NASDAQ' }] }]
+
+const spanishEarnings: Record<string, Earnings> = {
+  NVDA: { past: [], next: '2026-11-25', nextIsEstimate: true, timing: { '2026-11-25': 'pre' } },
+}
+
+const setupInSpanish = (pending: number) =>
+  renderWithTheme(
+    <EarningsCalendar lists={spanishLists} earnings={spanishEarnings} pending={pending} today="2026-11-24" badge={false} onBadge={vi.fn()} onPick={vi.fn()} onClose={vi.fn()} />,
+    { language: 'es' },
+  )
+
+test('Should show the week, the days and the labels in Spanish', () => {
+  setupInSpanish(0)
+  expect(screen.getByRole('dialog', { name: 'Calendario de resultados' })).toBeTruthy()
+  expect(screen.getByText('23 nov – 27 nov 2026')).toBeTruthy()
+  expect(screen.getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual([
+    'lun 23 nov',
+    'mar 24 nov',
+    'mié 25 nov',
+    'jue 26 nov',
+    'vie 27 nov',
+  ])
+  expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Esta semana' })).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: /mié 25 nov/ })).getByRole('button', { name: 'NVDA, NVIDIA Corporation, antes de la apertura, fecha estimada' })).toBeTruthy()
+})
+
+test('Should say how many dates are left to load in the singular and the plural', () => {
+  const view = setupInSpanish(1)
+  expect(screen.getByRole('status').textContent).toBe('Cargando las fechas de resultados… falta 1')
+  view.unmount()
+  setupInSpanish(3)
+  expect(screen.getByRole('status').textContent).toBe('Cargando las fechas de resultados… faltan 3')
+})

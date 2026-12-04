@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
 import type { Earnings, ListItem, SavedFilter, SymbolList } from '../../shared/types'
-import { allSymbols, describeCondition, filterItems, matchesFilter } from './filters'
+import { allSymbols, describeCondition, describeConditions, filterItems, matchesFilter } from './filters'
 
 const metricsOf = (over: Partial<SymbolMetrics> = {}): SymbolMetrics => ({
   rsi: 50,
@@ -80,8 +81,17 @@ test('Should gather every symbol of every list once, in the order of the lists',
 })
 
 test('Should describe a condition in words', () => {
-  expect(describeCondition({ field: 'rsi', op: 'below', value: 30 })).toBe('RSI 14 below 30')
-  expect(describeCondition({ field: 'vsSma200', op: 'above', value: 0 })).toBe('vs SMA 200 above 0%')
-  expect(describeCondition({ field: 'earningsDays', op: 'below', value: 7 })).toBe('Days to earnings below 7')
-  expect(describeCondition({ field: 'relVolume', op: 'above', value: 1.5 })).toBe('Volume vs average above 1.5×')
+  const t = translator('en')
+  expect(describeCondition({ field: 'rsi', op: 'below', value: 30 }, t)).toBe('RSI 14 below 30')
+  expect(describeCondition({ field: 'vsSma200', op: 'above', value: 0 }, t)).toBe('vs SMA 200 above 0%')
+  expect(describeCondition({ field: 'earningsDays', op: 'below', value: 7 }, t)).toBe('Days to earnings below 7')
+  expect(describeCondition({ field: 'relVolume', op: 'above', value: 1.5 }, t)).toBe('Volume vs average above 1.5×')
+})
+
+test('Should describe a condition in Spanish', () => {
+  const t = translator('es')
+  expect(describeCondition({ field: 'rsi', op: 'below', value: 30 }, t)).toBe('RSI 14 por debajo de 30')
+  expect(describeConditions([{ field: 'rsi', op: 'below', value: 30 }, { field: 'change', op: 'above', value: 2 }], t)).toBe(
+    'RSI 14 por debajo de 30 y Variación por encima de 2%',
+  )
 })

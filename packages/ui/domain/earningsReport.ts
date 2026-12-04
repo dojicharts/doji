@@ -1,4 +1,5 @@
 import { mondayOf, monthStartOf } from '../../shared/dates'
+import type { Translate } from '../../shared/i18n/translate'
 import type { Bar, Earnings, EarningsResult, Timeframe } from '../../shared/types'
 import { formatPercent, formatSigned } from '../chart/format'
 
@@ -17,9 +18,9 @@ export const reportOfBar = (earnings: Earnings | null, bars: Pick<Bar, 'time'>[]
 
 const eps = (value: number): string => formatSigned(value).replace(/^\+/, '')
 
-export const reportLabel = (report: Report): string => {
-  if (report.estimate === null) return `EPS ${eps(report.actual)}`
+export const reportLabel = (report: Report, t: Translate): string => {
+  if (report.estimate === null) return t('earnings.actual', { actual: eps(report.actual) })
   const surprise = report.estimate === 0 ? null : ((report.actual - report.estimate) / Math.abs(report.estimate)) * 100
   const tail = surprise === null ? '' : ` (${formatPercent(surprise)})`
-  return `EPS ${eps(report.actual)} vs ${eps(report.estimate)} est.${tail}`
+  return t('earnings.versus', { actual: eps(report.actual), estimate: eps(report.estimate), surprise: tail })
 }

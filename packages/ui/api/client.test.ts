@@ -1,11 +1,15 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { type AppState, DEFAULT_STATE, type TrendLine } from '../../shared/types'
 import { googleReloadNotice as reloadNotice } from './client'
 import { createHttpClient } from './httpClient'
 
 const { getState, getHistory, getKeptHistory, getWatchMetrics, putState, repairState, resolveSymbols, google: googleApi } = createHttpClient()
 
-const googleReloadNotice = (rev: number, since: number, refused: boolean) => reloadNotice(googleApi, rev, since, refused)
+const googleReloadNotice = async (rev: number, since: number, refused: boolean) => {
+  const notice = await reloadNotice(googleApi, rev, since, refused)
+  return notice && { text: translator('en')(notice.message.key, notice.message.values), rev: notice.rev }
+}
 
 const reply = (status: number, body: unknown) =>
   vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }))

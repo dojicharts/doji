@@ -5,6 +5,7 @@ import { type CalendarAnswer, askInBatches } from '../../shared/earningsCalendar
 import { changesSinceAny } from '../../shared/stateChanges'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
 import type { AlertEvent, AppState, CompanyProfile, Earnings, History, LiveTick, NewsItem, Quote, StateProblem, SymbolInfo } from '../../shared/types'
+import type { Message } from '../i18n/message'
 import type { SaveLink, SaveResult } from '../state/stateSync'
 
 // A request in the terms of doji's API. The body is JSON text.
@@ -88,13 +89,10 @@ export type GoogleApi = {
   arrival: () => Promise<{ email: string | null }>
 }
 
-const RELOAD_NOTICES = {
-  copy: { seen: 'Your settings were replaced by the copy in Google Drive.', refused: 'Replaced by Google Drive. Last change not saved.' },
-  merge: { seen: 'Your settings were merged with the changes in Google Drive.', refused: 'Merged with Google Drive. Last change not saved.' },
-  restored: {
-    seen: 'Unreadable settings were replaced by the copy in Google Drive.',
-    refused: 'Restored from Google Drive. Last change not saved.',
-  },
+const RELOAD_NOTICES: Record<Replaced, { seen: Message; refused: Message }> = {
+  copy: { seen: { key: 'reload.copy.seen' }, refused: { key: 'reload.copy.refused' } },
+  merge: { seen: { key: 'reload.merge.seen' }, refused: { key: 'reload.merge.refused' } },
+  restored: { seen: { key: 'reload.restored.seen' }, refused: { key: 'reload.restored.refused' } },
 }
 
 // Why the settings now at `rev` differ from those last seen at `since`, when Google Drive changed them in between.
@@ -104,11 +102,11 @@ export const googleReloadNotice = async (
   rev: number,
   since: number,
   refused: boolean,
-): Promise<{ text: string; rev: number } | null> => {
+): Promise<{ message: Message; rev: number } | null> => {
   const status = await google.status().catch(() => null)
   const replacedRev = status?.replacedRev ?? null
   if (replacedRev === null || replacedRev <= since || replacedRev > rev) return null
-  return { text: RELOAD_NOTICES[status?.replaced ?? 'copy'][refused ? 'refused' : 'seen'], rev: replacedRev }
+  return { message: RELOAD_NOTICES[status?.replaced ?? 'copy'][refused ? 'refused' : 'seen'], rev: replacedRev }
 }
 
 export type EarningsCalendarAnswer = CalendarAnswer
@@ -118,6 +116,7 @@ export type WatchMetricsAnswer = { metrics: Record<string, SymbolMetrics>; pendi
 export type DesktopApi = {
   startAtLogin: { get: () => Promise<boolean>; set: (on: boolean) => Promise<boolean> }
   onGoogleReturn?: (hear: () => void) => () => void
+  menuTexts: (texts: { open: string; quit: string }) => Promise<void>
 }
 
 export type DojiClient = {
