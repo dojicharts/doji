@@ -75,6 +75,6 @@ Para subirla, en un pull request (`chore: raise the version to 0.2.0`):
 1. `npm version 0.2.0 --no-git-tag-version` cambia `package.json` y `package-lock.json` sin crear etiqueta.
 2. En [CHANGELOG.md](CHANGELOG.md), `## Sin publicar` pasa a ser `## 0.2.0 (DD/MM/AAAA)`, con la fecha del día.
 
-3. Con ese pull request en `main`, crea la etiqueta en su commit y súbela: `git tag v0.2.0 <commit>` y `git push origin v0.2.0`. GitHub Actions compila el instalador de Mac y publica la versión en GitHub Releases ([cómo](apps/native/README.md#publicar-una-versión)).
+3. Con ese pull request en `main`, crea la etiqueta en su commit y súbela: `git tag v0.2.0 <commit>` y `git push origin v0.2.0`. GitHub Actions compila los instaladores de Mac y Windows y publica la versión en GitHub Releases ([cómo](apps/native/README.md#publicar-una-versión)).
 
 `npm test` falla si los números no coinciden. Hacerlo todo con una sola acción, con las actualizaciones y la web, sigue siendo la incidencia [#68](https://github.com/dojicharts/doji/issues/68).

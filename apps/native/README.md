@@ -20,7 +20,7 @@ npm run smoke:native   # arranca la app compilada con una carpeta de datos de pr
 npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
-En Windows y Linux, `npm run native:build` compila solo el ejecutable (`apps/native/src-tauri/target/release/doji`), sin instalador; está sin probar allí.
+En Windows, `npm run native:build` compila además el instalador, `apps/native/src-tauri/target/release/bundle/nsis/doji_<versión>_x64-setup.exe`, el mismo que sube GitHub Actions (Tauri descarga NSIS solo). En Linux compila solo el ejecutable (`apps/native/src-tauri/target/release/doji`), sin instalador; está sin probar allí.
 
 Para compilar en macOS el instalador `.dmg` que sube GitHub Actions (un solo archivo para Apple Silicon e Intel):
 
@@ -41,11 +41,13 @@ cargo test --manifest-path apps/native/src-tauri/Cargo.toml
 
 ## Publicar una versión
 
-Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/workflows/release.yml`: compila en GitHub Actions el `.dmg` universal y crea la release con las notas de esa versión en `CHANGELOG.md`. Si la etiqueta no coincide con el `package.json`, falla antes de compilar y no publica nada. Con un sufijo (`v0.2.0-prueba`) sale como prerelease, que no pasa a ser la última versión.
+Subir la etiqueta `vX.Y.Z` de la versión del `package.json` lanza `.github/workflows/release.yml`: compila en GitHub Actions el `.dmg` universal y el instalador de Windows, y crea la release con las notas de esa versión en `CHANGELOG.md`. Antes de publicar, el job de Windows instala ese instalador en silencio en el runner, comprueba que WebView2, el acceso directo del menú Inicio y la entrada de desinstalación están, y pasa `npm run smoke:native` contra la app instalada. Si la etiqueta no coincide con el `package.json`, falla antes de compilar y no publica nada. Con un sufijo (`v0.2.0-prueba`) sale como prerelease, que no pasa a ser la última versión.
 
 Un sistema nuevo es una entrada más en la matriz del job `installer`: el runner, los targets de Rust, los argumentos de `tauri build` y los archivos que sube. El último job reúne los archivos de todos y crea la release.
 
 Sin firma de pago: la app va firmada ad-hoc (`signingIdentity: "-"` en `tauri.macos.conf.json`), que es gratis y no necesita cuenta de Apple. Sin eso, macOS diría en Apple Silicon que la app está dañada. La primera vez avisa de que no puede verificarla y se abre desde Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».
+
+El instalador de Windows (NSIS, solo x64) tampoco va firmado: SmartScreen avisa la primera vez y se abre con «Más información» › «Ejecutar de todas formas». Se instala para el usuario en `%LOCALAPPDATA%\doji`, sin administrador, y si falta WebView2 lo instala (`webviewInstallMode` en `tauri.windows.conf.json`).
 
 ## Dónde guarda los datos
 
@@ -101,7 +103,7 @@ La página tiene una política de contenido estricta (`tauri.conf.json`): solo c
 
 ## Lo que aún no hace
 
-- Instaladores de Windows ([#121](https://github.com/dojicharts/doji/issues/121)) y Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
+- Instaladores de Linux ([#122](https://github.com/dojicharts/doji/issues/122)) y actualizaciones automáticas ([#59](https://github.com/dojicharts/doji/issues/59)). La firma de pago de Apple y Microsoft no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
 - Iniciar sesión con Google, que por ahora no aparece ([#56](https://github.com/dojicharts/doji/issues/56)).
 - Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
@@ -110,7 +112,7 @@ Limitaciones conocidas, sin incidencia propia:
 
 - «Export settings», la exportación a CSV y las capturas del gráfico no descargan todavía: la página libera el archivo enseguida y WebKit necesita un manejador de descargas que aún no está.
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
-- Las notificaciones de Windows de un `.exe` sin instalador esperan a [#121](https://github.com/dojicharts/doji/issues/121) y [#61](https://github.com/dojicharts/doji/issues/61).
+- Las notificaciones de Windows solo salen con doji instalado con el instalador (el `.exe` compilado a mano no tiene el acceso directo que Windows exige), y falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
 - El aviso de Telegram una sola vez entre varios ordenadores con Drive espera a que la app tenga Google ([#56](https://github.com/dojicharts/doji/issues/56)): por ahora la app lo manda directamente.
 - Con la ventana abierta hay dos conexiones con Yahoo: la de la página, para enseñar los precios, y la de Rust, para las alertas.
 - Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q y «Quit doji» esperan.
