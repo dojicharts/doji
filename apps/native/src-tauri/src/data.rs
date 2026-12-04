@@ -26,7 +26,7 @@ impl FileError {
         }
     }
 
-    fn refused(message: impl Into<String>) -> Self {
+    pub(crate) fn refused(message: impl Into<String>) -> Self {
         Self {
             kind: "refused",
             message: message.into(),
@@ -339,7 +339,7 @@ impl Content {
 
 // The work on the disk waits for it (and for the lock of the writes), so it does not run on the threads that also serve
 // the HTTP and the websocket plugins.
-async fn blocking<Done>(
+pub(crate) async fn blocking<Done>(
     work: impl FnOnce() -> Result<Done, FileError> + Send + 'static,
 ) -> Result<Done, FileError>
 where

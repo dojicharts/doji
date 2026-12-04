@@ -116,6 +116,7 @@ export type WatchMetricsAnswer = { metrics: Record<string, SymbolMetrics>; pendi
 export type DesktopApi = {
   startAtLogin: { get: () => Promise<boolean>; set: (on: boolean) => Promise<boolean> }
   onGoogleReturn?: (hear: () => void) => () => void
+  saveFile?: (name: string, file: Blob, failed: string) => Promise<boolean>
   menuTexts: (texts: { open: string; quit: string }) => Promise<void>
 }
 

@@ -7,6 +7,7 @@ import { dividendsAsOf, earningsAsOf } from '../domain/replay'
 import { splitBasis } from '../domain/splits'
 import { useAskToNotify } from '../hooks/useAlerts'
 import { useEarnings } from '../hooks/useEarnings'
+import { useSaveFile } from '../hooks/useSaveFile'
 import { dateFormat } from '../i18n/formats'
 import { useLanguage, useT } from '../i18n/LanguageContext'
 import type { Tool } from '../state/appReducer'
@@ -200,13 +201,15 @@ export const ChartView = ({
     if (look) onLook?.(kindOf(line), look)
   }
 
+  const { saveBlob } = useSaveFile()
+
   useEffect(() => {
     if (!screenshotRef) return undefined
-    screenshotRef.current = handles ? () => saveChartImage(handles.chart, imageName(symbol, timeframe, new Date())) : null
+    screenshotRef.current = handles ? () => saveChartImage(handles.chart, imageName(symbol, timeframe, new Date()), saveBlob) : null
     return () => {
       screenshotRef.current = null
     }
-  }, [screenshotRef, handles, symbol, timeframe])
+  }, [screenshotRef, handles, symbol, timeframe, saveBlob])
 
   return (
     <Styles.Wrapper>

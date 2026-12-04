@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- En la app de escritorio, exportar la configuración, exportar una lista y guardar la imagen del gráfico ya funcionan: se abre el diálogo de guardar del sistema, en tu carpeta de Descargas, y el archivo se guarda entero.
 - doji ya habla español además de inglés, en el navegador y en la app de escritorio: por defecto usa el idioma de tu sistema y lo cambias en "Settings" › "Language", al momento y sin recargar. La elección viaja con tu configuración. Siguen en inglés la frase de las alertas cuando saltan y algunos menús del sistema.
 - En la app de escritorio ya puedes entrar con Google: se abre tu navegador, y al terminar doji vuelve delante con tu configuración guardada en tu Google Drive, como en el navegador.
 - La app de escritorio sigue en la barra de menús (Mac) o en la bandeja del sistema (Windows y Linux) al cerrar la ventana y sigue vigilando tus alertas: avisa con una notificación del sistema y por Telegram aunque la ventana esté cerrada.

@@ -1,6 +1,5 @@
 import type { IChartApi } from 'lightweight-charts'
 import type { Timeframe } from '../../shared/types'
-import { downloadBlob } from '../domain/download'
 
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
@@ -9,8 +8,8 @@ export const imageName = (symbol: string, timeframe: Timeframe, date: Date): str
   return `doji-${symbol.replace(/[^A-Za-z0-9.-]/g, '')}-1${timeframe}-${day}.png`
 }
 
-export const saveChartImage = (chart: IChartApi, name: string): void => {
+export const saveChartImage = (chart: IChartApi, name: string, save: (file: Blob, name: string) => void): void => {
   chart.takeScreenshot(true).toBlob((blob) => {
-    if (blob) downloadBlob(blob, name)
+    if (blob) save(blob, name)
   })
 }
