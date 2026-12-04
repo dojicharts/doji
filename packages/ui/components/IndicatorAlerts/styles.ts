@@ -81,6 +81,10 @@ export const Select = styled.select`
   border: 1px solid ${(props) => props.theme.ui.border};
 `
 
+export const ConditionSelect = styled(Select)`
+  flex: 1 1 100%;
+`
+
 export const Input = styled.input`
   ${control}
   width: 64px;

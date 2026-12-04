@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { dividendMarks, earningsMarks, nextEarningsLabel } from './earningsMarks'
 import { createTimeIndex } from './timeIndex'
+
+const t = translator('en')
 
 const days = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10']
 const daily = createTimeIndex(days, 'D')
@@ -53,11 +56,16 @@ test('Should tell whether each past report beat or missed what was expected', ()
 })
 
 test('Should give the expected earnings per share of the next report', () => {
-  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: false, nextEstimate: 2.91 })).toBe('Earnings Jan 28, 2027 · EPS est. 2.91')
+  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: false, nextEstimate: 2.91 }, t)).toBe('Earnings Jan 28, 2027 · EPS est. 2.91')
 })
 
 test('Should tell when the next report comes and whether its date is only an estimate', () => {
-  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: false })).toBe('Earnings Jan 28, 2027')
-  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: true })).toBe('Earnings ~Jan 28, 2027')
-  expect(nextEarningsLabel({ past: ['2026-11-02'], next: null, nextIsEstimate: false })).toBeNull()
+  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: false }, t)).toBe('Earnings Jan 28, 2027')
+  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: true }, t)).toBe('Earnings ~Jan 28, 2027')
+  expect(nextEarningsLabel({ past: ['2026-11-02'], next: null, nextIsEstimate: false }, t)).toBeNull()
+})
+
+test('Should write the next report in Spanish with the month and day of Spain', () => {
+  const es = translator('es')
+  expect(nextEarningsLabel({ past: [], next: '2027-01-28', nextIsEstimate: true, nextEstimate: 2.91 }, es)).toBe('Resultados ~28 ene 2027 · BPA est. 2.91')
 })

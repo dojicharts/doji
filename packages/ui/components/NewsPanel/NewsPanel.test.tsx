@@ -48,3 +48,12 @@ test('Should say when the headlines could not be read', () => {
   setup(null)
   expect(screen.getByText('Could not load the headlines')).toBeTruthy()
 })
+
+test('Should write the news in Spanish', () => {
+  renderWithTheme(
+    <NewsPanel symbol="KO" open news={[{ id: 'n', title: 'Titular', publisher: 'Reuters', time: NOW - 3 * 3_600_000, url: 'https://example.com' }]} now={NOW} onToggle={vi.fn()} />,
+    { language: 'es' },
+  )
+  expect(screen.getByRole('button', { name: 'Noticias de KO' })).toBeTruthy()
+  expect(screen.getByText('Reuters · hace 3 h')).toBeTruthy()
+})

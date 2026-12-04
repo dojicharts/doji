@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { symbolsOf } from '../../shared/listItems'
 import type { ListItem, SymbolInfo } from '../../shared/types'
 import { useDoji } from '../api/DojiContext'
+import { useT } from '../i18n/LanguageContext'
 import { findSymbols, importedItems, listNameFromFile, parseListFile } from '../domain/listFiles'
 import { newId } from '../domain/newId'
 
@@ -18,12 +19,13 @@ export const useListImport = (
   makeId: () => string = newId,
 ) => {
   const doji = useDoji()
+  const t = useT()
   const check = resolve ?? doji.resolveSymbols
   const [progress, setProgress] = useState<ImportProgress | null>(null)
 
   const start = async (file: File): Promise<void> => {
-    const name = listNameFromFile(file.name)
-    const entries = parseListFile(file.name, await file.text().catch(() => ''))
+    const name = listNameFromFile(file.name, t)
+    const entries = parseListFile(file.name, await file.text().catch(() => ''), t)
     const total = entries.filter((entry) => entry.kind === 'symbol').length
     setProgress({ status: 'checking', name, done: 0, total })
     try {

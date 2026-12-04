@@ -1,10 +1,12 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useId, useRef, useState } from 'react'
 import { focusedBefore, keepTabInside } from '../../domain/dialogFocus'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type RevokeAccessDialogProps = { onCancel: () => void; onConfirm: () => void }
 
 export const RevokeAccessDialog = ({ onCancel, onConfirm }: RevokeAccessDialogProps) => {
+  const t = useT()
   const dialogRef = useRef<HTMLDivElement>(null)
   const [opener] = useState(focusedBefore)
   const titleId = useId()
@@ -45,17 +47,14 @@ export const RevokeAccessDialog = ({ onCancel, onConfirm }: RevokeAccessDialogPr
         aria-describedby={textId}
         onKeyDown={onKeyDown}
       >
-        <Styles.Title id={titleId}>Revoke access?</Styles.Title>
-        <Styles.Text id={textId}>
-          Remove doji's access to your Google Drive? Every computer you use doji on stops syncing and has to sign in again. Your file stays in
-          your Drive.
-        </Styles.Text>
+        <Styles.Title id={titleId}>{t('revoke.title')}</Styles.Title>
+        <Styles.Text id={textId}>{t('revoke.text')}</Styles.Text>
         <Styles.Footer>
           <Styles.Button type="button" autoFocus onClick={onCancel}>
-            Cancel
+            {t('revoke.cancel')}
           </Styles.Button>
           <Styles.Button type="button" $danger onClick={onConfirm}>
-            Revoke access
+            {t('revoke.confirm')}
           </Styles.Button>
         </Styles.Footer>
       </Styles.Dialog>

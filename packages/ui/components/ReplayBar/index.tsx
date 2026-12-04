@@ -1,4 +1,6 @@
 import type { ReplayState } from '../../domain/replay'
+import { dateFormat } from '../../i18n/formats'
+import { useLanguage, useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type ReplayBarProps = {
@@ -11,7 +13,7 @@ type ReplayBarProps = {
 }
 
 const SPEEDS = [1, 3, 10]
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }
 
 const PlayIcon = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
@@ -31,31 +33,38 @@ const StepIcon = () => (
   </svg>
 )
 
-export const ReplayBar = ({ replay, onPickAgain, onStep, onTogglePlay, onSpeed, onExit }: ReplayBarProps) => (
-  <Styles.Bar role="toolbar" aria-label="Replay">
-    {replay.status === 'picking' ? (
-      <Styles.Message role="status">Click a bar on the chart to start the replay from it.</Styles.Message>
-    ) : (
-      <>
-        <Styles.Button type="button" onClick={onPickAgain}>
-          Pick start
-        </Styles.Button>
-        <Styles.IconButton type="button" aria-label={replay.playing ? 'Pause' : 'Play'} title={replay.playing ? 'Pause' : 'Play'} onClick={onTogglePlay}>
-          {replay.playing ? <PauseIcon /> : <PlayIcon />}
-        </Styles.IconButton>
-        <Styles.IconButton type="button" aria-label="Step forward" title="Step forward (→)" onClick={onStep}>
-          <StepIcon />
-        </Styles.IconButton>
-        <Styles.Speed aria-label="Replay speed" value={replay.speed} onChange={(event) => onSpeed(Number(event.target.value))}>
-          {SPEEDS.map((speed) => (
-            <option key={speed} value={speed}>{`${speed}×`}</option>
-          ))}
-        </Styles.Speed>
-        <Styles.Message>{`Replaying ${DAY.format(new Date(`${replay.cutoff}T00:00:00Z`))}`}</Styles.Message>
-      </>
-    )}
-    <Styles.Button type="button" aria-label="Exit replay" title="Exit replay (Esc)" onClick={onExit}>
-      Exit
-    </Styles.Button>
-  </Styles.Bar>
-)
+export const ReplayBar = ({ replay, onPickAgain, onStep, onTogglePlay, onSpeed, onExit }: ReplayBarProps) => {
+  const t = useT()
+  const language = useLanguage()
+  const playLabel = t(replay.status === 'on' && replay.playing ? 'replay.pause' : 'replay.play')
+  return (
+    <Styles.Bar role="toolbar" aria-label={t('replay.bar')}>
+      {replay.status === 'picking' ? (
+        <Styles.Message role="status">{t('replay.pick')}</Styles.Message>
+      ) : (
+        <>
+          <Styles.Button type="button" onClick={onPickAgain}>
+            {t('replay.pickStart')}
+          </Styles.Button>
+          <Styles.IconButton type="button" aria-label={playLabel} title={playLabel} onClick={onTogglePlay}>
+            {replay.playing ? <PauseIcon /> : <PlayIcon />}
+          </Styles.IconButton>
+          <Styles.IconButton type="button" aria-label={t('replay.step')} title={t('replay.stepTitle')} onClick={onStep}>
+            <StepIcon />
+          </Styles.IconButton>
+          <Styles.Speed aria-label={t('replay.speed')} value={replay.speed} onChange={(event) => onSpeed(Number(event.target.value))}>
+            {SPEEDS.map((speed) => (
+              <option key={speed} value={speed}>{`${speed}×`}</option>
+            ))}
+          </Styles.Speed>
+          <Styles.Message>
+            {t('replay.replaying', { date: dateFormat(language, DAY_OPTIONS).format(new Date(`${replay.cutoff}T00:00:00Z`)) })}
+          </Styles.Message>
+        </>
+      )}
+      <Styles.Button type="button" aria-label={t('replay.exitLabel')} title={t('replay.exitTitle')} onClick={onExit}>
+        {t('replay.exit')}
+      </Styles.Button>
+    </Styles.Bar>
+  )
+}

@@ -1,26 +1,65 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::closing;
+use crate::data::FileError;
 
 const TRAY_ID: &str = "main";
 const OPEN: &str = "open";
 const QUIT: &str = "quit";
 
+type TrayItems = (MenuItem<Wry>, MenuItem<Wry>);
+
 #[derive(Default)]
-pub struct Tray(AtomicBool);
+pub struct Tray {
+    ready: AtomicBool,
+    items: Mutex<Option<TrayItems>>,
+}
 
 impl Tray {
     pub fn is_ready(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.ready.load(Ordering::SeqCst)
     }
 
-    fn set_ready(&self) {
-        self.0.store(true, Ordering::SeqCst);
+    fn set_ready(&self, items: TrayItems) {
+        *held(&self.items) = Some(items);
+        self.ready.store(true, Ordering::SeqCst);
     }
+}
+
+#[derive(Default)]
+pub struct AppMenu(Mutex<Option<MenuItem<Wry>>>);
+
+impl AppMenu {
+    #[cfg(target_os = "macos")]
+    pub fn keep_quit(&self, item: MenuItem<Wry>) {
+        *held(&self.0) = Some(item);
+    }
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn texted(item: &MenuItem<Wry>, text: &str) -> Result<(), FileError> {
+    item.set_text(text)
+        .map_err(|error| FileError::other(error.to_string()))
+}
+
+#[tauri::command]
+pub fn menu_texts(app: AppHandle, open: String, quit: String) -> Result<(), FileError> {
+    if let Some((open_item, quit_item)) = held(&app.state::<Tray>().items).as_ref() {
+        texted(open_item, &open)?;
+        texted(quit_item, &quit)?;
+    }
+    if let Some(quit_item) = held(&app.state::<AppMenu>().0).as_ref() {
+        texted(quit_item, &quit)?;
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -41,19 +80,15 @@ pub fn build_tray(app: &AppHandle) {
         return;
     }
     match try_tray(app) {
-        Ok(()) => app.state::<Tray>().set_ready(),
+        Ok(items) => app.state::<Tray>().set_ready(items),
         Err(error) => println!("tray not available: {error}"),
     }
 }
 
-fn try_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = Menu::with_items(
-        app,
-        &[
-            &MenuItem::with_id(app, OPEN, "Open doji", true, None::<&str>)?,
-            &MenuItem::with_id(app, QUIT, "Quit doji", true, None::<&str>)?,
-        ],
-    )?;
+fn try_tray(app: &AppHandle) -> tauri::Result<TrayItems> {
+    let open = MenuItem::with_id(app, OPEN, "Open doji", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Quit doji", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("doji")
         .menu(&menu)
@@ -80,7 +115,7 @@ fn try_tray(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok(())
+    Ok((open, quit))
 }
 
 pub fn hide(app: &AppHandle) {

@@ -61,3 +61,11 @@ test('Should show a failure as one, and the busy button as such', () => {
   expect(getComputedStyle(failure).color).not.toBe(getComputedStyle(reason).color)
   expect(getComputedStyle(screen.getByRole('button')).opacity).toBe('0.5')
 })
+
+test('Should say in Spanish what it cannot read and what the button does', () => {
+  renderWithTheme(<UnreadableState problem={PARTS} busy={false} failed onRepair={vi.fn()} />, { language: 'es' })
+  expect(screen.getByText('doji no puede leer sus ajustes, así que no ha cambiado nada.')).toBeTruthy()
+  expect(screen.getByText('doji no puede leer todas estas partes de state.json: lines, theme.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Abrir sin lo que no puede leer' })).toBeTruthy()
+  expect(screen.getByText('No ha funcionado y no se ha cambiado nada. Inténtalo de nuevo.')).toBeTruthy()
+})

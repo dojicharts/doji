@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type SignedInToastProps = {
@@ -21,6 +22,7 @@ export const NoticeToast = ({ text, onDismiss }: NoticeToastProps) => (
 )
 
 // Said once after signing in, which brings the person back to a page that looks as before. It stays until dismissed.
-export const SignedInToast = ({ email, onDismiss }: SignedInToastProps) => (
-  <NoticeToast text={`Signed in as ${email}. doji will keep your settings in your Drive.`} onDismiss={onDismiss} />
-)
+export const SignedInToast = ({ email, onDismiss }: SignedInToastProps) => {
+  const t = useT()
+  return <NoticeToast text={t('signedIn.text', { email })} onDismiss={onDismiss} />
+}

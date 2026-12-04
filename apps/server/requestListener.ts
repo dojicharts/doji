@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Doji } from '../../packages/core/createDoji'
 import { GOOGLE_CALLBACK_PATH, GOOGLE_DONE_PATH } from '../../packages/core/googleClient'
 import { donePathOf, failedResultOf } from '../../packages/core/googleReturnPage'
+import { languagesOfHeader } from '../../packages/shared/i18n/languages'
 import { expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from '../../packages/core/routes'
 import { createAlertStreamRoute } from './alertStream'
 import { createStreamRoute } from './streamRoute'
@@ -112,7 +113,7 @@ export const createRequestListener = ({ doji, serveStatic, isBuilt }: ListenerDe
       return
     }
     if (url.pathname === GOOGLE_DONE_PATH && req.method === 'GET') {
-      doji.returnPage(url.searchParams.get('result')).then(
+      doji.returnPage(url.searchParams.get('result'), languagesOfHeader(req.headers['accept-language'])).then(
         (page) => (page === null ? sendTo(res, '/') : sendReturnPage(res, page)),
         () => sendTo(res, '/'),
       )

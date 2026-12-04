@@ -60,6 +60,7 @@ const open = async ({ built = true, exchange = 'ok', over = {} }: { built?: bool
     },
     offline: { yahoo: false, telegram: false, google: false, twelveData: false, alphaVantage: false, finnhub: false },
     testHooks: false,
+    systemLanguages: () => ['en-US'],
     logError: () => undefined,
   })
   const served: string[] = []
@@ -204,6 +205,16 @@ test('Should still show the page when the settings cannot be read, in the colour
   const answer = await ask('/oauth/google/done?result=denied')
   expect(answer.status).toBe(200)
   expect(answer.body.toString('utf8')).toContain('prefers-color-scheme: dark')
+})
+
+test('Should write the page in the language the browser asks for', async () => {
+  const { ask } = await open()
+  const spanish = await ask('/oauth/google/done?result=denied', { headers: { 'Accept-Language': 'fr;q=0.4, es-ES;q=0.9' } })
+  expect(spanish.body.toString('utf8')).toContain('<html lang="es">')
+  const english = await ask('/oauth/google/done?result=denied', { headers: { 'Accept-Language': 'pt-BR' } })
+  expect(english.body.toString('utf8')).toContain('<html lang="en">')
+  const none = await ask('/oauth/google/done?result=denied')
+  expect(none.body.toString('utf8')).toContain('<html lang="en">')
 })
 
 test('Should go to the app when the page cannot be made', async () => {

@@ -22,7 +22,7 @@ const show = (desktop?: DesktopApi) =>
 const app = (initial: boolean, set: (on: boolean) => Promise<boolean> = async (on) => on) => {
   const get = vi.fn(async () => initial)
   const change = vi.fn(set)
-  return { desktop: { startAtLogin: { get, set: change } } satisfies DesktopApi, get, change }
+  return { desktop: { startAtLogin: { get, set: change }, menuTexts: async () => undefined } satisfies DesktopApi, get, change }
 }
 
 test('Should show nothing outside the app', () => {
@@ -89,6 +89,7 @@ test('Should say so and let it be changed when the app cannot tell the state', a
       }),
       set: change,
     },
+    menuTexts: async () => undefined,
   } satisfies DesktopApi
   show(desktop)
   expect((await screen.findByRole('alert')).textContent).toBe('Could not read that. Try again.')

@@ -2,6 +2,7 @@ import { useTheme } from 'styled-components'
 import { priceDigits } from '../../shared/symbols'
 import type { Indicators, SymbolInfo, Timeframe } from '../../shared/types'
 import { SymbolLogo } from '../components/SymbolLogo'
+import { useT } from '../i18n/LanguageContext'
 import { formatPercent, formatPrice, formatSigned, formatVolume } from './format'
 import type { HoverValues } from './seriesData'
 import * as Styles from './styles'
@@ -40,6 +41,7 @@ export const Legend = ({
   inEuros = false,
 }: LegendProps) => {
   const theme = useTheme()
+  const t = useT()
   const bar = values?.bar ?? null
   const rsi = values?.rsi ?? null
   const rsiMa = values?.rsiMa ?? null
@@ -48,7 +50,7 @@ export const Legend = ({
   const changePercent = reference !== 0 ? (change / reference) * 100 : 0
   const barColor = change >= 0 ? theme.chart.up : theme.chart.down
   const digits = priceDigits(info.symbol, bar?.close ?? reference)
-  const title = [info.name, `1${timeframe}`, info.exchange, inEuros ? 'in EUR' : null].filter(Boolean).join(' · ')
+  const title = [info.name, `1${t(`timeframe.${timeframe}`)}`, info.exchange, inEuros ? t('chart.legend.inEur') : null].filter(Boolean).join(' · ')
   const showRsi = indicators.rsi.visible && rsiPaneTop !== null
   const volumeMa = indicators.volumeMa.visible ? (values?.volumeMa ?? null) : null
   const bands = indicators.bollinger.visible ? (values?.bands ?? null) : null
@@ -80,7 +82,7 @@ export const Legend = ({
         </Styles.LegendRow>
         {bar && indicators.volume.visible && (
           <Styles.LegendRow>
-            <Styles.LegendLabel>Vol</Styles.LegendLabel>
+            <Styles.LegendLabel>{t('chart.legend.volume')}</Styles.LegendLabel>
             <Styles.LegendValue $color={theme.ui.text}>{formatVolume(bar.volume)}</Styles.LegendValue>
             {volumeMa !== null && (
               <Styles.LegendValue $color={theme.chart.volumeMa}>{formatVolume(volumeMa)}</Styles.LegendValue>
@@ -93,7 +95,7 @@ export const Legend = ({
               const value = values?.smas[index] ?? null
               return (
                 <Styles.LegendPair key={item.id}>
-                  <Styles.LegendLabel>{`${item.kind === 'ema' ? 'EMA' : 'SMA'} ${item.length} close`}</Styles.LegendLabel>
+                  <Styles.LegendLabel>{t('chart.legend.average', { name: item.kind === 'ema' ? 'EMA' : 'SMA', length: item.length })}</Styles.LegendLabel>
                   {value !== null && <Styles.LegendValue $color={item.color}>{formatPrice(value, info.symbol)}</Styles.LegendValue>}
                 </Styles.LegendPair>
               )
@@ -112,7 +114,7 @@ export const Legend = ({
       {showRsi && (
         <Styles.Legend $top={rsiPaneTop + LEGEND_PADDING}>
           <Styles.LegendRow>
-            <Styles.LegendLabel>{`RSI ${indicators.rsi.length} close`}</Styles.LegendLabel>
+            <Styles.LegendLabel>{t('chart.legend.rsi', { length: indicators.rsi.length })}</Styles.LegendLabel>
             {rsi !== null && <Styles.LegendValue $color={theme.chart.rsi}>{rsi.toFixed(2)}</Styles.LegendValue>}
             {indicators.rsi.showMa && rsiMa !== null && (
               <Styles.LegendValue $color={theme.chart.rsiMa}>{rsiMa.toFixed(2)}</Styles.LegendValue>

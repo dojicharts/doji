@@ -38,6 +38,7 @@ const makeDoji = (over: Partial<DojiOptions> = {}, memory: Parameters<typeof cre
     },
     offline: ONLINE,
     testHooks: false,
+    systemLanguages: () => ['en-US'],
     logError: (message, error) => errors.push([message, error]),
     ...over,
   })
@@ -278,9 +279,29 @@ test('Should let the system choose the colours of the page when the settings can
   expect(page).toContain('prefers-color-scheme: dark')
 })
 
+test('Should write the page in the language the settings choose', async () => {
+  const { doji, ask } = makeDoji()
+  await ask('PUT', '/api/state', { ...DEFAULT_STATE, language: 'es' })
+  const page = await doji.returnPage('offline', ['en-US'])
+  expect(page).toContain('<html lang="es">')
+  expect(page).toContain('<h1>No se pudo conectar con Google</h1>')
+})
+
+test('Should write the page in the language the system asks for when the settings leave it to the system', async () => {
+  const { doji } = makeDoji()
+  expect(await doji.returnPage('offline', ['es-ES', 'en'])).toContain('<html lang="es">')
+  expect(await doji.returnPage('offline', ['fr-FR'])).toContain('<html lang="en">')
+  expect(await doji.returnPage('offline', [])).toContain('<html lang="en">')
+})
+
+test('Should ask the options for the system languages when the request names none', async () => {
+  const { doji } = makeDoji({ systemLanguages: () => ['es-MX'] })
+  expect(await doji.returnPage('offline')).toContain('<html lang="es">')
+})
+
 test('Should have no page to show without one of the five results', async () => {
   const { doji } = makeDoji()
-  expect(await Promise.all([null, '', 'nothing', 'constructor'].map(doji.returnPage))).toEqual([null, null, null, null])
+  expect(await Promise.all([null, '', 'nothing', 'constructor'].map((asked) => doji.returnPage(asked)))).toEqual([null, null, null, null])
 })
 
 test('Should tell of a success only while someone is signed in, naming who', async () => {

@@ -85,3 +85,8 @@ test('Should keep the alerts in the chart on a narrow screen while there is no n
   expect(declared(stack, 'position', NARROW)).toBeUndefined()
   expect(declared(stack, 'pointer-events')).toBeUndefined()
 })
+
+test('Should write the button that dismisses an alert in Spanish', () => {
+  renderWithTheme(<AlertToasts fired={[{ id: 'a', text: 'KO crossed 100.00 going up', time: '15:32' }]} onDismiss={vi.fn()} />, { language: 'es' })
+  expect(screen.getByRole('button', { name: 'Descartar KO crossed 100.00 going up' })).toBeTruthy()
+})

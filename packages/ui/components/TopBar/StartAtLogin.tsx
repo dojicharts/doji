@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useDoji } from '../../api/DojiContext'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 export const StartAtLogin = () => {
+  const t = useT()
   const { desktop } = useDoji()
   const [on, setOn] = useState<boolean | null>(null)
   const [failed, setFailed] = useState(false)
@@ -43,16 +45,16 @@ export const StartAtLogin = () => {
     <>
       <Styles.MenuRow>
         <input type="checkbox" checked={on === true} disabled={on === null} onChange={(event) => change(event.target.checked)} />
-        <Styles.RowLabel>Open doji when the computer starts</Styles.RowLabel>
+        <Styles.RowLabel>{t('startAtLogin.label')}</Styles.RowLabel>
       </Styles.MenuRow>
       {unread && (
         <Styles.MenuNote role="alert" $danger>
-          Could not read that. Try again.
+          {t('startAtLogin.unread')}
         </Styles.MenuNote>
       )}
       {failed && (
         <Styles.MenuNote role="alert" $danger>
-          Could not change that. Try again.
+          {t('startAtLogin.failed')}
         </Styles.MenuNote>
       )}
     </>

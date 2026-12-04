@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
 import type { ImportProgress } from '../../hooks/useListImport'
+import { LanguageProvider } from '../../i18n/LanguageContext'
 import { renderWithTheme } from '../../test/render'
 import { themes } from '../../theme/tokens'
 import { ListImportDialog } from '.'
@@ -60,7 +61,9 @@ test('Should hold the focus while it checks, keep Tab inside and give the focus 
   expect(document.activeElement).toBe(dialog)
   view.rerender(
     <ThemeProvider theme={themes.midnight}>
-      <ListImportDialog progress={{ status: 'done', name: 'Tech', added: 60, notFound: [] }} onClose={vi.fn()} />
+      <LanguageProvider language="en">
+        <ListImportDialog progress={{ status: 'done', name: 'Tech', added: 60, notFound: [] }} onClose={vi.fn()} />
+      </LanguageProvider>
     </ThemeProvider>,
   )
   const close = screen.getByRole('button', { name: 'Close' })
@@ -70,4 +73,15 @@ test('Should hold the focus while it checks, keep Tab inside and give the focus 
   view.unmount()
   expect(document.activeElement).toBe(opener)
   opener.remove()
+})
+
+test('Should report the import in Spanish, with the plural of the symbols', () => {
+  renderWithTheme(<ListImportDialog progress={{ status: 'done', name: 'Tech', added: 58, notFound: ['ZZZZ'] }} onClose={vi.fn()} />, { language: 'es' })
+  expect(screen.getByText('Se importaron 58 símbolos a la nueva lista «Tech».')).toBeTruthy()
+  expect(screen.getByText('No encontrados (1):')).toBeTruthy()
+})
+
+test('Should report one imported symbol in the singular in Spanish', () => {
+  renderWithTheme(<ListImportDialog progress={{ status: 'done', name: 'X', added: 1, notFound: [] }} onClose={vi.fn()} />, { language: 'es' })
+  expect(screen.getByText('Se importó 1 símbolo a la nueva lista «X».')).toBeTruthy()
 })

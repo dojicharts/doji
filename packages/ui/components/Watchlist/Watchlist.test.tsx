@@ -605,3 +605,57 @@ test('Should not show a total without the gain columns', () => {
   setup({ holdings: { AAPL: { quantity: 10, price: 200 } } })
   expect(screen.queryByRole('status', { name: 'Total gain' })).toBeNull()
 })
+
+test('Should write the list, its column labels and its sort hints in Spanish', () => {
+  renderWithTheme(
+    <Watchlist
+      items={items}
+      quotes={quotes}
+      activeSymbol="AAPL"
+      sort={{ column: 'symbol', direction: 'desc' }}
+      earningsSoon={{ AAPL: 0, MSFT: 3 }}
+      columns={['fromHigh']}
+      onFlag={vi.fn()}
+      onSelect={vi.fn()}
+      onRemove={vi.fn()}
+      onMove={vi.fn()}
+      onAdd={vi.fn()}
+      onAddSection={vi.fn()}
+      onRenameSection={vi.fn()}
+      onRemoveSection={vi.fn()}
+      onSort={vi.fn()}
+      onColumns={vi.fn()}
+    />,
+    { language: 'es' },
+  )
+  expect(screen.getByText('Lista')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Ordenar por Símbolo, de la Z a la A' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Ordenar por Desde el máximo de 52 semanas' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Añadir símbolo' })).toBeTruthy()
+  expect(screen.getByRole('img', { name: 'Resultados hoy' })).toBeTruthy()
+  expect(screen.getByRole('img', { name: 'Resultados en 3 días' }).textContent).toBe('E 3d')
+  expect(screen.getByRole('button', { name: 'Poner bandera a AAPL' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Quitar MSFT' })).toBeTruthy()
+})
+
+test('Should say in Spanish why the list is empty', () => {
+  renderWithTheme(
+    <Watchlist
+      items={[]}
+      quotes={{}}
+      activeSymbol="AAPL"
+      sort={null}
+      filtered="list"
+      onSelect={vi.fn()}
+      onRemove={vi.fn()}
+      onMove={vi.fn()}
+      onAdd={vi.fn()}
+      onAddSection={vi.fn()}
+      onRenameSection={vi.fn()}
+      onRemoveSection={vi.fn()}
+      onSort={vi.fn()}
+    />,
+    { language: 'es' },
+  )
+  expect(screen.getByText('Ningún símbolo cumple este filtro')).toBeTruthy()
+})

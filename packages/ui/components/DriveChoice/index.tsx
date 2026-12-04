@@ -3,6 +3,7 @@ import type { GoogleApi, GoogleStatus } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import { focusedBefore, keepTabInside } from '../../domain/dialogFocus'
 import { summaryText } from '../../domain/driveText'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type DriveChoiceProps = {
@@ -16,6 +17,7 @@ type DriveChoiceProps = {
 
 // Asked in a window of its own, which does not go away by accident as a menu does: nothing syncs until it is answered.
 export const DriveChoice = ({ email, choice, onClose, told, api: given }: DriveChoiceProps) => {
+  const t = useT()
   const doji = useDoji()
   const api = given ?? doji.google
   const box = useRef<HTMLDivElement>(null)
@@ -84,26 +86,26 @@ export const DriveChoice = ({ email, choice, onClose, told, api: given }: DriveC
         aria-labelledby={titleId}
         onKeyDown={(event) => keepTabInside(event, box.current)}
       >
-        <Styles.Title id={titleId}>Which settings do you want to keep?</Styles.Title>
-        <Styles.Text>{`Signed in as ${email}. Google Drive already has doji settings that are different from this computer's.`}</Styles.Text>
+        <Styles.Title id={titleId}>{t('driveChoice.title')}</Styles.Title>
+        <Styles.Text>{t('driveChoice.text', { email })}</Styles.Text>
         <Styles.Copies>
           <Styles.Copy>
-            <Styles.CopyName>This computer</Styles.CopyName>
-            {summaryText(choice.local)}
+            <Styles.CopyName>{t('driveChoice.thisComputer')}</Styles.CopyName>
+            {summaryText(t, choice.local)}
           </Styles.Copy>
           <Styles.Copy>
             <Styles.CopyName>Google Drive</Styles.CopyName>
-            {summaryText(choice.drive)}
+            {summaryText(t, choice.drive)}
           </Styles.Copy>
         </Styles.Copies>
-        <Styles.Hint>The other copy is kept as a backup.</Styles.Hint>
-        {failed && <Styles.Problem role="alert">Could not reach Google Drive. Try again.</Styles.Problem>}
+        <Styles.Hint>{t('driveChoice.backupKept')}</Styles.Hint>
+        {failed && <Styles.Problem role="alert">{t('driveChoice.unreached')}</Styles.Problem>}
         <Styles.Actions>
-          {keep('local', "Keep this computer's")}
-          {keep('drive', "Use Google Drive's")}
+          {keep('local', t('driveChoice.keepLocal'))}
+          {keep('drive', t('driveChoice.keepDrive'))}
         </Styles.Actions>
         <Styles.SignOut type="button" aria-disabled={busy} onClick={() => answer(() => api.signOut())}>
-          Sign out of this computer
+          {t('driveChoice.signOut')}
         </Styles.SignOut>
       </Styles.Box>
     </Styles.Backdrop>

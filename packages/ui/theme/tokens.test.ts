@@ -1,14 +1,16 @@
 import { expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { THEME_OPTIONS, themes } from './tokens'
 
 const TRADINGVIEW_BLUE = '#2962FF'
 
 test('Should offer the doji theme first, then Midnight and Light', () => {
-  expect(THEME_OPTIONS.map((option) => [option.name, option.label])).toEqual([
+  expect(THEME_OPTIONS.map((option) => [option.name, translator('en')(option.label)])).toEqual([
     ['doji', 'Doji'],
     ['midnight', 'Midnight'],
     ['light', 'Light'],
   ])
+  expect(THEME_OPTIONS.map((option) => translator('es')(option.label))).toEqual(['Doji', 'Medianoche', 'Claro'])
   THEME_OPTIONS.forEach((option) => expect(themes[option.name].name).toBe(option.name))
 })
 

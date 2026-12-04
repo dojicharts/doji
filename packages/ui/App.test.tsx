@@ -105,6 +105,58 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await waitFor(() => expect(document.title).toContain(`KO ${formatPrice(POLLED_PRICE, 'KO')}`))
   })
 
+  test('Should open in Spanish when the system asks for it, and set the language of the page', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es-ES', 'en'])
+    await setup()
+    expect(await screen.findByRole('button', { name: 'Ajustes' })).toBeTruthy()
+    await waitFor(() => expect(document.documentElement.lang).toBe('es'))
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
+  })
+
+  test('Should open in the language kept in the settings, whatever the system asks for', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es-ES'])
+    await setup({ language: 'en' })
+    expect(await screen.findByRole('button', { name: 'Settings' })).toBeTruthy()
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'))
+  })
+
+  test('Should open in English when the system asks for a language doji does not have', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pt-BR'])
+    await setup()
+    expect(await screen.findByRole('button', { name: 'Settings' })).toBeTruthy()
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'))
+  })
+
+  test('Should change the language from Settings with no reload, and keep it', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    const { user, kept } = await setup()
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('radio', { name: 'Español' }))
+    expect(await screen.findByRole('button', { name: 'Ajustes' })).toBeTruthy()
+    await waitFor(() => expect(document.documentElement.lang).toBe('es'))
+    await waitFor(async () => expect((await kept()).language).toBe('es'))
+    await user.click(screen.getByRole('radio', { name: 'Del sistema (English)' }))
+    expect(await screen.findByRole('button', { name: 'Settings' })).toBeTruthy()
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'))
+    await waitFor(async () => expect((await kept()).language).toBe('system'))
+  })
+
+  test('Should tell the desktop app the texts of its menus, again when the language changes', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    const test = await prepare()
+    const menuTexts = vi.fn(async () => undefined)
+    const desktop = { startAtLogin: { get: async () => false, set: async () => false }, menuTexts }
+    render(
+      <DojiProvider value={{ ...test.client, desktop }}>
+        <App />
+      </DojiProvider>,
+    )
+    await waitFor(() => expect(menuTexts).toHaveBeenLastCalledWith({ open: 'Open doji', quit: 'Quit doji' }))
+    await test.user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await test.user.click(screen.getByRole('radio', { name: 'Español' }))
+    await waitFor(() => expect(menuTexts).toHaveBeenLastCalledWith({ open: 'Abrir doji', quit: 'Salir de doji' }))
+  })
+
   test('Should find a symbol, add it to the list and keep it', async () => {
     const { user, kept } = await setup()
     await user.click(await screen.findByRole('button', { name: 'Add symbol' }))

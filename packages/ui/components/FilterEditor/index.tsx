@@ -3,7 +3,8 @@ import { FILTER_FIELDS } from '../../../shared/filters'
 import { MAX_FILTER_CONDITIONS } from '../../../shared/limits'
 import type { FilterCondition, FilterField, SavedFilter } from '../../../shared/types'
 import { focusedBefore, keepTabInside } from '../../domain/dialogFocus'
-import { FILTER_FIELD_NAMES } from '../../domain/filters'
+import { filterFieldName, filterOpName } from '../../domain/filters'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type FilterEditorProps = {
@@ -26,6 +27,7 @@ const toCondition = (draft: Draft): FilterCondition | null => {
 }
 
 export const FilterEditor = ({ filter, editing, onSave, onDelete, onClose }: FilterEditorProps) => {
+  const t = useT()
   const [name, setName] = useState(filter.name)
   const [scope, setScope] = useState(filter.scope)
   const [drafts, setDrafts] = useState<Draft[]>(() => filter.conditions.map(toDraft))
@@ -34,7 +36,7 @@ export const FilterEditor = ({ filter, editing, onSave, onDelete, onClose }: Fil
   const conditions = drafts.map(toCondition)
   const complete = conditions.filter((condition): condition is FilterCondition => condition !== null)
   const ready = name.trim().length > 0 && drafts.length > 0 && complete.length === drafts.length
-  const title = editing ? 'Edit filter' : 'New filter'
+  const title = editing ? t('filter.editTitle') : t('filter.newTitle')
 
   const change = (index: number, patch: Partial<Draft>) =>
     setDrafts((current) => current.map((draft, at) => (at === index ? { ...draft, ...patch } : draft)))
@@ -59,42 +61,42 @@ export const FilterEditor = ({ filter, editing, onSave, onDelete, onClose }: Fil
       <Styles.Dialog ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} onKeyDown={handleKeyDown}>
         <Styles.Title>{title}</Styles.Title>
         <Styles.Field>
-          Name
-          <Styles.Input aria-label="Filter name" value={name} maxLength={40} autoFocus onChange={(event) => setName(event.target.value)} />
+          {t('filter.name')}
+          <Styles.Input aria-label={t('filter.nameLabel')} value={name} maxLength={40} autoFocus onChange={(event) => setName(event.target.value)} />
         </Styles.Field>
-        <Styles.Scope role="radiogroup" aria-label="Apply to">
+        <Styles.Scope role="radiogroup" aria-label={t('filter.applyTo')}>
           <Styles.Radio>
             <input type="radio" name="scope" checked={scope === 'list'} onChange={() => setScope('list')} />
-            This watchlist
+            {t('filter.thisList')}
           </Styles.Radio>
           <Styles.Radio>
             <input type="radio" name="scope" checked={scope === 'all'} onChange={() => setScope('all')} />
-            All watchlists
+            {t('filter.allListsOption')}
           </Styles.Radio>
         </Styles.Scope>
         <Styles.Conditions>
           {drafts.map((draft, index) => (
-            <Styles.Condition key={index} role="group" aria-label={`Condition ${index + 1}`}>
-              <Styles.Select aria-label="Field" value={draft.field} onChange={(event) => change(index, { field: event.target.value as FilterField })}>
+            <Styles.Condition key={index} role="group" aria-label={t('filter.condition', { number: index + 1 })}>
+              <Styles.Select aria-label={t('filter.field')} value={draft.field} onChange={(event) => change(index, { field: event.target.value as FilterField })}>
                 {FILTER_FIELDS.map((field) => (
                   <option key={field} value={field}>
-                    {FILTER_FIELD_NAMES[field].name}
+                    {filterFieldName(field, t)}
                   </option>
                 ))}
               </Styles.Select>
               <Styles.Select
-                aria-label="Comparison"
+                aria-label={t('filter.comparison')}
                 value={draft.op}
                 onChange={(event) => change(index, { op: event.target.value as FilterCondition['op'] })}
               >
-                <option value="below">below</option>
-                <option value="above">above</option>
+                <option value="below">{filterOpName('below', t)}</option>
+                <option value="above">{filterOpName('above', t)}</option>
               </Styles.Select>
-              <Styles.Input aria-label="Value" type="number" step="any" value={draft.value} onChange={(event) => change(index, { value: event.target.value })} />
+              <Styles.Input aria-label={t('filter.value')} type="number" step="any" value={draft.value} onChange={(event) => change(index, { value: event.target.value })} />
               <Styles.IconButton
                 type="button"
-                aria-label={`Remove condition ${index + 1}`}
-                title="Remove condition"
+                aria-label={t('filter.removeCondition', { number: index + 1 })}
+                title={t('filter.removeConditionTitle')}
                 onClick={() => setDrafts((current) => current.filter((_, at) => at !== index))}
               >
                 ×
@@ -104,21 +106,21 @@ export const FilterEditor = ({ filter, editing, onSave, onDelete, onClose }: Fil
         </Styles.Conditions>
         {drafts.length < MAX_FILTER_CONDITIONS && (
           <Styles.Link type="button" onClick={() => setDrafts((current) => [...current, NEW_CONDITION])}>
-            Add condition
+            {t('filter.addCondition')}
           </Styles.Link>
         )}
         <Styles.Footer>
           {editing && (
             <Styles.Button type="button" $danger onClick={() => onDelete(filter.id)}>
-              Delete filter
+              {t('filter.delete')}
             </Styles.Button>
           )}
           <Styles.Spacer />
           <Styles.Button type="button" onClick={onClose}>
-            Cancel
+            {t('filter.cancel')}
           </Styles.Button>
           <Styles.Button type="button" $primary disabled={!ready} onClick={save}>
-            Save
+            {t('filter.save')}
           </Styles.Button>
         </Styles.Footer>
       </Styles.Dialog>

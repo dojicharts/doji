@@ -67,6 +67,7 @@ const long = minutes > 0
 const testState = (): AppState =>
   normalizeState({
     ...richState(),
+    language: 'en',
     indicatorAlerts: {},
     lines: { [SYMBOL]: [{ kind: 'hline', id: 'watched', pane: 'price', value: LEVEL, alert: true, text: NOTE }] },
   })

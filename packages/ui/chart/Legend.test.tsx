@@ -230,3 +230,21 @@ test('Should say when the prices are shown in euros', () => {
   setup({ inEuros: true })
   expect(screen.getByText('Apple Inc. · 1D · NASDAQ · in EUR')).toBeTruthy()
 })
+
+test('Should write the legend in Spanish', () => {
+  renderWithTheme(
+    <Legend
+      info={info}
+      timeframe="W"
+      values={{ ...values, smas: [358.1] }}
+      indicators={{ ...DEFAULT_STATE.indicators, sma: [{ id: 'a', length: 50, color: '#fff', width: 1 }] }}
+      rsiPaneTop={null}
+      macdPaneTop={null}
+      inEuros
+    />,
+    { language: 'es' },
+  )
+  expect(text()).toContain('1S')
+  expect(text()).toContain('en EUR')
+  expect(text()).toContain('SMA 50 cierre')
+})

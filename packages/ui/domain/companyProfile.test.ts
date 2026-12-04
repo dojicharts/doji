@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import type { CompanyProfile } from '../../shared/types'
 import { earningsDay, profileRows } from './companyProfile'
+
+const en = translator('en')
 
 const apple: CompanyProfile = {
   kind: 'EQUITY',
@@ -24,7 +27,7 @@ const apple: CompanyProfile = {
 }
 
 test('Should list the main figures of a company in a few short rows', () => {
-  expect(profileRows(apple, 'AAPL', 'Jan 28, 2027')).toEqual([
+  expect(profileRows(apple, 'AAPL', 'Jan 28, 2027', en)).toEqual([
     { label: 'Market cap', value: '$5.15T' },
     { label: 'P/E', value: '39.43 · forward 33.49' },
     { label: 'Dividend yield', value: '0.31%' },
@@ -52,7 +55,7 @@ test('Should show the assets and the category of a fund and leave out what it do
     employees: null,
     country: null,
   }
-  expect(profileRows(fund, 'SPY', null)).toEqual([
+  expect(profileRows(fund, 'SPY', null, en)).toEqual([
     { label: 'Total assets', value: '$796.87B' },
     { label: 'P/E', value: '39.43' },
     { label: 'Dividend yield', value: '1.00%' },
@@ -62,8 +65,26 @@ test('Should show the assets and the category of a fund and leave out what it do
 })
 
 test('Should write the day of the next earnings, marked when it is only an estimate', () => {
-  expect(earningsDay({ past: [], next: '2027-01-28', nextIsEstimate: false })).toBe('Jan 28, 2027')
-  expect(earningsDay({ past: [], next: '2027-01-28', nextIsEstimate: true })).toBe('~Jan 28, 2027')
-  expect(earningsDay({ past: [], next: null, nextIsEstimate: false })).toBeNull()
-  expect(earningsDay(null)).toBeNull()
+  expect(earningsDay({ past: [], next: '2027-01-28', nextIsEstimate: false }, 'en')).toBe('Jan 28, 2027')
+  expect(earningsDay({ past: [], next: '2027-01-28', nextIsEstimate: true }, 'en')).toBe('~Jan 28, 2027')
+  expect(earningsDay({ past: [], next: null, nextIsEstimate: false }, 'en')).toBeNull()
+  expect(earningsDay(null, 'en')).toBeNull()
+})
+
+test('Should write the rows and the day of the next earnings in Spanish', () => {
+  const rows = profileRows(apple, 'AAPL', earningsDay({ past: [], next: '2027-01-28', nextIsEstimate: true }, 'es'), translator('es'))
+  expect(rows.map((row) => row.label)).toEqual([
+    'Capitalización',
+    'PER',
+    'Rentabilidad por dividendo',
+    'Rango de 52 semanas',
+    'Sector',
+    'Próximos resultados',
+    'Beta',
+    'Empleados',
+    'País',
+  ])
+  expect(rows.find((row) => row.label === 'PER')?.value).toBe('39.43 · estimado 33.49')
+  expect(rows.find((row) => row.label === 'Próximos resultados')?.value).toBe('~28 ene 2027')
+  expect(earningsDay({ past: [], next: '2027-01-28', nextIsEstimate: false }, 'es')).toBe('28 ene 2027')
 })

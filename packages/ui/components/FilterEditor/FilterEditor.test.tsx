@@ -87,3 +87,13 @@ test('Should let the page scroll when the editor is taller than the window', () 
   const { dialog } = setup()
   expect(getComputedStyle(dialog.parentElement as HTMLElement).overflowY).toBe('auto')
 })
+
+test('Should write the editor of a filter in Spanish', () => {
+  renderWithTheme(<FilterEditor filter={{ ...fresh, name: 'Fuertes' }} editing onSave={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} />, { language: 'es' })
+  const dialog = screen.getByRole('dialog', { name: 'Editar filtro' })
+  expect(within(dialog).getByRole('textbox', { name: 'Nombre del filtro' })).toBeTruthy()
+  expect(within(dialog).getByRole('group', { name: 'Condición 1' })).toBeTruthy()
+  expect(within(dialog).getByRole('option', { name: 'por encima de' })).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Añadir condición' })).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Borrar filtro' })).toBeTruthy()
+})
