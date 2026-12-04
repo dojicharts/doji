@@ -1,5 +1,5 @@
-import { askInBatches } from '../../packages/shared/earningsCalendarBatches'
-import type { AppState, CompanyProfile, Earnings, History, NewsItem, Quote } from '../../packages/shared/types'
+import { askInBatches } from '../shared/earningsCalendarBatches'
+import type { AppState, CompanyProfile, Earnings, History, NewsItem, Quote } from '../shared/types'
 
 export type SaveOutcome = 'saved' | 'conflict'
 
@@ -16,7 +16,8 @@ export type DojiApi = {
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
 
-type ApiDeps = { baseUrl: string; fetch?: FetchLike }
+// `unreachable` is what to say when fetch fails: how to start doji depends on who runs the program.
+type ApiDeps = { baseUrl: string; fetch?: FetchLike; unreachable?: string }
 
 const CONFLICT = 409
 const NOT_FOUND = 404
@@ -31,12 +32,12 @@ const failureOf = async (response: Response): Promise<Error> => {
 export const isMissingSymbol = (error: unknown): boolean =>
   error instanceof Error && (error as { missing?: unknown }).missing === true
 
-export const createDojiApi = ({ baseUrl, fetch = globalThis.fetch }: ApiDeps): DojiApi => {
+export const createDojiApi = ({ baseUrl, fetch = globalThis.fetch, unreachable = `doji is not running at ${baseUrl}.` }: ApiDeps): DojiApi => {
   const send = async (path: string, init?: RequestInit): Promise<Response> => {
     try {
       return await fetch(`${baseUrl}${path}`, init)
     } catch {
-      throw new Error(`doji is not running at ${baseUrl}. Start it with "npm start" in the doji folder.`)
+      throw new Error(unreachable)
     }
   }
 

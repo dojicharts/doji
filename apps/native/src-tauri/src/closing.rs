@@ -53,6 +53,7 @@ pub fn leave(app: &AppHandle) {
     if !first_leave(&app.state::<Closing>().left) {
         return;
     }
+    crate::mcp::close(app);
     if !app.state::<updates::Updates>().has_ready() {
         app.exit(0);
         return;

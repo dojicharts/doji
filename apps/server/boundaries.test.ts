@@ -102,7 +102,7 @@ const straysOf = async (folder: string, allowed: string[], packages: string[] = 
 }
 
 test('Should see what a part imports from another', async () => {
-  expect(await importersOf('apps/mcp', ['packages/ui'])).toContain(join('apps', 'mcp', 'tools.ts'))
+  expect(await importersOf('apps/mcp', ['packages/ui'])).toContain(join('apps', 'mcp', 'index.ts'))
   expect(await importersOf('packages/ui', ['apps/server'])).toContain(join('packages', 'ui', 'test', 'connections.ts'))
   expect(await importersOf('packages/core', ['packages/shared'])).toContain(join('packages', 'core', 'routes.ts'))
 })
@@ -113,6 +113,8 @@ test('Should count the import of a part by its folder, which loads the index fil
   const elsewhere = ['../../apps/mcp-other', '../../apps', './mcp', 'mcp']
   expect(into.map((name) => reaches(from, name, ['apps/mcp', 'mcp']))).toEqual(into.map(() => true))
   expect(elsewhere.map((name) => reaches(from, name, ['apps/mcp', 'mcp']))).toEqual(elsewhere.map(() => false))
+  // Whole paths are compared, so the tools in packages/mcp are not the program in mcp.
+  expect(reaches(from, '../../packages/mcp', ['apps/mcp', 'mcp'])).toBe(false)
 })
 
 test('Should keep the server free of imports from the app code', async () => {
@@ -129,8 +131,8 @@ test('Should keep the desktop app free of the server and of the program for AI a
 })
 
 test('Should keep what runs in the window of the desktop app free of Node', async () => {
-  const allowed = ['apps/native', 'packages/core', 'packages/shared', 'packages/ui', 'package.json']
-  const packages = ['@tauri-apps/api', '@tauri-apps/plugin-http', '@tauri-apps/plugin-websocket', 'react', 'react-dom']
+  const allowed = ['apps/native', 'packages/core', 'packages/mcp', 'packages/shared', 'packages/ui', 'package.json']
+  const packages = ['@modelcontextprotocol/sdk', '@tauri-apps/api', '@tauri-apps/plugin-http', '@tauri-apps/plugin-websocket', 'react', 'react-dom']
   expect(await straysOf('apps/native', allowed, packages, ['apps/native/vite.config.ts', 'apps/native/src-tauri'])).toEqual([])
 })
 
@@ -140,10 +142,17 @@ test('Should have the desktop app run doji itself, through the client in the sam
 
 test('Should keep the program for AI apps talking to doji only through its API', async () => {
   expect(await importersOf('apps/mcp', ['apps/server', 'packages/core'])).toEqual([])
+  expect(await importersOf('packages/mcp', ['apps/server', 'packages/core'])).toEqual([])
+})
+
+test('Should keep the tools for AI apps free of Node, of core and of the server', async () => {
+  expect((await sourcesIn('packages/mcp')).length).toBeGreaterThan(0)
+  const allowed = ['packages/mcp', 'packages/shared', 'packages/ui/domain', 'packages/ui/state/appReducer']
+  expect(await straysOf('packages/mcp', allowed, ['@modelcontextprotocol/sdk', 'zod'])).toEqual([])
 })
 
 test('Should keep the app free of imports from the program for AI apps', async () => {
-  expect(await importersOf('packages/ui', ['apps/mcp', 'mcp'])).toEqual([])
+  expect(await importersOf('packages/ui', ['apps/mcp', 'mcp', 'packages/mcp'])).toEqual([])
 })
 
 test('Should keep the core free of Node, of packages and of the rest of doji but the shared code', async () => {

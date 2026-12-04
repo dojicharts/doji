@@ -8,7 +8,7 @@ test('Should ask the app whether it starts with the computer, and tell it to', a
     calls.push({ command, args })
     return (command === 'start_at_login' ? false : args?.on) as Result
   }
-  const { startAtLogin } = createTauriDesktop(invoke)
+  const { startAtLogin } = createTauriDesktop(invoke, 'macos')
   expect(await startAtLogin.get()).toBe(false)
   expect(await startAtLogin.set(true)).toBe(true)
   expect(calls).toEqual([
@@ -23,7 +23,7 @@ test('Should give the app the texts of its menus', async () => {
     calls.push({ command, args })
     return undefined as Result
   }
-  await createTauriDesktop(invoke).menuTexts({ open: 'Abrir doji', quit: 'Salir de doji' })
+  await createTauriDesktop(invoke, 'macos').menuTexts({ open: 'Abrir doji', quit: 'Salir de doji' })
   expect(calls).toEqual([{ command: 'menu_texts', args: { open: 'Abrir doji', quit: 'Salir de doji' } }])
 })
 
@@ -31,14 +31,14 @@ test('Should reject with an Error when the app cannot give the texts to its menu
   const invoke: Invoke = async () => {
     throw { kind: 'failed', message: 'no menu' }
   }
-  await expect(createTauriDesktop(invoke).menuTexts({ open: 'a', quit: 'b' })).rejects.toMatchObject({ message: 'no menu' })
+  await expect(createTauriDesktop(invoke, 'macos').menuTexts({ open: 'a', quit: 'b' })).rejects.toMatchObject({ message: 'no menu' })
 })
 
 test('Should reject with an Error when the app cannot change it', async () => {
   const invoke: Invoke = async () => {
     throw { kind: 'failed', message: 'no autostart' }
   }
-  await expect(createTauriDesktop(invoke).startAtLogin.set(true)).rejects.toMatchObject({ message: 'no autostart' })
+  await expect(createTauriDesktop(invoke, 'macos').startAtLogin.set(true)).rejects.toMatchObject({ message: 'no autostart' })
 })
 
 const FAILED = 'doji could not save {name}: {message}'
@@ -49,7 +49,7 @@ const sentTo = (answer: () => unknown) => {
     calls.push({ command, args })
     return answer() as Result
   }
-  return { calls, desktop: createTauriDesktop(invoke) }
+  return { calls, desktop: createTauriDesktop(invoke, 'macos') }
 }
 
 const saveFile = (desktop: ReturnType<typeof createTauriDesktop>) => {
@@ -80,7 +80,33 @@ test('Should reject with an Error when the app cannot save', async () => {
   const invoke: Invoke = async () => {
     throw { kind: 'failed', message: 'disk full' }
   }
-  const rejected = saveFile(createTauriDesktop(invoke))('nota.txt', new Blob(['hola']), FAILED)
+  const rejected = saveFile(createTauriDesktop(invoke, 'macos'))('nota.txt', new Blob(['hola']), FAILED)
   await expect(rejected).rejects.toBeInstanceOf(Error)
   await expect(rejected).rejects.toMatchObject({ message: 'disk full' })
+})
+
+test('Should ask the app for the program of the AI apps, with its argument and the system', async () => {
+  const calls: { command: string; args: Record<string, unknown> | undefined }[] = []
+  const invoke: Invoke = async <Result>(command: string, args?: Record<string, unknown>) => {
+    calls.push({ command, args })
+    return { command: '/Applications/doji.app/Contents/MacOS/doji', temporary: false } as Result
+  }
+  expect(await createTauriDesktop(invoke, 'macos').aiSetup?.()).toEqual({
+    command: '/Applications/doji.app/Contents/MacOS/doji',
+    temporary: false,
+    args: ['--mcp'],
+    system: 'macos',
+  })
+  expect(calls).toEqual([{ command: 'mcp_command', args: undefined }])
+})
+
+test('Should reject with an Error when the app cannot tell the program of the AI apps', async () => {
+  const invoke: Invoke = async () => {
+    throw { kind: 'failed', message: 'no path' }
+  }
+  const failure = await createTauriDesktop(invoke, 'linux').aiSetup?.().then(
+    () => null,
+    (error: unknown) => error,
+  )
+  expect(failure).toBeInstanceOf(Error)
 })

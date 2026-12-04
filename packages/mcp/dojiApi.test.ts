@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { DEFAULT_STATE } from '../../packages/shared/types'
+import { DEFAULT_STATE } from '../shared/types'
 import { createDojiApi, isMissingSymbol } from './dojiApi'
 
 const BASE = 'http://127.0.0.1:4780'
@@ -67,13 +67,19 @@ test('Should say that a symbol is unknown', async () => {
   expect(isMissingSymbol(new Error('doji is not running'))).toBe(false)
 })
 
-test('Should say how to start doji when it does not answer', async () => {
+test('Should say that doji is not running when it does not answer', async () => {
   const fetch = vi.fn(async () => {
     throw new TypeError('fetch failed')
   })
-  await expect(createDojiApi({ baseUrl: BASE, fetch }).getState()).rejects.toThrow(
-    `doji is not running at ${BASE}. Start it with "npm start" in the doji folder.`,
-  )
+  await expect(createDojiApi({ baseUrl: BASE, fetch }).getState()).rejects.toThrow(`doji is not running at ${BASE}.`)
+})
+
+test('Should say what the caller asks when doji does not answer', async () => {
+  const fetch = vi.fn(async () => {
+    throw new TypeError('fetch failed')
+  })
+  const unreachable = `doji is not running at ${BASE}. Start it with "npm start" in the doji folder.`
+  await expect(createDojiApi({ baseUrl: BASE, fetch, unreachable }).getState()).rejects.toThrow(unreachable)
 })
 
 test('Should pass on any other failure with its status', async () => {

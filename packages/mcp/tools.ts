@@ -1,13 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { holdingGain } from '../../packages/ui/domain/holdings'
+import { holdingGain } from '../ui/domain/holdings'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { isSection } from '../../packages/shared/listItems'
-import { SYMBOL_PATTERN } from '../../packages/shared/symbols'
-import type { AppState, Quote, SymbolInfo, SymbolList, Timeframe } from '../../packages/shared/types'
-import { addDays, todayIso } from '../../packages/shared/dates'
-import { calendarEntries, calendarItems } from '../../packages/ui/domain/earningsCalendar'
-import { splitBasis } from '../../packages/ui/domain/splits'
+import { isSection } from '../shared/listItems'
+import { SYMBOL_PATTERN } from '../shared/symbols'
+import type { AppState, Quote, SymbolInfo, SymbolList, Timeframe } from '../shared/types'
+import { addDays, todayIso } from '../shared/dates'
+import { calendarEntries, calendarItems } from '../ui/domain/earningsCalendar'
+import { splitBasis } from '../ui/domain/splits'
 import { YAHOO, scanRow, summarizeChart } from './chartSummary'
 import { type DojiApi, isMissingSymbol } from './dojiApi'
 import {
@@ -35,7 +35,7 @@ const INSTRUCTIONS = [
   'Indicator values are computed by doji: quote them instead of estimating numbers.',
   'Market data comes from Yahoo Finance and may be delayed. While Yahoo is not answering, doji may take the candles from a backup source the user set up: get_chart names in data.sources where each part of the chart comes from, and a row of scan_watchlist gives candlesSource when its candles do not come from Yahoo Finance.',
   'You can also create watchlists, add or remove their symbols, add sections and rename them, but not delete a watchlist. You can delete only the drawings you made yourself (get_chart marks them with madeByAi).',
-  'Whatever you change shows up in doji within a few seconds. Alerts fire while the doji server is running, even with no browser tab open, and also arrive by Telegram when the user linked a bot.',
+  'Whatever you change shows up in doji within a few seconds. Alerts fire while doji is running, even with no window or browser tab open, and also arrive by Telegram when the user linked a bot.',
 ].join(' ')
 
 const DEFAULT_COLOR = '#2962FF'

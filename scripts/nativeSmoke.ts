@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process'
+import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { type Server, type ServerResponse, createServer } from 'node:http'
@@ -6,7 +6,11 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { request as httpRequest } from 'node:http'
 import { createInterface } from 'node:readline'
+import { promisify } from 'node:util'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPE } from '../packages/core/googleClient'
 import chartFixture from '../packages/core/provider/__fixtures__/chart-aapl-split.json'
 import { parseHistory } from '../packages/core/provider/yahoo'
@@ -28,6 +32,9 @@ const GOOGLE_RETURN_LIMIT_MS = 20_000
 const GOOGLE_STOP_LIMIT_MS = 3000
 const GOOGLE_SYNC_LIMIT_MS = 20_000
 const SAVE_LIMIT_MS = 10_000
+const AI_LIMIT_MS = 30_000
+const AI_LISTS = ['get_watchlists', 'create_watchlist', 'add_to_watchlist', 'scan_watchlist', 'get_chart']
+const AI_LIST = 'Desde la IA'
 const FAKE_EMAIL = 'ana@example.com'
 const NEWER_VERSION = '99.0.0'
 const NEWER_FILE = `/doji-${NEWER_VERSION}.bin`
@@ -91,6 +98,8 @@ await writeFile(join(dir, 'cache', 'AAPL.json'), JSON.stringify({ ...parseHistor
 const saveDir = await mkdtemp(join(tmpdir(), 'doji-native-saved-'))
 if (long) await writeFile(join(dir, 'telegram.json'), JSON.stringify({ token: TOKEN, bot: 'doji_test_bot', chatId: CHAT }))
 
+const env: Record<string, string> = { ...process.env, DOJI_DATA_DIR: dir, DOJI_TEST_HOOKS: '1', DOJI_SAVE_DIR: saveDir } as Record<string, string>
+
 const output: string[] = []
 const errors: string[] = []
 const heard = new Set<() => void>()
@@ -98,6 +107,8 @@ let child: ChildProcess | null = null
 const servers: Server[] = []
 const sent: { path: string; body: string }[] = []
 const updatesAsked: string[] = []
+// What outlives the steps that open it, for the end of the run to close.
+const held: { ai: Client | null; reopened: number | null } = { ai: null, reopened: null }
 const ended: { exit: { code: number | null; signal: NodeJS.Signals | null } | null } = { exit: null }
 
 function fail(message: string): never {
@@ -252,6 +263,169 @@ const startUpdates = (): Promise<string> =>
       done(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`)
     })
   })
+
+const run = promisify(execFile)
+
+const commandOf = async (pid: number): Promise<string> => {
+  try {
+    if (process.platform === 'win32') return (await run('tasklist', ['/FI', `PID eq ${pid}`])).stdout
+    return (await run('ps', ['-o', 'command=', '-p', String(pid)])).stdout.trim()
+  } catch {
+    return ''
+  }
+}
+
+// An AppImage runs its own program from where it is mounted, so its command line never names the AppImage: on Linux the
+// app is told by the data folder of this run, which it inherited from the bridge.
+const isApp = async (pid: number): Promise<boolean> => {
+  if (process.platform === 'linux') {
+    const environment = await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')
+    return environment.split('\0').includes(`DOJI_DATA_DIR=${dir}`)
+  }
+  const command = await commandOf(pid)
+  return process.platform === 'win32' ? command.toLowerCase().includes('doji.exe') : command.includes(app)
+}
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+type DoorFile = { port: number; token: string; pid: number }
+
+const doorFile = async (): Promise<DoorFile> => JSON.parse(await readFile(join(dir, 'mcp.json'), 'utf8')) as DoorFile
+
+const askDoor = (port: number, headers: Record<string, string>): Promise<number> =>
+  new Promise((done, reject) => {
+    const request = httpRequest(
+      { host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Doji-Session': 'smoke', ...headers } },
+      (response) => {
+        response.resume()
+        done(response.statusCode ?? 0)
+      },
+    )
+    request.on('error', reject)
+    request.end('{}')
+  })
+
+const checkDoor = async (): Promise<void> => {
+  const line = await waitFor((item) => /^mcp: listening on 127\.0\.0\.1:\d+$/.test(item), 'que la app abriera la puerta de las apps de IA en 127.0.0.1', START_LIMIT_MS)
+  const port = Number(line.slice(line.lastIndexOf(':') + 1))
+  const file = await doorFile()
+  if (file.port !== port) fail(`mcp.json dice el puerto ${file.port} y la app escucha en ${port}`)
+  if (typeof file.token !== 'string' || file.token.length < 32) fail('mcp.json no guarda un token largo')
+  if (file.pid !== child?.pid) fail(`mcp.json dice el proceso ${file.pid} y la app es el ${child?.pid}`)
+  if (process.platform !== 'win32' && ((await stat(join(dir, 'mcp.json'))).mode & 0o777) !== 0o600) fail('mcp.json no es solo del dueño (0600)')
+  const without = await askDoor(port, {})
+  if (without !== 401) fail(`la puerta sin token dio ${without} y debía dar 401`)
+  const browser = await askDoor(port, { Authorization: `Bearer ${file.token}`, Origin: 'https://example.com' })
+  if (browser !== 403) fail(`la puerta con un Origin dio ${browser} y debía dar 403`)
+  console.log(`la app abre la puerta de las apps de IA solo en 127.0.0.1:${port}, con un token en mcp.json que solo lee su dueño, y rechaza lo que no lleva el token o viene de un navegador`)
+}
+
+const connectAi = async (): Promise<Client> => {
+  const transport = new StdioClientTransport({ command: app, args: ['--mcp'], env: { ...env, DOJI_DATA_DIR: dir }, stderr: 'pipe' })
+  transport.stderr?.on('data', (part: Buffer) => errors.push(...part.toString('utf8').split('\n').filter((line) => line !== '')))
+  const client = new Client({ name: 'native-smoke', version: '1' })
+  await client.connect(transport)
+  return client
+}
+
+const aiCall = async (client: Client, name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean; text: string }> => {
+  const result = await client.callTool({ name, arguments: args }, undefined, { timeout: AI_LIMIT_MS })
+  const content = result.content as { type: string; text?: string }[]
+  return { isError: result.isError === true, text: content[0]?.text ?? '' }
+}
+
+const listsFrom = (text: string): string[] => (JSON.parse(text) as { watchlists: { name: string }[] }).watchlists.map((list) => list.name)
+
+const keptWithin = async (found: () => Promise<boolean>, limitMs: number): Promise<number | null> => {
+  const started = Date.now()
+  while (Date.now() - started < limitMs) {
+    if (await found().catch(() => false)) return Date.now() - started
+    await sleep(POLL_MS)
+  }
+  return null
+}
+
+const talkToAi = async (): Promise<void> => {
+  const client = await connectAi()
+  held.ai = client
+  const names = (await client.listTools()).tools.map((tool) => tool.name)
+  for (const name of AI_LISTS) if (!names.includes(name)) fail(`el puente no ofrece la herramienta ${name} (ofrece ${names.join(', ')})`)
+  console.log(`doji --mcp es un servidor MCP por stdio con las mismas herramientas que el doji del repositorio (${names.length}, entre ellas ${AI_LISTS.join(', ')})`)
+
+  const lists = await aiCall(client, 'get_watchlists')
+  if (lists.isError || listsFrom(lists.text).length !== expected) fail(`get_watchlists dio ${lists.text} y debía dar ${expected} listas`)
+  console.log(`la IA lee las listas de la app (${expected})`)
+
+  const mark = output.length
+  const created = await aiCall(client, 'create_watchlist', { name: AI_LIST, symbols: ['AAPL'] })
+  if (created.isError) fail(`create_watchlist falló: ${created.text}`)
+  const onDisk = await keptWithin(async () => (await readFile(join(dir, 'state.json'), 'utf8')).includes(AI_LIST), SAVE_LIMIT_MS)
+  if (onDisk === null) fail(`state.json no tiene la lista de la IA en ${SAVE_LIMIT_MS / 1000} s`)
+  console.log(`la lista que crea la IA se guarda en state.json a los ${onDisk} ms`)
+  const onDrive = await keptWithin(async () => drive.text?.includes(AI_LIST) === true, GOOGLE_SYNC_LIMIT_MS)
+  if (onDrive === null) fail(`el Drive de prueba no recibió la lista de la IA en ${GOOGLE_SYNC_LIMIT_MS / 1000} s`)
+  console.log(`la lista de la IA llega a Drive como cualquier otro cambio, a los ${onDrive} ms`)
+
+  const chart = await aiCall(client, 'get_chart', { symbol: 'AAPL' })
+  if (chart.isError) fail(`get_chart de AAPL falló: ${chart.text}`)
+  console.log('la IA lee el gráfico de AAPL con los datos de la caché')
+
+  const line = await aiCall(client, 'add_horizontal_line', { symbol: 'AAPL', price: 100, alert: true })
+  if (line.isError) fail(`add_horizontal_line falló: ${line.text}`)
+  await waitFor((item) => item === 'alerts: watching 2 alerts on 2 symbols', 'que el plan de alertas incluyera la línea que puso la IA', SAVE_LIMIT_MS, mark)
+  console.log('la alerta que pone la IA llega a Rust: la app vigila dos alertas en dos símbolos')
+}
+
+const talkToAiHidden = async (): Promise<void> => {
+  const client = held.ai ?? fail('no hay cliente de IA')
+  const started = Date.now()
+  const lists = await aiCall(client, 'get_watchlists')
+  if (lists.isError || listsFrom(lists.text).length !== expected + 1) fail(`con la ventana oculta get_watchlists dio ${lists.text}`)
+  console.log(`con la ventana oculta la IA sigue recibiendo respuesta, en ${Date.now() - started} ms`)
+}
+
+const talkToAiAfterHiding = async (): Promise<void> => {
+  const client = held.ai ?? fail('no hay cliente de IA')
+  const lists = await aiCall(client, 'get_watchlists').catch((error: unknown) => ({ isError: true, text: error instanceof Error ? error.message : String(error) }))
+  if (!lists.isError) {
+    console.log(`tras ${minutes} minutos con la ventana oculta la página contestó a la IA`)
+    return
+  }
+  if (!lists.text.includes('asleep')) fail(`tras ${minutes} minutos con la ventana oculta la IA recibió: ${lists.text}`)
+  console.log('con la ventana oculta la página no contestó a la IA (dormida)')
+  const shown = output.length
+  order('show')
+  await waitFor((line) => line === 'doji shown', 'que la ventana se mostrara', CLOSE_LIMIT_MS, shown)
+  const again = await aiCall(client, 'get_watchlists')
+  if (again.isError) fail(`con la ventana abierta la IA siguió sin respuesta: ${again.text}`)
+  console.log('al abrir la ventana la IA vuelve a recibir respuesta')
+}
+
+const openedByAi = async (): Promise<void> => {
+  const client = await connectAi()
+  held.ai = client
+  const lists = await aiCall(client, 'get_watchlists')
+  if (lists.isError || listsFrom(lists.text).length !== expected + 1) fail(`con la app cerrada, get_watchlists dio ${lists.text} y debía dar ${expected + 1} listas`)
+  const file = await doorFile()
+  held.reopened = file.pid
+  if (!(await isApp(file.pid))) fail(`el proceso ${file.pid} de mcp.json no es la app (${await commandOf(file.pid)})`)
+  console.log('con la app cerrada, el puente la abre oculta y la IA recibe sus listas, con la que creó antes incluida')
+  await client.close()
+  held.ai = null
+  process.kill(file.pid)
+  const started = Date.now()
+  while (isAlive(file.pid) && Date.now() - started < CLOSE_LIMIT_MS * 2) await sleep(POLL_MS)
+  if (isAlive(file.pid)) fail(`la app que abrió el puente (${file.pid}) no terminó`)
+  held.reopened = null
+  console.log('la app que abrió el puente se cierra sin dejar nada en marcha')
+}
 
 const fileHash = async (): Promise<string> => createHash('sha256').update(await readFile(app)).digest('hex')
 
@@ -425,7 +599,6 @@ const hiddenWatch = async (): Promise<string[]> => {
 }
 
 try {
-  const env: Record<string, string> = { ...process.env, DOJI_DATA_DIR: dir, DOJI_TEST_HOOKS: '1', DOJI_SAVE_DIR: saveDir } as Record<string, string>
   const googleApi = await startGoogle()
   env.DOJI_GOOGLE_API = googleApi
   env.DOJI_UPDATES_URL = `${await startUpdates()}/latest.json`
@@ -455,18 +628,25 @@ try {
   await waitFor((line) => line === 'alerts: watching 1 alerts on 1 symbols', 'que la app empezara a vigilar la alerta', START_LIMIT_MS)
   console.log('Rust recibe el plan de alertas de la página y vigila una alerta en un símbolo')
 
+  await checkDoor()
+
   await rejectForeignUpdate(appBefore)
 
   await signInWithGoogle(googleApi)
 
   await saveExports()
 
+  await talkToAi()
+
   await hide()
+
+  await talkToAiHidden()
 
   let table: string[] = []
   if (long) {
     table = await hiddenWatch()
     console.log(`la ventana estuvo oculta ${minutes} minutos y Rust oyó precios de Yahoo en cada uno`)
+    await talkToAiAfterHiding()
   }
 
   const mark = output.length
@@ -513,6 +693,9 @@ try {
   if (!line || 'alert' in line) fail('la línea sigue con la alerta armada tras dispararse')
   console.log('el historial tiene el aviso una vez y la línea ya no tiene la alerta armada')
 
+  await held.ai?.close()
+  held.ai = null
+
   const closing = Date.now()
   const closed = new Promise<void>((done) => (ended.exit === null ? running.once('exit', () => done()) : done()))
   order('quit')
@@ -527,19 +710,25 @@ try {
   if (output.some((line) => line.includes('without waiting'))) fail('la app se cerró sin esperar a la página')
   console.log(`"Quit doji" guarda lo pendiente y sale en ${took} ms`)
 
+  if (existsSync(join(dir, 'mcp.json'))) fail('mcp.json sigue en la carpeta de datos tras cerrar')
+  console.log('al cerrar la app borra mcp.json y cierra la puerta')
+
   const kept = await savedState()
-  if (kept.watchlists?.length !== expected) fail('los ajustes de la carpeta de prueba cambiaron al cerrar')
-  console.log('los ajustes siguen enteros tras cerrar')
+  if (kept.watchlists?.length !== expected + 1) fail(`los ajustes de la carpeta de prueba tienen ${kept.watchlists?.length} listas tras cerrar y debían tener ${expected + 1}: las ${expected} y la de la IA`)
+  console.log('los ajustes siguen enteros tras cerrar, con la lista de la IA')
   if ((await fileHash()) !== appBefore) fail('el archivo de la app cambió durante la prueba')
   console.log('el archivo de la app no cambió')
+  await openedByAi()
   if (long) console.log(`resumen de la ventana oculta:\n${table.join('\n')}`)
-  console.log('todo correcto: la app arranca, rechaza una actualización que no es de doji, entra con Google, exporta, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
+  console.log('todo correcto: la app arranca, rechaza una actualización que no es de doji, entra con Google, exporta, contesta a la IA por MCP, vigila con la ventana oculta, avisa, usa la carpeta de prueba, cierra guardando y la IA la abre si está cerrada')
 } catch (error) {
   console.error(`falló la prueba de la app de escritorio: ${error instanceof Error ? error.message : String(error)}`)
   if (output.length > 0) console.error(`lo que imprimió la app:\n${output.join('\n')}`)
   if (errors.length > 0) console.error(`lo que dijo por el canal de errores:\n${errors.join('\n')}`)
   process.exitCode = 1
 } finally {
+  await held.ai?.close().catch(() => undefined)
+  if (held.reopened !== null && isAlive(held.reopened) && (await isApp(held.reopened))) process.kill(held.reopened)
   await stopChild()
   servers.forEach((server) => server.close())
   await rm(dir, { recursive: true, force: true })

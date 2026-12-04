@@ -38,7 +38,9 @@ El detalle de cada función está en la [guía](docs/guia.md). Qué cambia en ca
 
 doji incluye un servidor [MCP](https://modelcontextprotocol.io). Con él, tu aplicación de IA (Claude, ChatGPT, Copilot…) puede leer tus listas y gráficos, dibujar líneas, poner alertas y escribir notas, todo con tu propia suscripción. doji no llama a ninguna IA ni necesita claves.
 
-Con doji en marcha, registra este comando en tu aplicación. Cambia `<doji>` por la ruta de la carpeta:
+En la app de escritorio, "Settings" › "Connect your AI" te da lo que tienes que pegar, sin Node.
+
+Con el doji del repositorio en marcha, registra este comando en tu aplicación. Cambia `<doji>` por la ruta de la carpeta:
 
 ```bash
 claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/apps/mcp/index.ts
@@ -88,7 +90,8 @@ El repositorio usa [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspa
 | `packages/core/` | La lógica de doji, sin nada de Node: API, caché, alertas, copia en Google Drive y fuentes de datos (`packages/core/provider/`). Lo que depende de la plataforma le llega por sus puertos (`packages/core/ports.ts`). También dice dónde guardan sus datos las apps de cada sistema (`packages/core/appDataFolder.ts`); el doji del repositorio usa `data/`. |
 | `packages/shared/` | Lógica que usan los dos lados: indicadores, alertas, fechas, tipos. |
 | `apps/server/` | El servidor local en Node: arranca esa lógica, sirve la app y da a cada puerto su versión para Node (`apps/server/node/`). |
-| `apps/mcp/` | El servidor MCP. `mcp/index.ts`, en la raíz, solo lo arranca, para quien ya registró esa ruta en su aplicación de IA. |
+| `packages/mcp/` | Las herramientas de doji para tu IA (MCP), sin Node: las sirven `apps/mcp/` en el doji del repositorio y la ventana de `apps/native/` en la app. |
+| `apps/mcp/` | El servidor MCP del doji del repositorio: lleva por stdio las herramientas de `packages/mcp/` al servidor por HTTP. `mcp/index.ts`, en la raíz, solo lo arranca, para quien ya registró esa ruta en su aplicación de IA. |
 | `apps/native/` | La app de escritorio (Tauri 2): la interfaz y `packages/core/` en una ventana, sin Node ni servidor. Cómo compilarla, en [`apps/native/README.md`](apps/native/README.md). |
 | `scripts/` | La prueba completa en Chrome, la prueba de la app de escritorio (`npm run smoke:native`), las capturas y la comprobación previa de `npm run dev`. |
 | `experimentos/` | Pruebas aisladas que no forman parte de doji, cada una con su `package.json`. Hoy, la de Tauri ([resultados](docs/desktop/prueba-tauri.md)). |

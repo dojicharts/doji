@@ -1,0 +1,109 @@
+[
+  {
+    "system": "macos",
+    "home": "/Users/ana",
+    "env": {},
+    "folder": "/Users/ana/Library/Application Support/doji"
+  },
+  {
+    "system": "macos",
+    "home": "/Users/ana/",
+    "env": {
+      "APPDATA": "/appdata",
+      "XDG_DATA_HOME": "/xdg"
+    },
+    "folder": "/Users/ana/Library/Application Support/doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana",
+    "env": {
+      "APPDATA": "C:\\Users\\ana\\AppData\\Roaming"
+    },
+    "folder": "C:\\Users\\ana\\AppData\\Roaming\\doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana",
+    "env": {},
+    "folder": "C:\\Users\\ana\\AppData\\Roaming\\doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana",
+    "env": {
+      "APPDATA": "AppData"
+    },
+    "folder": "C:\\Users\\ana\\AppData\\Roaming\\doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana",
+    "env": {
+      "APPDATA": "D:\\Perfil móvil\\Roaming"
+    },
+    "folder": "D:\\Perfil móvil\\Roaming\\doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana",
+    "env": {
+      "APPDATA": "\\\\servidor\\perfiles\\ana\\Roaming"
+    },
+    "folder": "\\\\servidor\\perfiles\\ana\\Roaming\\doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana",
+    "env": {
+      "APPDATA": "C:/Users/ana/AppData/Roaming"
+    },
+    "folder": "C:\\Users\\ana\\AppData\\Roaming\\doji"
+  },
+  {
+    "system": "windows",
+    "home": "C:\\Users\\ana\\",
+    "env": {
+      "APPDATA": "C:\\"
+    },
+    "folder": "C:\\doji"
+  },
+  {
+    "system": "linux",
+    "home": "/home/ana",
+    "env": {
+      "XDG_DATA_HOME": "/datos"
+    },
+    "folder": "/datos/doji"
+  },
+  {
+    "system": "linux",
+    "home": "/home/ana",
+    "env": {},
+    "folder": "/home/ana/.local/share/doji"
+  },
+  {
+    "system": "linux",
+    "home": "/home/ana",
+    "env": {
+      "XDG_DATA_HOME": "datos"
+    },
+    "folder": "/home/ana/.local/share/doji"
+  },
+  {
+    "system": "linux",
+    "home": "/home/ana",
+    "env": {
+      "XDG_DATA_HOME": "/datos/"
+    },
+    "folder": "/datos/doji"
+  },
+  {
+    "system": "linux",
+    "home": "/home/ana",
+    "env": {
+      "XDG_DATA_HOME": "/"
+    },
+    "folder": "/doji"
+  }
+]

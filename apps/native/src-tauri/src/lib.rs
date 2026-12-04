@@ -1,9 +1,11 @@
 mod alerts;
+mod bridge;
 mod closing;
 mod data;
 mod google;
 mod links;
 mod login;
+mod mcp;
 mod orders;
 mod saving;
 mod updates;
@@ -14,6 +16,13 @@ use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
 
 const TEST_HOOKS: &str = "DOJI_TEST_HOOKS";
+
+// `doji --mcp` is the program an AI app runs: it opens no window and starts nothing of the app.
+pub const MCP_FLAG: &str = bridge::FLAG;
+
+pub fn bridge_main() -> i32 {
+    bridge::run()
+}
 
 pub(crate) fn test_hooks_on() -> bool {
     std::env::var(TEST_HOOKS).as_deref() == Ok("1")
@@ -42,6 +51,11 @@ fn set_menu(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+// Opening the app again shows its window, unless it was the bridge of an AI app starting it hidden.
+fn shows_when_opened_again(args: &[String]) -> bool {
+    !login::started_hidden(args.iter().cloned())
+}
+
 fn starts_hidden() -> bool {
     test_hooks_on() || login::started_hidden(std::env::args())
 }
@@ -58,9 +72,11 @@ fn on_run(app: &tauri::AppHandle, event: tauri::RunEvent) {
 pub fn run() {
     let mut builder = tauri::Builder::default();
     if std::env::var_os("DOJI_DATA_DIR").is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
-            window::show(app);
-            println!("doji shown: opened again");
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _folder| {
+            if shows_when_opened_again(&args) {
+                window::show(app);
+                println!("doji shown: opened again");
+            }
         }));
     }
     let mut context = tauri::generate_context!();
@@ -82,6 +98,7 @@ pub fn run() {
         .manage(google::GoogleReturn::default())
         .manage(updates::Updates::default())
         .manage(saving::Saving::default())
+        .manage(mcp::AiDoor::default())
         .invoke_handler(tauri::generate_handler![
             data::launch,
             data::use_data_folder,
@@ -107,6 +124,10 @@ pub fn run() {
             google::google_return_close,
             google::google_return_answer,
             saving::save_file,
+            mcp::mcp_open,
+            mcp::mcp_take,
+            mcp::mcp_answer,
+            mcp::mcp_command,
         ])
         .setup(|app| {
             let hidden = starts_hidden();
@@ -170,4 +191,19 @@ pub fn run() {
         .build(context)
         .expect("doji could not start");
     app.run(on_run);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn should_show_the_window_when_the_app_is_opened_again_but_not_when_it_is_started_hidden() {
+        assert!(shows_when_opened_again(&args(&["doji"])));
+        assert!(!shows_when_opened_again(&args(&["doji", "--hidden"])));
+    }
 }

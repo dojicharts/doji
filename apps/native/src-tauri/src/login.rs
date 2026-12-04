@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use tauri::AppHandle;
 #[cfg(not(target_os = "linux"))]
 use tauri_plugin_autostart::ManagerExt;
@@ -5,6 +7,14 @@ use tauri_plugin_autostart::ManagerExt;
 use crate::data::FileError;
 
 pub const HIDDEN_FLAG: &str = "--hidden";
+
+// What runs this app again: the AppImage itself, as the binary inside it only exists while it is mounted.
+pub(crate) fn own_program(appimage: Option<String>, exe: PathBuf) -> PathBuf {
+    match appimage.filter(|path| Path::new(path).is_absolute()) {
+        Some(path) => PathBuf::from(path),
+        None => exe,
+    }
+}
 
 #[cfg(target_os = "linux")]
 mod desktop_file {
@@ -29,13 +39,6 @@ mod desktop_file {
         }
         out.push('"');
         out
-    }
-
-    pub fn program(appimage: Option<String>, exe: PathBuf) -> PathBuf {
-        match appimage.filter(|path| Path::new(path).is_absolute()) {
-            Some(path) => PathBuf::from(path),
-            None => exe,
-        }
     }
 
     pub fn entry(exe: &Path, flag: &str) -> String {
@@ -72,7 +75,7 @@ mod desktop_file {
                 _ => Ok(()),
             };
         }
-        let exe = program(
+        let exe = super::own_program(
             std::env::var("APPIMAGE").ok(),
             std::env::current_exe().map_err(other)?,
         );
@@ -129,15 +132,11 @@ pub fn started_hidden(args: impl IntoIterator<Item = String>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(target_os = "linux")]
-    use std::path::Path;
-
     use super::*;
 
     #[cfg(target_os = "linux")]
     #[test]
     fn should_quote_the_program_of_the_login_entry() {
-        use std::path::Path;
         let entry = desktop_file::entry(Path::new("/opt/my apps/doji"), HIDDEN_FLAG);
         assert!(entry.contains("\nExec=\"/opt/my apps/doji\" --hidden\n"));
         assert_eq!(
@@ -146,18 +145,17 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn should_start_the_appimage_and_not_its_temporary_mount() {
-        let mount = std::path::PathBuf::from("/tmp/.mount_doji/usr/bin/doji");
+        let mount = PathBuf::from("/tmp/.mount_doji/usr/bin/doji");
         let image = Some("/home/ana/Apps/doji.AppImage".to_string());
         assert_eq!(
-            desktop_file::program(image, mount.clone()),
+            own_program(image, mount.clone()),
             Path::new("/home/ana/Apps/doji.AppImage")
         );
-        assert_eq!(desktop_file::program(None, mount.clone()), mount);
+        assert_eq!(own_program(None, mount.clone()), mount);
         assert_eq!(
-            desktop_file::program(Some("doji.AppImage".to_string()), mount.clone()),
+            own_program(Some("doji.AppImage".to_string()), mount.clone()),
             mount
         );
     }
