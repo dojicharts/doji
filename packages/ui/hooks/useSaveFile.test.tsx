@@ -1,11 +1,11 @@
 import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { Language } from '../../shared/i18n/languages'
 import { DojiProvider } from '../api/DojiContext'
 import type { DesktopApi } from '../api/client'
 import { createHttpClient } from '../api/httpClient'
 import { LanguageProvider } from '../i18n/LanguageContext'
-import type { Language } from '../../shared/i18n/languages'
 import { useSaveFile } from './useSaveFile'
 
 const capture = () => {
