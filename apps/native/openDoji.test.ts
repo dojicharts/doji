@@ -185,3 +185,24 @@ test('Should tell the interface of each return it answered', async () => {
 test('Should ask the window for the languages of the system', () => {
   expect(dojiOptionsFor(MAC, '0.1.0').systemLanguages?.()).toEqual(expect.any(Array))
 })
+
+test('Should give the AI the same tracked API as the interface', async () => {
+  const memory = createMemoryPorts()
+  const work = createPendingWork()
+  const slow: Ports = {
+    ...memory.ports,
+    files: {
+      ...memory.ports.files,
+      write: async (name, content, how) => {
+        await pause(30)
+        await memory.ports.files.write(name, content, how)
+      },
+    },
+  }
+  const { client, askDoji } = openDoji(slow, inEnglish(MAC), work)
+  const state = await client.getState()
+  void askDoji({ method: 'PUT', path: '/api/state', query: new URLSearchParams(), body: { ...state, symbol: 'KO' } })
+  expect(memory.names()).not.toContain('state.json')
+  await work.settled()
+  expect(memory.names()).toContain('state.json')
+})

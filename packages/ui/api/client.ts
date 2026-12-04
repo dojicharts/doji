@@ -5,6 +5,7 @@ import { type CalendarAnswer, askInBatches } from '../../shared/earningsCalendar
 import { changesSinceAny } from '../../shared/stateChanges'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
 import type { AlertEvent, AppState, CompanyProfile, Earnings, History, LiveTick, NewsItem, Quote, StateProblem, SymbolInfo } from '../../shared/types'
+import type { AiSetup } from '../domain/aiSetup'
 import type { Message } from '../i18n/message'
 import type { SaveLink, SaveResult } from '../state/stateSync'
 
@@ -118,6 +119,8 @@ export type DesktopApi = {
   onGoogleReturn?: (hear: () => void) => () => void
   saveFile?: (name: string, file: Blob, failed: string) => Promise<boolean>
   menuTexts: (texts: { open: string; quit: string }) => Promise<void>
+  // How an AI app runs this very app as a program, for Settings to show.
+  aiSetup?: () => Promise<AiSetup & { temporary: boolean }>
 }
 
 export type DojiClient = {

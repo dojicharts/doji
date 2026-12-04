@@ -6,6 +6,7 @@ import type { Ports } from '../../packages/core/ports'
 import type { DesktopApi, DojiClient } from '../../packages/ui/api/client'
 import { createInProcessClient } from '../../packages/ui/api/inProcessClient'
 import { systemLanguages } from '../../packages/ui/i18n/formats'
+import type { AskDoji } from './aiApps'
 import type { PendingWork } from './pendingWork'
 
 export type Launch = {
@@ -42,8 +43,10 @@ export const openDoji = (
   options: DojiOptions,
   work: PendingWork,
   desktop?: DesktopApi,
-): { client: DojiClient; answerGoogle: (query: URLSearchParams) => Promise<GoogleAnswer> } => {
+): { client: DojiClient; answerGoogle: (query: URLSearchParams) => Promise<GoogleAnswer>; askDoji: AskDoji } => {
   const doji = createDoji(ports, options)
+  // The interface and the AI apps ask through the same door, so what the AI saves is waited for on closing too.
+  const askDoji: AskDoji = (request) => (request.method === 'GET' ? doji.api(request) : work.track(doji.api(request)))
   const heard = new Set<() => void>()
   const onGoogleReturn = (hear: () => void): (() => void) => {
     heard.add(hear)
@@ -53,7 +56,7 @@ export const openDoji = (
   }
   const client = createInProcessClient(
     {
-      api: (request) => (request.method === 'GET' ? doji.api(request) : work.track(doji.api(request))),
+      api: askDoji,
       hub: doji.hub,
       alerts: doji.alerts,
     },
@@ -75,5 +78,5 @@ export const openDoji = (
     return { result, page: page ?? '' }
   }
   doji.start()
-  return { client, answerGoogle }
+  return { client, answerGoogle, askDoji }
 }

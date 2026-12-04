@@ -4,6 +4,10 @@ Qué cambia en cada versión, contado para quien usa doji. El detalle de cada fu
 
 Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
+## Sin publicar
+
+- Tu aplicación de IA (Claude, ChatGPT, Copilot…) ya puede conectarse a la app de escritorio, sin Node: en "Settings", "Connect your AI" te da lo que tienes que pegar. Lo que cambia sale en la app en unos segundos y llega a tu Google Drive como cualquier otro cambio; si la app está cerrada, tu IA la abre sin ventana.
+
 ## 0.2.0 (04/12/2026)
 
 - La app de escritorio se actualiza sola: busca versiones nuevas al abrirse y cada seis horas, comprueba que son de doji y, en Mac y con el AppImage, deja instalada la nueva para la próxima vez que la abras; en Windows y con los paquetes de Ubuntu, Debian o Fedora la instala al salir con «Quit doji» (en Linux pide tu contraseña). La versión que trae esto hay que descargarla a mano una vez.

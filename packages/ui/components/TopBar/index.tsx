@@ -24,6 +24,7 @@ import type { GoogleStatus } from '../../api/client'
 import { THEME_OPTIONS, themes } from '../../theme/tokens'
 import { Logo } from '../Logo'
 import { AccountControl } from './AccountControl'
+import { AiPanel } from './AiPanel'
 import { ConfigPanel } from './ConfigPanel'
 import { BackupPanel } from './BackupPanel'
 import { GooglePanel } from './GooglePanel'
@@ -592,6 +593,7 @@ export const TopBar = ({
               <LanguagePanel choice={language} onChoose={onLanguage} />
               <TelegramPanel />
               <BackupPanel />
+              <AiPanel />
               <GooglePanel
                 {...driveProps}
                 hidden={accountHidden}

@@ -1,8 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { expect, test } from 'vitest'
-import { addWeekdays } from '../../packages/shared/dates'
-import { type AppState, type CompanyProfile, DEFAULT_STATE, type Drawing, type History, type Quote } from '../../packages/shared/types'
+import { addWeekdays } from '../shared/dates'
+import { type AppState, type CompanyProfile, DEFAULT_STATE, type Drawing, type History, type Quote } from '../shared/types'
 import type { DojiApi } from './dojiApi'
 import { createDojiServer } from './tools'
 

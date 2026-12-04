@@ -1,6 +1,6 @@
 # apps/native
 
-La app de escritorio de doji, hecha con [Tauri 2](https://v2.tauri.app/). Abre doji en su propia ventana, con la interfaz (`packages/ui/`) y la lógica (`packages/core/`) dentro de la página web de la ventana, sin Node y sin servidor: doble clic y listo. Solo abre un puerto, en `127.0.0.1`, mientras entras con Google (más abajo). Habla con la interfaz por el cliente que corre en el mismo proceso (`packages/ui/api/inProcessClient.ts`).
+La app de escritorio de doji, hecha con [Tauri 2](https://v2.tauri.app/). Abre doji en su propia ventana, con la interfaz (`packages/ui/`) y la lógica (`packages/core/`) dentro de la página web de la ventana, sin Node y sin servidor: doble clic y listo. Solo abre puertos en `127.0.0.1`: uno mientras entras con Google y otro, mientras está abierta, para las aplicaciones de IA (más abajo). Habla con la interfaz por el cliente que corre en el mismo proceso (`packages/ui/api/inProcessClient.ts`).
 
 La parte de Rust (`src-tauri/`) hace lo que una página no puede: leer y escribir en la carpeta de datos, guardar las claves, abrir los enlaces en el navegador, esperar a que se guarde lo pendiente antes de salir, mantener el icono de la barra de menús o la bandeja y vigilar las alertas aunque la ventana esté cerrada. El resto es la ventana (`main.tsx`, `openDoji.ts` y `tauri/`, que da a cada puerto de core su versión para Tauri, como `apps/server/node/` lo hace para Node).
 
@@ -65,6 +65,8 @@ En la carpeta que da `packages/core/appDataFolder.ts`, la misma que usará cada 
 | Windows | `%APPDATA%\doji` |
 | Linux | `$XDG_DATA_HOME/doji`, o `~/.local/share/doji` |
 
+Además de `state.json`, la carpeta tiene `mcp.json`, con la puerta de las aplicaciones de IA (más abajo).
+
 Es distinta de la carpeta `data/` del doji del repositorio. Las claves (Telegram, fuentes de reserva) van en archivos de esa carpeta, como en el servidor; el sistema de claves del sistema operativo queda para más adelante.
 
 Variables de entorno, para quien desarrolla y prueba:
@@ -95,6 +97,31 @@ Las alertas las vigila Rust, no la página, porque con la ventana oculta WebKit 
 Abrir doji una segunda vez con la app ya en marcha enseña su ventana en vez de arrancar otra que vigilaría las alertas por duplicado. Con `DOJI_DATA_DIR` no se aplica, para que las pruebas nunca se encuentren con un doji en marcha.
 
 «Open doji when the computer starts», en «Settings», hace que el sistema abra doji al iniciar la sesión con `--hidden`: sin ventana y vigilando. En Linux escribe `doji.desktop` en la carpeta `autostart` de `$XDG_CONFIG_HOME` (`~/.config` si no está); en macOS un LaunchAgent; en Windows una clave `Run` del registro.
+
+## Conectar tu IA (MCP)
+
+Una aplicación de IA (Claude Code, Claude Desktop, Codex, Copilot CLI…) usa las mismas herramientas que el doji del repositorio (`packages/mcp/`), sin Node, con la app instalada:
+
+```
+App de IA ──stdio──► doji --mcp (el puente, Rust, sin ventana)
+                       │ lee <datos>/mcp.json {port, token, pid}
+                       │ POST http://127.0.0.1:<port>/mcp  (Bearer token, X-Doji-Session)
+                       ▼
+                 la app (Rust, mcp.rs) ──emite "doji:mcp"──► la ventana (TS, apps/native/aiApps.ts)
+                       ▲                                        │ invoke mcp_take(id) → true
+                       └────── invoke mcp_answer(id, mensaje) ◄─┤ un McpServer por sesión
+                                                                ▼
+                                                 core: state.json, Drive, plan de alertas, interfaz
+```
+
+- Las herramientas corren en la ventana porque core vive ahí (caché, indicadores, Drive). Lo que cambia la IA entra por `doji.api` como lo que cambia la interfaz: se ve en la página en unos segundos, va a Drive, llega al plan de alertas de Rust y «Quit doji» espera a que se guarde.
+- El puente es la propia app con `--mcp` (`bridge.rs`): no abre ventana ni arranca Tauri, y por su salida solo escribe JSON-RPC; lo demás va a la salida de errores. Busca la carpeta de datos con las reglas de `packages/core/appDataFolder.ts` (los casos de `dataFolderCases.json` los pasan los tests de TypeScript y los de Rust) o con `DOJI_DATA_DIR`.
+- La puerta (`mcp.rs`) escucha solo en `127.0.0.1`, en un puerto que elige el sistema, y escribe `mcp.json` (puerto, token y `pid`) en la carpeta de datos con permisos `0600`; lo borra al salir si sigue siendo suyo. Rechaza otro `Host` (403), cualquier `Origin`, que es lo que mandan los navegadores (403), lo que no sea `POST /mcp` (404 y 405), un token distinto (401), lo que no sea `application/json` (415), una petición sin sesión (400) y un cuerpo sin longitud (411) o de más de 4 MiB (413).
+- Si la página no recoge una petición en 15 s (la ventana oculta puede dormirse), la puerta contesta 503 y la IA recibe un error claro; la petición no se ejecuta más tarde. Una petición ya recogida puede tardar hasta 5 minutos (un `scan_watchlist` grande con Yahoo lento) y, si no, da 504.
+- Si doji no está abierto, el puente lo abre oculto (`--hidden`, como al iniciar sesión), sin que la aplicación de IA lo cierre con su grupo de procesos, y espera hasta 60 s a su puerta. Como mucho lo abre una vez cada 2 minutos. Si la petición ya había salido y doji se cierra sin contestar (por ejemplo, con «Quit doji»), no la repite ni abre doji: la IA recibe un error, porque el cambio podría hacerse dos veces.
+- La app imprime `mcp: listening on 127.0.0.1:<puerto>`, `mcp: the page did not take a request in 15 s` y `mcp: stopped`.
+- "Settings" › "Connect your AI" enseña el texto que hay que pegar en cada aplicación, con la ruta de la app (`mcp_command`; en Linux, la del AppImage si lo es).
+- **Probar `--mcp` siempre con `DOJI_DATA_DIR`**: sin ella, el puente leería la carpeta de tu doji real y, si no hubiera `mcp.json`, arrancaría la app compilada sobre ella. `npm run smoke:native` lo hace así.
 
 ## Traer los datos del doji del repositorio
 
@@ -144,16 +171,16 @@ Solo «Quit doji» y Cmd+Q salen de verdad: la app no sale de inmediato, avisa a
 
 ## Seguridad
 
-La página tiene una política de contenido estricta (`tauri.conf.json`): solo carga lo suyo, y todo lo que sale a internet lo hace por los plugins de Tauri (`plugin-http` y `plugin-websocket`), que solo conocen los servidores de los que doji pide datos (`src-tauri/capabilities/default.json`). Fuera de entrar con Google, la app no escucha en ningún puerto; mientras entras, escucha en `127.0.0.1`, en un puerto que elige el sistema y como mucho 10 minutos (arriba). Para ello la ventana también puede llamar a `oauth2.googleapis.com` y `www.googleapis.com`; la página de Google, `accounts.google.com`, nunca se pide desde la ventana: se abre en el navegador. El plugin del diálogo de guardar solo se usa desde Rust, y la ventana no tiene permiso para abrir diálogos ni para tocar archivos: solo puede pedir a la app que guarde el archivo que ella misma acaba de generar, y es la persona la que elige dónde. La ventana nunca sale de doji: un enlace de una noticia, de la web de una empresa o el logo de TradingView se abre en el navegador del sistema.
+La página tiene una política de contenido estricta (`tauri.conf.json`): solo carga lo suyo, y todo lo que sale a internet lo hace por los plugins de Tauri (`plugin-http` y `plugin-websocket`), que solo conocen los servidores de los que doji pide datos (`src-tauri/capabilities/default.json`). Mientras entras con Google, escucha en `127.0.0.1`, en un puerto que elige el sistema y como mucho 10 minutos (arriba). Para ello la ventana también puede llamar a `oauth2.googleapis.com` y `www.googleapis.com`; la página de Google, `accounts.google.com`, nunca se pide desde la ventana: se abre en el navegador. Mientras está abierta, escucha además para las aplicaciones de IA, también solo en `127.0.0.1`, con un token que solo puede leer tu usuario (`mcp.json`, `0600`): es el mismo acceso que leer `state.json`. El plugin del diálogo de guardar solo se usa desde Rust, y la ventana no tiene permiso para abrir diálogos ni para tocar archivos: solo puede pedir a la app que guarde el archivo que ella misma acaba de generar, y es la persona la que elige dónde. La ventana nunca sale de doji: un enlace de una noticia, de la web de una empresa o el logo de TradingView se abre en el navegador del sistema.
 
 ## Lo que aún no hace
 
 - Firma de pago de Apple y Microsoft: no se compra ([PENDIENTES.md › No pagar nunca](../../PENDIENTES.md#no-pagar-nunca)).
-- Servir a las aplicaciones de IA por MCP ([#57](https://github.com/dojicharts/doji/issues/57)).
 - Pruebas en Windows y Linux reales ([#61](https://github.com/dojicharts/doji/issues/61)).
 
 Limitaciones conocidas, sin incidencia propia:
 
+- En Windows y Linux, el puente de las aplicaciones de IA y la ventana dormida no se han probado en sistemas reales ([#61](https://github.com/dojicharts/doji/issues/61)); `npm run smoke:native` pasa los pasos de MCP en el workflow de publicación.
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
 - Con el `.deb` o el `.rpm`, la actualización pide la contraseña de administrador al salir con «Quit doji»; si no la das, vuelve a pedirla en la siguiente salida tras otra búsqueda.
 - El aviso de que hay una actualización lista sale en inglés.

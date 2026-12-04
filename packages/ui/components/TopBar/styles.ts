@@ -523,6 +523,23 @@ export const TokenInput = styled.input`
   }
 `
 
+// The text to paste in an AI app: as it is written, in the width of the menu, and meant to be selected.
+export const CodeBox = styled.pre`
+  max-width: 250px;
+  margin: 0 8px 4px;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: ${(props) => props.theme.ui.text};
+  background: ${(props) => props.theme.ui.panel};
+  border: 1px solid ${(props) => props.theme.ui.border};
+  border-radius: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+`
+
 export const Count = styled.span`
   min-width: 14px;
   height: 14px;

@@ -10,9 +10,11 @@ import { translator } from '../../packages/shared/i18n/translate'
 import { systemLanguages } from '../../packages/ui/i18n/formats'
 import { leaveFor } from '../../packages/ui/domain/leaveFor'
 import { App } from '../../packages/ui/App'
+import { aiToolsFor, createAiHost } from './aiApps'
 import { closeWhenSaved } from './closing'
 import { type Launch, dataFolderOf, dojiOptionsFor, openDoji } from './openDoji'
 import { createPendingWork } from './pendingWork'
+import { answerAiApps } from './tauri/aiConnection'
 import { createTauriDesktop } from './tauri/desktop'
 import { asError } from './tauri/failure'
 import { answerGoogleReturns } from './tauri/googleReturn'
@@ -40,8 +42,14 @@ const boot = async (): Promise<void> => {
   await listen('doji:hidden', () => window.dispatchEvent(new Event('pagehide')))
   const launch = await invoke<Launch>('launch')
   await invoke('use_data_folder', { folder: dataFolderOf(launch) })
-  const { client, answerGoogle } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work, createTauriDesktop(invoke))
+  const { client, answerGoogle, askDoji } = openDoji(
+    createTauriPorts(work),
+    dojiOptionsFor(launch, packageJson.version),
+    work,
+    createTauriDesktop(invoke, launch.system),
+  )
   await answerGoogleReturns(listen, invoke, answerGoogle, pickLanguage(systemLanguages()))
+  await answerAiApps(listen, invoke, createAiHost({ makeServer: aiToolsFor(askDoji, packageJson.version) }))
   if (launch.testHooks) {
     await listen('doji:test-sign-in', () => {
       client.google.signIn().then(
