@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client'
 import packageJson from '../../package.json' with { type: 'json' }
 import { DojiProvider } from '../../packages/ui/api/DojiContext'
 import { isApiError } from '../../packages/ui/api/client'
+import { pickLanguage } from '../../packages/shared/i18n/languages'
+import { translator } from '../../packages/shared/i18n/translate'
+import { systemLanguages } from '../../packages/ui/i18n/formats'
 import { leaveFor } from '../../packages/ui/domain/leaveFor'
 import { App } from '../../packages/ui/App'
 import { closeWhenSaved } from './closing'
@@ -38,7 +41,7 @@ const boot = async (): Promise<void> => {
   const launch = await invoke<Launch>('launch')
   await invoke('use_data_folder', { folder: dataFolderOf(launch) })
   const { client, answerGoogle } = openDoji(createTauriPorts(work), dojiOptionsFor(launch, packageJson.version), work, createTauriDesktop(invoke))
-  await answerGoogleReturns(listen, invoke, answerGoogle)
+  await answerGoogleReturns(listen, invoke, answerGoogle, pickLanguage(systemLanguages()))
   if (launch.testHooks) {
     await listen('doji:test-sign-in', () => {
       client.google.signIn().then(
@@ -73,6 +76,6 @@ boot().catch(async (error: unknown) => {
   Object.assign(root.style, { padding: '24px', font: '14px system-ui, sans-serif', color: '#e8e6e3', background: '#151412', minHeight: '100vh' })
   document.body.style.margin = '0'
   document.body.style.background = '#151412'
-  root.textContent = `doji could not open: ${message}`
+  root.textContent = translator(pickLanguage(systemLanguages()))('native.couldNotOpen', { message })
   await invoke('page_ready', { problem: message }).catch(() => undefined)
 })

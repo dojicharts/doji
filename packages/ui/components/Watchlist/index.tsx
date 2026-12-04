@@ -1,11 +1,13 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
+import type { Translate } from '../../../shared/i18n/translate'
 import { isSection } from '../../../shared/listItems'
 import type { SymbolMetrics } from '../../../shared/symbolMetrics'
 import type { Earnings, FlagColor, Holding, ListItem, Quote, SortColumn, WatchColumn, WatchlistSort } from '../../../shared/types'
 import { formatPercent } from '../../chart/format'
 import { formatMoney, totalsByCurrency } from '../../domain/holdings'
-import { WATCH_COLUMN_NAMES } from '../../domain/watchColumns'
+import { watchColumnName } from '../../domain/watchColumns'
+import { useT } from '../../i18n/LanguageContext'
 import { ColumnsPicker } from './ColumnsPicker'
 import { FlagIcon } from './FlagPicker'
 import { SectionField } from './SectionField'
@@ -49,11 +51,11 @@ const NEW_SECTION: Editing = { kind: 'new' }
 
 type ColumnSpec = { column: SortColumn; label: string; header?: string; right?: boolean; wideOnly?: boolean; widestOnly?: boolean }
 
-const COLUMNS: ColumnSpec[] = [
-  { column: 'symbol', label: 'Symbol' },
-  { column: 'last', label: 'Last', right: true, wideOnly: true },
-  { column: 'change', label: 'Chg%', right: true },
-  { column: 'ext', label: 'Ext', right: true, widestOnly: true },
+const columnSpecs = (t: Translate): ColumnSpec[] => [
+  { column: 'symbol', label: t('watchlist.column.symbol') },
+  { column: 'last', label: t('watchlist.column.last'), right: true, wideOnly: true },
+  { column: 'change', label: t('watchlist.column.change'), right: true },
+  { column: 'ext', label: t('watchlist.column.ext'), right: true, widestOnly: true },
 ]
 
 const ARROWS = { asc: ' ▲', desc: ' ▼' }
@@ -64,18 +66,10 @@ const NO_EARNINGS: Record<string, Earnings> = {}
 const NO_FLAGS: Record<string, FlagColor> = {}
 const NO_HOLDINGS: Record<string, Holding> = {}
 
-const LIVE = 'Live prices'
-
-const NOT_LIVE = 'Prices refresh every 15 seconds'
-
-const DIRECTIONS = { asc: 'lowest first', desc: 'highest first' }
-
-const SYMBOL_DIRECTIONS = { asc: 'A to Z', desc: 'Z to A' }
-
-const sortLabel = (column: SortColumn, label: string, sort: WatchlistSort | null): string => {
-  if (sort?.column !== column) return `Sort by ${label}`
-  const direction = column === 'symbol' ? SYMBOL_DIRECTIONS[sort.direction] : DIRECTIONS[sort.direction]
-  return `Sort by ${label}, ${direction}`
+const sortLabel = (column: SortColumn, label: string, sort: WatchlistSort | null, t: Translate): string => {
+  if (sort?.column !== column) return t('watchlist.sortBy', { label })
+  const direction = column === 'symbol' ? t(sort.direction === 'asc' ? 'watchlist.direction.symbolAsc' : 'watchlist.direction.symbolDesc') : t(`watchlist.direction.${sort.direction}`)
+  return t('watchlist.sortByDirection', { label, direction })
 }
 
 const keyOf = (item: ListItem): string => (isSection(item) ? `section:${item.id}` : item.symbol)
@@ -115,6 +109,7 @@ export const Watchlist = ({
   holdings = NO_HOLDINGS,
 }: WatchlistProps) => {
   const theme = useTheme()
+  const t = useT()
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [editing, setEditing] = useState<Editing>(null)
   const activeRef = useRef<HTMLLIElement>(null)
@@ -146,7 +141,7 @@ export const Watchlist = ({
   }
 
   const fixed = sort !== null || onlyFlagged || filtered !== null
-  const emptyText = filtered ? 'No symbols match this filter' : onlyFlagged ? 'No flagged symbols in this watchlist' : 'This watchlist is empty'
+  const emptyText = filtered ? t('watchlist.empty.filter') : onlyFlagged ? t('watchlist.empty.flagged') : t('watchlist.empty.list')
 
   const showsGain = columns.includes('gain') || columns.includes('gainValue')
   const totals = showsGain
@@ -158,21 +153,21 @@ export const Watchlist = ({
     : []
 
   const specs: ColumnSpec[] = [
-    ...COLUMNS,
-    ...columns.map((column) => ({ column, label: WATCH_COLUMN_NAMES[column].name, header: WATCH_COLUMN_NAMES[column].header, right: true })),
+    ...columnSpecs(t),
+    ...columns.map((column) => ({ column, label: watchColumnName(column, t).name, header: watchColumnName(column, t).header, right: true })),
   ]
 
   return (
     <Styles.Panel>
       <Styles.Header>
-        {header ?? <Styles.Title>Watchlist</Styles.Title>}
+        {header ?? <Styles.Title>{t('watchlist.title')}</Styles.Title>}
         <Styles.HeaderActions>
-          <Styles.LiveMark role="img" aria-label={live ? LIVE : NOT_LIVE} title={live ? LIVE : NOT_LIVE} $live={live} />
+          <Styles.LiveMark role="img" aria-label={live ? t('watchlist.live') : t('watchlist.notLive')} title={live ? t('watchlist.live') : t('watchlist.notLive')} $live={live} />
           {onColumns && <ColumnsPicker columns={columns} onColumns={onColumns} onlyFlagged={onlyFlagged} onOnlyFlagged={onOnlyFlagged} />}
-          <Styles.IconButton type="button" aria-label="Add section" title="Add section" onClick={() => setEditing(NEW_SECTION)}>
+          <Styles.IconButton type="button" aria-label={t('watchlist.addSection')} title={t('watchlist.addSection')} onClick={() => setEditing(NEW_SECTION)}>
             <SectionIcon />
           </Styles.IconButton>
-          <Styles.IconButton type="button" aria-label="Add symbol" title="Add symbol" onClick={onAdd}>
+          <Styles.IconButton type="button" aria-label={t('watchlist.addSymbol')} title={t('watchlist.addSymbol')} onClick={onAdd}>
             +
           </Styles.IconButton>
         </Styles.HeaderActions>
@@ -182,8 +177,8 @@ export const Watchlist = ({
         {onFlag && (
           <Styles.FlagSort
             type="button"
-            aria-label={sortLabel('flag', 'Flag', sort)}
-            title={sortLabel('flag', 'Flag', sort)}
+            aria-label={sortLabel('flag', t('watchlist.column.flag'), sort, t)}
+            title={sortLabel('flag', t('watchlist.column.flag'), sort, t)}
             $sorted={sort?.column === 'flag'}
             onClick={() => onSort('flag')}
           >
@@ -194,8 +189,8 @@ export const Watchlist = ({
           <Styles.ColumnLabel
             key={column}
             type="button"
-            aria-label={sortLabel(column, label, sort)}
-            title={sortLabel(column, label, sort)}
+            aria-label={sortLabel(column, label, sort, t)}
+            title={sortLabel(column, label, sort, t)}
             $right={right}
             $wideOnly={wideOnly}
             $widestOnly={widestOnly}
@@ -251,14 +246,14 @@ export const Watchlist = ({
         {editing?.kind === 'new' && (
           <Styles.Row $dragging={false}>
             <Styles.Section>
-              <SectionField label="New section name" initial="" onCommit={handleNewSection} onCancel={() => setEditing(null)} />
+              <SectionField label={t('watchlist.newSectionName')} initial="" onCommit={handleNewSection} onCancel={() => setEditing(null)} />
             </Styles.Section>
           </Styles.Row>
         )}
       </Styles.Rows>
       {totals.length > 0 && (
-        <Styles.Total role="status" aria-label="Total gain">
-          <Styles.TotalLabel>Total P/L</Styles.TotalLabel>
+        <Styles.Total role="status" aria-label={t('watchlist.totalGain')}>
+          <Styles.TotalLabel>{t('watchlist.totalPl')}</Styles.TotalLabel>
           {totals.map((total) => (
             <Styles.Number key={total.currency} $color={total.value < 0 ? theme.ui.down : theme.ui.up}>
               {[formatMoney(total.value, total.currency || undefined), total.currency, `(${formatPercent(total.percent)})`].filter(Boolean).join(' ')}

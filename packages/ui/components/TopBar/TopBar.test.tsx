@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
+import type { Language } from '../../../shared/i18n/languages'
 import { repoStateText } from '../../../shared/stateSamples'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
 import { SMA_COLORS } from '../../../shared/limits'
@@ -15,11 +16,12 @@ import { declared } from '../../test/styleRules'
 import { themes } from '../../theme/tokens'
 import { TopBar } from '.'
 
-const setup = (indicators: Indicators = DEFAULT_STATE.indicators) => {
+const setup = (indicators: Indicators = DEFAULT_STATE.indicators, language: Language = 'en') => {
   const handlers = {
     onOpenSearch: vi.fn(),
     onTimeframe: vi.fn(),
     onTheme: vi.fn(),
+    onLanguage: vi.fn(),
     onIndicators: vi.fn(),
     onChart: vi.fn(),
     onScreenshot: vi.fn(),
@@ -38,6 +40,7 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators) => {
       symbol="AAPL"
       timeframe="D"
       theme="midnight"
+      language="system"
       indicators={indicators}
       chart={DEFAULT_STATE.chart}
       notice={null}
@@ -50,6 +53,7 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators) => {
       configNow={summaryOfConfig(DEFAULT_STATE)}
       {...handlers}
     />,
+    { language },
   )
   return { handlers, user: userEvent.setup() }
 }
@@ -58,6 +62,27 @@ test('Should open the symbol search from the symbol button', async () => {
   const { handlers, user } = setup()
   await user.click(screen.getByRole('button', { name: 'AAPL' }))
   expect(handlers.onOpenSearch).toHaveBeenCalledTimes(1)
+})
+
+test('Should show the bar and its menus in Spanish', async () => {
+  const { handlers, user } = setup(DEFAULT_STATE.indicators, 'es')
+  expect(screen.getByRole('button', { name: 'S' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: 'Alertas, 2 activas' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Guardar imagen' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Indicadores' }))
+  expect(screen.getByRole('checkbox', { name: 'Volumen' })).toBeTruthy()
+  expect(screen.getByText('Medias móviles')).toBeTruthy()
+  expect(screen.getByText('Soportes y resistencias')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Gráfico' }))
+  expect(screen.getByText('Escala de precios')).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Velas' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+  expect(screen.getByRole('button', { name: 'Exportar ajustes' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Atajos de teclado' })).toBeTruthy()
+  expect(screen.getByText('Idioma')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Tema' }))
+  expect(screen.getByRole('menuitemradio', { name: 'Medianoche' })).toBeTruthy()
+  expect(handlers.onOpenSearch).not.toHaveBeenCalled()
 })
 
 test('Should mark the active timeframe and report a change', async () => {
@@ -322,11 +347,13 @@ test('Should show a notice about saving when there is one', () => {
       symbol="AAPL"
       timeframe="D"
       theme="light"
+      language="system"
       indicators={DEFAULT_STATE.indicators}
       notice="Could not save your changes"
       onOpenSearch={noop}
       onTimeframe={noop}
       onTheme={noop}
+      onLanguage={noop}
       onIndicators={noop}
       chart={DEFAULT_STATE.chart}
       onChart={noop}
@@ -355,6 +382,7 @@ test('Should tell what Settings learns of Google Drive, and look again when a qu
         symbol="AAPL"
         timeframe="D"
         theme="light"
+        language="system"
         indicators={DEFAULT_STATE.indicators}
         notice={null}
         driveAsking={asking}
@@ -362,6 +390,7 @@ test('Should tell what Settings learns of Google Drive, and look again when a qu
         onOpenSearch={noop}
         onTimeframe={noop}
         onTheme={noop}
+        onLanguage={noop}
         onIndicators={noop}
         chart={DEFAULT_STATE.chart}
         onChart={noop}
@@ -404,11 +433,13 @@ test('Should keep Settings open and give the keyboard back when the backdrop of 
         symbol="AAPL"
         timeframe="D"
         theme="light"
+        language="system"
         indicators={DEFAULT_STATE.indicators}
         notice={null}
         onOpenSearch={noop}
         onTimeframe={noop}
         onTheme={noop}
+        onLanguage={noop}
         onIndicators={noop}
         chart={DEFAULT_STATE.chart}
         onChart={noop}
@@ -762,11 +793,13 @@ test('Should show a forex pair like TradingView on the symbol button', () => {
       symbol="EURUSD=X"
       timeframe="D"
       theme="midnight"
+      language="system"
       indicators={DEFAULT_STATE.indicators}
       notice={null}
       onOpenSearch={noop}
       onTimeframe={noop}
       onTheme={noop}
+      onLanguage={noop}
       onIndicators={noop}
       chart={DEFAULT_STATE.chart}
       onChart={noop}
@@ -942,6 +975,7 @@ const withAccount = (initial: Shown) => {
           symbol="AAPL"
           timeframe="D"
           theme="midnight"
+          language="system"
           indicators={DEFAULT_STATE.indicators}
           chart={DEFAULT_STATE.chart}
           notice={notice ?? null}
@@ -953,6 +987,7 @@ const withAccount = (initial: Shown) => {
           onOpenSearch={noop}
           onTimeframe={noop}
           onTheme={noop}
+          onLanguage={noop}
           onIndicators={noop}
           onChart={noop}
           onScreenshot={noop}
@@ -1245,6 +1280,7 @@ const inSettings = async (desktop: DesktopApi | undefined) => {
           symbol="AAPL"
           timeframe="D"
           theme="midnight"
+          language="system"
           indicators={DEFAULT_STATE.indicators}
           chart={DEFAULT_STATE.chart}
           notice={null}
@@ -1253,6 +1289,7 @@ const inSettings = async (desktop: DesktopApi | undefined) => {
           onOpenSearch={noop}
           onTimeframe={noop}
           onTheme={noop}
+          onLanguage={noop}
           onIndicators={noop}
           onChart={noop}
           onScreenshot={noop}
@@ -1271,7 +1308,7 @@ const inSettings = async (desktop: DesktopApi | undefined) => {
 }
 
 test('Should offer to open doji when the computer starts only in the app, right after the market ticker', async () => {
-  await inSettings({ startAtLogin: { get: async () => true, set: async (on) => on } })
+  await inSettings({ startAtLogin: { get: async () => true, set: async (on) => on }, menuTexts: async () => undefined })
   const row = await screen.findByRole('checkbox', { name: 'Open doji when the computer starts' })
   const ticker = screen.getByRole('checkbox', { name: 'Market ticker' })
   expect(comesAfter(ticker, row)).toBe(true)

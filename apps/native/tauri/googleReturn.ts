@@ -1,4 +1,5 @@
 import { GOOGLE_CALLBACK_PATH } from '../../../packages/core/googleClient'
+import type { Language } from '../../../packages/shared/i18n/languages'
 import { type SignInResult, googleReturnPage } from '../../../packages/core/googleReturnPage'
 import type { GoogleReturn } from '../../../packages/core/ports'
 import { type Invoke, orFail } from './failure'
@@ -16,15 +17,20 @@ export const createTauriGoogleReturn = (invoke: Invoke): GoogleReturn => ({
   },
 })
 
-const unavailable = (): { result: SignInResult; page: string } => ({
+const unavailable = (language: Language): { result: SignInResult; page: string } => ({
   result: 'unavailable',
-  page: googleReturnPage({ result: 'unavailable', theme: null, email: null, linkBack: false }),
+  page: googleReturnPage({ result: 'unavailable', theme: null, email: null, language, linkBack: false }),
 })
 
-export const answerGoogleReturns = (listen: ListenReturns, invoke: Invoke, answer: AnswerReturn): Promise<() => void> =>
+export const answerGoogleReturns = (
+  listen: ListenReturns,
+  invoke: Invoke,
+  answer: AnswerReturn,
+  language: Language,
+): Promise<() => void> =>
   listen('doji:google-return', ({ payload }) => {
     answer(new URLSearchParams(payload.query))
-      .catch(unavailable)
+      .catch(() => unavailable(language))
       .then(({ result, page }) => invoke('google_return_answer', { id: payload.id, result, page }))
       .catch(() => undefined)
   })

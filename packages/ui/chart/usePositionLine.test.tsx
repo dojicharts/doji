@@ -1,13 +1,15 @@
 import { renderHook } from '@testing-library/react'
 import { LineStyle } from 'lightweight-charts'
 import { expect, test, vi } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import type { ChartHandles } from './useChart'
 import { positionLineOptions, usePositionLine } from './usePositionLine'
 
 const colors = { up: '#0f0', down: '#f00' }
+const t = translator('en')
 
 test('Should draw the line at the average price with the gain beside it, in the colour of the gain', () => {
-  expect(positionLineOptions({ quantity: 100, price: 50 }, 55, 'USD', colors)).toEqual({
+  expect(positionLineOptions({ quantity: 100, price: 50 }, 55, 'USD', colors, t)).toEqual({
     price: 50,
     color: '#0f0',
     lineWidth: 1,
@@ -15,8 +17,10 @@ test('Should draw the line at the average price with the gain beside it, in the 
     axisLabelVisible: true,
     title: '+10.00% +$500',
   })
-  expect(positionLineOptions({ quantity: 100, price: 50 }, 45, 'USD', colors).color).toBe('#f00')
-  expect(positionLineOptions({ quantity: 100, price: 50 }, null, 'USD', colors).title).toBe('100 shares')
+  expect(positionLineOptions({ quantity: 100, price: 50 }, 45, 'USD', colors, t).color).toBe('#f00')
+  expect(positionLineOptions({ quantity: 100, price: 50 }, null, 'USD', colors, t).title).toBe('100 shares')
+  expect(positionLineOptions({ quantity: 1, price: 50 }, null, 'USD', colors, t).title).toBe('1 share')
+  expect(positionLineOptions({ quantity: 1, price: 50 }, null, 'USD', colors, translator('es')).title).toBe('1 acción')
 })
 
 test('Should add the line, keep its gain up to date and take it away with the position', () => {

@@ -20,3 +20,8 @@ test('Should report the chosen timeframe', async () => {
   await userEvent.setup().click(screen.getByRole('button', { name: 'M' }))
   expect(onChange).toHaveBeenCalledWith('M')
 })
+
+test('Should call the weekly timeframe S in Spanish', () => {
+  renderWithTheme(<TimeframePicker label="Segundo gráfico" value="W" onChange={vi.fn()} />, { language: 'es' })
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['D', 'S', 'M'])
+})

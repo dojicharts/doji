@@ -51,3 +51,12 @@ test('Should remove the position', async () => {
   await user.click(screen.getByRole('button', { name: 'Remove position' }))
   expect(onChange).toHaveBeenLastCalledWith(null)
 })
+
+test('Should write the position in Spanish', async () => {
+  const user = userEvent.setup()
+  renderWithTheme(<PositionPanel symbol="KO" holding={{ quantity: 2, price: 50 }} price={55} currency="USD" onChange={vi.fn()} />, { language: 'es' })
+  await user.click(screen.getByRole('button', { name: 'Posición en KO' }))
+  expect(screen.getByRole('spinbutton', { name: 'Acciones' })).toBeTruthy()
+  expect(screen.getByRole('spinbutton', { name: 'Precio medio' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Quitar la posición' })).toBeTruthy()
+})

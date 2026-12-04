@@ -1,9 +1,11 @@
 import { useTheme } from 'styled-components'
 import { displaySymbol } from '../../../shared/symbols'
+import type { Translate } from '../../../shared/i18n/translate'
 import type { SymbolMetrics } from '../../../shared/symbolMetrics'
 import type { Earnings, ExtendedQuote, ExtendedSession, FlagColor, Holding, Quote, SymbolInfo, WatchColumn } from '../../../shared/types'
 import { formatPercent, formatPrice } from '../../chart/format'
 import { columnCell } from '../../domain/watchColumns'
+import { useT } from '../../i18n/LanguageContext'
 import { SymbolLogo } from '../SymbolLogo'
 import { FlagPicker } from './FlagPicker'
 import { LastPrice } from './LastPrice'
@@ -26,12 +28,17 @@ type SymbolRowProps = {
 
 const MISSING = '—'
 const NO_COLUMNS: WatchColumn[] = []
-const SESSION_LABELS: Record<ExtendedSession, string> = { pre: 'Pre-market', post: 'Post-market' }
+const sessionLabel = (session: ExtendedSession, t: Translate): string => t(`watchlist.session.${session}`)
 
-const describeExtended = (extended: ExtendedQuote, symbol: string): string =>
-  `${SESSION_LABELS[extended.session]}: ${formatPrice(extended.price, symbol)} (${formatPercent(extended.changePercent)})`
+const describeExtended = (extended: ExtendedQuote, symbol: string, t: Translate): string =>
+  t('watchlist.extended', {
+    session: sessionLabel(extended.session, t),
+    price: formatPrice(extended.price, symbol),
+    percent: formatPercent(extended.changePercent),
+  })
 
-const earningsLabel = (days: number): string => (days === 0 ? 'Earnings today' : `Earnings in ${days} ${days === 1 ? 'day' : 'days'}`)
+const earningsLabel = (days: number, t: Translate): string =>
+  days === 0 ? t('watchlist.earningsToday') : t.plural('watchlist.earningsIn', days)
 
 export const SymbolRow = ({
   item,
@@ -48,6 +55,7 @@ export const SymbolRow = ({
   onRemove,
 }: SymbolRowProps) => {
   const theme = useTheme()
+  const t = useT()
   const extended = quote?.extended ?? null
   const extra = columns.length
   const changeColor = quote ? (quote.change < 0 ? theme.ui.down : theme.ui.up) : undefined
@@ -59,16 +67,16 @@ export const SymbolRow = ({
           <SymbolLogo symbol={item.symbol} />
           <Styles.Ticker>{displaySymbol(item.symbol)}</Styles.Ticker>
           {earningsIn !== undefined && (
-            <Styles.EarningsSoon role="img" aria-label={earningsLabel(earningsIn)} title={earningsLabel(earningsIn)}>
-              {earningsIn === 0 ? 'E' : `E ${earningsIn}d`}
+            <Styles.EarningsSoon role="img" aria-label={earningsLabel(earningsIn, t)} title={earningsLabel(earningsIn, t)}>
+              {earningsIn === 0 ? t('watchlist.earningsBadge.today') : t('watchlist.earningsBadge.days', { days: earningsIn })}
             </Styles.EarningsSoon>
           )}
           {extended && (
             <Styles.SessionDot
               $session={extended.session}
               role="img"
-              aria-label={SESSION_LABELS[extended.session]}
-              title={SESSION_LABELS[extended.session]}
+              aria-label={sessionLabel(extended.session, t)}
+              title={sessionLabel(extended.session, t)}
             />
           )}
         </Styles.Symbol>
@@ -81,7 +89,7 @@ export const SymbolRow = ({
             $widestOnly
             $extra={extra}
             $color={extended.changePercent < 0 ? theme.ui.down : theme.ui.up}
-            title={describeExtended(extended, item.symbol)}
+            title={describeExtended(extended, item.symbol, t)}
           >
             {formatPercent(extended.changePercent)}
           </Styles.Number>
@@ -91,7 +99,7 @@ export const SymbolRow = ({
           </Styles.Number>
         )}
         {columns.map((column) => {
-          const cell = columnCell(column, { symbol: item.symbol, metrics, earnings, holding, quote })
+          const cell = columnCell(column, { symbol: item.symbol, metrics, earnings, holding, quote }, t)
           return (
             <Styles.Number key={column} title={cell.title}>
               {cell.text}
@@ -101,7 +109,7 @@ export const SymbolRow = ({
       </Styles.RowButton>
       {onFlag && <FlagPicker symbol={item.symbol} flag={flag} onFlag={onFlag} />}
       {onRemove && (
-        <Styles.RemoveButton type="button" aria-label={`Remove ${displaySymbol(item.symbol)}`} onClick={onRemove}>
+        <Styles.RemoveButton type="button" aria-label={t('watchlist.removeSymbol', { symbol: displaySymbol(item.symbol) })} onClick={onRemove}>
           ×
         </Styles.RemoveButton>
       )}

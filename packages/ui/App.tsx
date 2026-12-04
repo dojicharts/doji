@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ThemeProvider } from 'styled-components'
 import { todayIso } from '../shared/dates'
+import { type Language, pickLanguage, resolveLanguage } from '../shared/i18n/languages'
+import { translator } from '../shared/i18n/translate'
 import { symbolsOf } from '../shared/listItems'
 import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, LineLook, SavedFilter, SymbolInfo } from '../shared/types'
 import type { GoogleStatus } from './api/client'
+import { useDoji } from './api/DojiContext'
 import { ChartArea } from './components/ChartArea'
 import { DrawingsList } from './components/DrawingsList'
 import { EarningsCalendar } from './components/EarningsCalendar'
@@ -46,6 +49,9 @@ import { METRIC_FIELDS, allSymbols, filterItems } from './domain/filters'
 import { onlyFlagged } from './domain/flags'
 import { nextSort, sortItems } from './domain/watchlistSort'
 import { adjustLinesForSplits } from './domain/splits'
+import { LanguageProvider, useLanguage, useT } from './i18n/LanguageContext'
+import { type Message, said } from './i18n/message'
+import { systemLanguages } from './i18n/formats'
 import { useAccountHidden } from './hooks/useAccountHidden'
 import { useAlerts, useAskToNotify } from './hooks/useAlerts'
 import { useArrival } from './hooks/useArrival'
@@ -74,7 +80,7 @@ import { themes } from './theme/tokens'
 type WorkspaceProps = {
   state: AppState
   dispatch: (action: Action) => void
-  notice: string | null
+  notice: Message | null
   // Whether that notice is about what Google Drive did, which the account in the bar tells better.
   noticeFromDrive: boolean
   driveReload: DriveReload | null
@@ -102,6 +108,8 @@ const NEW_FILTER: Omit<SavedFilter, 'id'> = { name: '', scope: 'list', condition
 type FilterDraft = { filter: SavedFilter; editing: boolean }
 
 const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsaved, replaced, refresh, dismissNews, saveNow }: WorkspaceProps) => {
+  const t = useT()
+  const workspaceLanguage = useLanguage()
   const [tool, setTool] = useState<Tool>('cursor')
   const [searchMode, setSearchMode] = useState<SearchMode>(null)
   const [searchText, setSearchText] = useState('')
@@ -214,7 +222,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const fx = state.chart.currency === 'EUR' && history?.info.symbol === state.symbol ? fxPairOf(history.currency) : null
   const fxRates = useFxBars(fx?.pair ?? null)
   const fxBars = fxRates.bars
-  const fxNotice = fx && fxRates.failed ? 'Could not load the euro exchange rate, so the chart shows the symbol currency' : null
+  const fxNotice: Message | null = fx && fxRates.failed ? { key: 'app.fxFailed' } : null
   const viewed = useMemo(() => (history && fx && fxBars ? convertHistory(history, fxBars, fx.factor) : history), [history, fx?.pair, fx?.factor, fxBars])
   const inEuros = viewed !== history
   const viewCurrency = inEuros ? 'EUR' : 'original'
@@ -273,8 +281,9 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           symbol={state.symbol}
           timeframe={state.timeframe}
           theme={state.theme}
+          language={state.language}
           indicators={state.indicators}
-          notice={shownNotice(saidByAccount ? null : notice, saidByAccount ? false : unsaved, barShowsDrive ? null : drive.notice, fxNotice)}
+          notice={said(t, shownNotice(saidByAccount ? null : notice, saidByAccount ? false : unsaved, barShowsDrive ? null : drive.notice, fxNotice))}
           drive={{ status: drive.status, news: driveNews.news, onSeen: newsSeen }}
           accountHidden={account.hidden}
           onAccountHidden={account.setHidden}
@@ -284,6 +293,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           onOpenSearch={() => openSearch('')}
           onTimeframe={(timeframe) => dispatch({ type: 'setTimeframe', timeframe })}
           onTheme={(theme) => dispatch({ type: 'setTheme', theme })}
+          onLanguage={(language) => dispatch({ type: 'setLanguage', language })}
           onIndicators={(indicators) => dispatch({ type: 'setIndicators', indicators })}
           chart={state.chart}
           onChart={(chart) => dispatch({ type: 'setChart', chart })}
@@ -365,7 +375,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
             <Styles.Pane $second>
               <ChartArea {...chartProps} timeframe={state.secondChart} viewId="second" />
               <TimeframePicker
-                label="Second chart timeframe"
+                label={t('app.secondChartTimeframe')}
                 value={state.secondChart}
                 onChange={(timeframe) => dispatch({ type: 'setSecondChart', timeframe })}
               />
@@ -377,7 +387,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           {(arrival.email || toldNews) && (
             <>
               {arrival.email && <SignedInToast email={arrival.email} onDismiss={arrival.dismiss} />}
-              {toldNews && <NoticeToast text={newsText(toldNews)} onDismiss={newsSeen} />}
+              {toldNews && <NoticeToast text={newsText(t, toldNews)} onDismiss={newsSeen} />}
             </>
           )}
         </AlertToasts>
@@ -469,7 +479,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
             symbol={state.symbol}
             open={companyOpen}
             profile={profile}
-            nextEarnings={earningsDay(symbolEarnings)}
+            nextEarnings={earningsDay(symbolEarnings, workspaceLanguage)}
             onToggle={() => setCompanyOpen((current) => !current)}
           />
           <NewsPanel symbol={state.symbol} open={newsOpen} news={news} now={Date.now()} onToggle={() => setNewsOpen((current) => !current)} />
@@ -544,49 +554,64 @@ export const App = () => {
     dismissNews,
     saveNow,
   } = useAppState()
+  const { desktop } = useDoji()
+  const language: Language = state ? resolveLanguage(state.language, systemLanguages()) : pickLanguage(systemLanguages())
+  const t = translator(language)
 
-  if (problem) {
+  useEffect(() => {
+    document.documentElement.lang = language
+  }, [language])
+
+  useEffect(() => {
+    desktop?.menuTexts({ open: t('native.menu.open'), quit: t('native.menu.quit') }).catch(() => undefined)
+  }, [desktop, t])
+
+  const screen = () => {
+    if (problem) {
+      return (
+        <ThemeProvider theme={themes.doji}>
+          <GlobalStyle />
+          <UnreadableState problem={problem} busy={repairing} failed={repairFailed} onRepair={repair} />
+        </ThemeProvider>
+      )
+    }
+
+    if (loadFailed) {
+      return (
+        <ThemeProvider theme={themes.doji}>
+          <GlobalStyle />
+          <Styles.FullScreen>
+            <Styles.Message>
+              {t('app.loadFailed')}
+              <Styles.ActionButton type="button" onClick={retry}>
+                {t('app.retry')}
+              </Styles.ActionButton>
+            </Styles.Message>
+          </Styles.FullScreen>
+        </ThemeProvider>
+      )
+    }
+
+    if (!state) return null
+
     return (
-      <ThemeProvider theme={themes.doji}>
+      <ThemeProvider theme={themes[state.theme]}>
         <GlobalStyle />
-        <UnreadableState problem={problem} busy={repairing} failed={repairFailed} onRepair={repair} />
+        <Workspace
+          state={state}
+          dispatch={dispatch}
+          notice={notice}
+          noticeFromDrive={noticeFromDrive}
+          driveReload={driveReload}
+          unsaved={unsaved}
+          replaced={replaced}
+          refresh={refresh}
+          dismissNews={dismissNews}
+          saveNow={saveNow}
+        />
       </ThemeProvider>
     )
   }
 
-  if (loadFailed) {
-    return (
-      <ThemeProvider theme={themes.doji}>
-        <GlobalStyle />
-        <Styles.FullScreen>
-          <Styles.Message>
-            Could not open doji. Is the server running?
-            <Styles.ActionButton type="button" onClick={retry}>
-              Retry
-            </Styles.ActionButton>
-          </Styles.Message>
-        </Styles.FullScreen>
-      </ThemeProvider>
-    )
-  }
-
-  if (!state) return null
-
-  return (
-    <ThemeProvider theme={themes[state.theme]}>
-      <GlobalStyle />
-      <Workspace
-        state={state}
-        dispatch={dispatch}
-        notice={notice}
-        noticeFromDrive={noticeFromDrive}
-        driveReload={driveReload}
-        unsaved={unsaved}
-        replaced={replaced}
-        refresh={refresh}
-        dismissNews={dismissNews}
-        saveNow={saveNow}
-      />
-    </ThemeProvider>
-  )
+  return <LanguageProvider language={language}>{screen()}</LanguageProvider>
 }

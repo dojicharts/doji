@@ -1,6 +1,7 @@
 import { displaySymbol } from '../../../shared/symbols'
 import type { CompanyProfile } from '../../../shared/types'
 import { profileRows } from '../../domain/companyProfile'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type CompanyPanelProps = {
@@ -20,13 +21,14 @@ const hostOf = (website: string): string => {
 }
 
 const Details = ({ symbol, profile, nextEarnings }: Omit<CompanyPanelProps, 'open' | 'onToggle'>) => {
-  if (profile === undefined) return <Styles.Note>Loading…</Styles.Note>
-  if (profile === null) return <Styles.Note>{`No company data for ${displaySymbol(symbol)}`}</Styles.Note>
+  const t = useT()
+  if (profile === undefined) return <Styles.Note>{t('company.loading')}</Styles.Note>
+  if (profile === null) return <Styles.Note>{t('company.none', { symbol: displaySymbol(symbol) })}</Styles.Note>
   return (
     <>
       {profile.name && <Styles.Name>{profile.name}</Styles.Name>}
       <Styles.Rows>
-        {profileRows(profile, symbol, nextEarnings).map((row) => (
+        {profileRows(profile, symbol, nextEarnings, t).map((row) => (
           <Styles.Row key={row.label}>
             <Styles.Term>{row.label}</Styles.Term>
             <Styles.Value>{row.value}</Styles.Value>
@@ -44,12 +46,13 @@ const Details = ({ symbol, profile, nextEarnings }: Omit<CompanyPanelProps, 'ope
 }
 
 export const CompanyPanel = ({ symbol, open, profile, nextEarnings, onToggle }: CompanyPanelProps) => {
+  const t = useT()
   const shown = displaySymbol(symbol)
 
   return (
     <Styles.Panel>
-      <Styles.Toggle type="button" aria-label={`Company sheet for ${shown}`} aria-expanded={open} onClick={onToggle}>
-        <Styles.Label>Company</Styles.Label>
+      <Styles.Toggle type="button" aria-label={t('company.toggle', { symbol: shown })} aria-expanded={open} onClick={onToggle}>
+        <Styles.Label>{t('company.title')}</Styles.Label>
         <Styles.Muted>{shown}</Styles.Muted>
         <Styles.Chevron $open={open}>▲</Styles.Chevron>
       </Styles.Toggle>

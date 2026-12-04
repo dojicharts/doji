@@ -24,7 +24,7 @@ const capture = () => {
 }
 
 const mount = (saveFile?: DesktopApi['saveFile']) => {
-  const desktop: DesktopApi | undefined = saveFile && { startAtLogin: { get: async () => false, set: async (on) => on }, saveFile }
+  const desktop: DesktopApi | undefined = saveFile && { startAtLogin: { get: async () => false, set: async (on) => on }, menuTexts: async () => undefined, saveFile }
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DojiProvider value={{ ...createHttpClient(), desktop }}>{children}</DojiProvider>
   )

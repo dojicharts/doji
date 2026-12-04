@@ -52,3 +52,13 @@ test('Should list the alerts of the symbol to arm, disarm or remove them', async
   await user.click(screen.getByRole('button', { name: 'Remove alert RSI 14 crosses 30' }))
   expect(handlers.onRemove).toHaveBeenCalledWith('r')
 })
+
+test('Should show the form and the empty state in Spanish', () => {
+  renderWithTheme(<IndicatorAlerts symbol="KO" alerts={[]} averages={averages} onAdd={vi.fn()} onArm={vi.fn()} onRemove={vi.fn()} />, {
+    language: 'es',
+  })
+  expect(screen.getByText('Aún no hay alertas de KO')).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Condición' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Añadir alerta' })).toBeTruthy()
+  expect(screen.getByRole('option', { name: 'El RSI 14 cruza' })).toBeTruthy()
+})

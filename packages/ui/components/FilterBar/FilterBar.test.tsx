@@ -40,3 +40,14 @@ test('Should show the filter applied, how many symbols match, and let it be edit
   await user.click(screen.getByRole('button', { name: 'Clear filter' }))
   expect(handlers.onApply).toHaveBeenCalledWith(null)
 })
+
+test('Should write the filter bar in Spanish', async () => {
+  const handlers = { onApply: vi.fn(), onNew: vi.fn(), onEdit: vi.fn(), onSaveAsList: vi.fn() }
+  renderWithTheme(<FilterBar filters={filters} active={filters[1]} shown={3} total={8} {...handlers} />, { language: 'es' })
+  expect(screen.getByRole('button', { name: 'Filtro' }).getAttribute('title')).toBe('Frente a SMA 200 por encima de 0%')
+  expect(screen.getByText('3 de 8')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Guardar como lista' })).toBeTruthy()
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Filtro' }))
+  expect(screen.getByRole('menuitem', { name: 'Fuertes · todas las listas' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'Nuevo filtro…' })).toBeTruthy()
+})

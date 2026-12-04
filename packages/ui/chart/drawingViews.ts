@@ -1,3 +1,4 @@
+import type { Translate } from '../../shared/i18n/translate'
 import type { Drawing, LineStyle, Position, Timeframe } from '../../shared/types'
 import { canAlert, isTrend } from '../../shared/drawings'
 import { positionReading } from '../domain/position'
@@ -96,21 +97,25 @@ const centreOf = (points: XY[]): XY => {
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
 }
 
-const positionBadges = (position: Position, outline: Outline, symbol: string, tones: Tones): Badge[] => {
+const positionBadges = (position: Position, outline: Outline, symbol: string, tones: Tones, t: Translate): Badge[] => {
   const [profit, loss] = outline.zones ?? []
   if (!profit || !loss) return []
   const reading = positionReading(position)
-  const sizing = reading.shares !== null && reading.risk !== null ? [`${reading.shares} shares · risk ${formatPrice(reading.risk, symbol)}`] : []
+  const sizing =
+    reading.shares !== null && reading.risk !== null ? [t.plural('chart.position.sizing', reading.shares, { risk: formatPrice(reading.risk, symbol) })] : []
   return [
     {
       ...centreOf(profit.points),
       color: tones.profit,
-      lines: [`Target ${formatPrice(position.target, symbol)} (${formatPercent(reading.targetPercent)})`, `R:R ${reading.rewardToRisk.toFixed(2)}`],
+      lines: [
+        t('chart.position.target', { price: formatPrice(position.target, symbol), percent: formatPercent(reading.targetPercent) }),
+        t('chart.position.ratio', { ratio: reading.rewardToRisk.toFixed(2) }),
+      ],
     },
     {
       ...centreOf(loss.points),
       color: tones.loss,
-      lines: [`Stop ${formatPrice(position.stop, symbol)} (${formatPercent(reading.stopPercent)})`, ...sizing],
+      lines: [t('chart.position.stop', { price: formatPrice(position.stop, symbol), percent: formatPercent(reading.stopPercent) }), ...sizing],
     },
   ]
 }
@@ -119,6 +124,7 @@ export const viewOf = (
   drawing: Drawing,
   geometry: ShapeGeometry,
   selected: boolean,
+  t: Translate,
   symbol = '',
   tones: Tones = DEFAULT_TONES,
 ): ShapeView | null => {
@@ -134,7 +140,7 @@ export const viewOf = (
     opacity: drawing.opacity ?? 1,
     text: textOf(drawing, outline, geometry.width),
     zones: (zones ?? []).map((zone) => ({ points: zone.points, color: tones[zone.tone] })),
-    badges: drawing.kind === 'position' ? positionBadges(drawing, outline, symbol, tones) : [],
+    badges: drawing.kind === 'position' ? positionBadges(drawing, outline, symbol, tones, t) : [],
     selected,
     label: labelOf(drawing, outline, symbol),
     alert: alertOf(drawing, outline, geometry.width),

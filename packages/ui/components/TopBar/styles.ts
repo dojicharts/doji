@@ -464,8 +464,8 @@ export const WrappingActions = styled(ConfirmActions)`
 `
 
 export const TextButton = styled.button<{ $danger?: boolean }>`
-  height: 26px;
-  padding: 0 8px;
+  min-height: 26px;
+  padding: 3px 8px;
   border-radius: 4px;
   color: ${(props) => (props.$danger ? props.theme.ui.down : props.theme.ui.textMuted)};
 

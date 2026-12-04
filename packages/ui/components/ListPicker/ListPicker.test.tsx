@@ -275,3 +275,30 @@ test('Should not import a list when there is no room for another', async () => {
   await openMenu(user)
   expect((screen.getByRole('button', { name: 'Import list…' }) as HTMLButtonElement).disabled).toBe(true)
 })
+
+test('Should write the menu of the lists in Spanish, with the groups of icons', async () => {
+  const user = userEvent.setup()
+  renderWithTheme(
+    <ListPicker
+      lists={lists}
+      activeId="a"
+      onSelect={vi.fn()}
+      onCreate={vi.fn()}
+      onRename={vi.fn()}
+      onDelete={vi.fn()}
+      onDuplicate={vi.fn()}
+      onIcon={vi.fn()}
+      onImport={vi.fn()}
+      onExport={vi.fn()}
+    />,
+    { language: 'es' },
+  )
+  await user.click(screen.getByRole('button', { name: 'Listas' }))
+  expect(screen.getByRole('button', { name: 'Nueva lista' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Importar lista…' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Exportar para TradingView' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Icono de Bancos' }))
+  expect(screen.getByRole('heading', { name: 'Mercados' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Borrar Bancos' }))
+  expect(screen.getByText('¿Borrar «Bancos»?')).toBeTruthy()
+})

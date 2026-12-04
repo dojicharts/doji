@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { LINE_TEXT_MAX_LENGTH, MIN_LINE_OPACITY } from '../../shared/limits'
 import { type Alertable, canAlert, isTrend } from '../../shared/drawings'
 import type { Drawing, LineStyle, Position, TrendLine } from '../../shared/types'
+import { useT } from '../i18n/LanguageContext'
 import { LINE_COLORS } from '../theme/tokens'
 import * as Styles from './styles'
 
@@ -16,10 +17,10 @@ const WIDTHS = [1, 2, 3, 4]
 const FULL = 100
 const OPACITY_STEP = 5
 
-const STROKES: { style: LineStyle; label: string; dash?: string }[] = [
-  { style: 'solid', label: 'Solid line' },
-  { style: 'dashed', label: 'Dashed line', dash: '4 3' },
-  { style: 'dotted', label: 'Dotted line', dash: '1.5 2.5' },
+const STROKES: { style: LineStyle; dash?: string }[] = [
+  { style: 'solid' },
+  { style: 'dashed', dash: '4 3' },
+  { style: 'dotted', dash: '1.5 2.5' },
 ]
 
 const withStroke = (line: Drawing, style: LineStyle): Drawing => {
@@ -140,20 +141,23 @@ const DraftField = ({ label, placeholder, saved, maxLength, narrow = false, onCo
   )
 }
 
-const LineTextField = ({ line, onChange }: { line: Drawing; onChange: (line: Drawing) => void }) => (
-  <DraftField
-    label="Text on the line"
-    placeholder="Text"
-    saved={'text' in line ? (line.text ?? '') : ''}
-    maxLength={LINE_TEXT_MAX_LENGTH}
-    onCommit={(text) => {
-      if (line.kind === 'note' && text === '') return false
-      const next = withText(line, text)
-      if (next !== line) onChange(next)
-      return true
-    }}
-  />
-)
+const LineTextField = ({ line, onChange }: { line: Drawing; onChange: (line: Drawing) => void }) => {
+  const t = useT()
+  return (
+    <DraftField
+      label={t('lineToolbar.text')}
+      placeholder={t('lineToolbar.textPlaceholder')}
+      saved={'text' in line ? (line.text ?? '') : ''}
+      maxLength={LINE_TEXT_MAX_LENGTH}
+      onCommit={(text) => {
+        if (line.kind === 'note' && text === '') return false
+        const next = withText(line, text)
+        if (next !== line) onChange(next)
+        return true
+      }}
+    />
+  )
+}
 
 type Sizing = 'account' | 'riskPercent'
 
@@ -220,17 +224,18 @@ const TrashIcon = () => (
 )
 
 const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawing) => void }) => {
+  const t = useT()
   const stroke = line.lineStyle ?? 'solid'
   const opacity = Math.round((line.opacity ?? 1) * FULL)
 
   return (
-    <Styles.StylePanel role="group" aria-label="Line style">
+    <Styles.StylePanel role="group" aria-label={t('lineToolbar.styleGroup')}>
       <Styles.StyleRow>
         {WIDTHS.map((width) => (
           <Styles.ToolbarButton
             key={width}
             type="button"
-            aria-label={`Width ${width}`}
+            aria-label={t('lineToolbar.width', { width })}
             aria-pressed={line.width === width}
             onClick={() => onChange({ ...line, width })}
           >
@@ -239,22 +244,31 @@ const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawin
         ))}
       </Styles.StyleRow>
       <Styles.StyleRow>
-        {STROKES.map(({ style, label, dash }) => (
-          <Styles.ToolbarButton
-            key={style}
-            type="button"
-            title={label}
-            aria-label={label}
-            aria-pressed={stroke === style}
-            onClick={() => onChange(withStroke(line, style))}
-          >
-            <StrokeIcon dash={dash} />
-          </Styles.ToolbarButton>
-        ))}
+        {STROKES.map(({ style, dash }) => {
+          const label = t(`lineToolbar.${style}`)
+          return (
+            <Styles.ToolbarButton
+              key={style}
+              type="button"
+              title={label}
+              aria-label={label}
+              aria-pressed={stroke === style}
+              onClick={() => onChange(withStroke(line, style))}
+            >
+              <StrokeIcon dash={dash} />
+            </Styles.ToolbarButton>
+          )
+        })}
       </Styles.StyleRow>
       {isTrend(line) && (
         <Styles.StyleRow>
-          <Styles.ToolbarButton type="button" title="Arrow" aria-label="Arrow" aria-pressed={line.arrow === true} onClick={() => onChange(withArrow(line, !line.arrow))}>
+          <Styles.ToolbarButton
+            type="button"
+            title={t('lineToolbar.arrow')}
+            aria-label={t('lineToolbar.arrow')}
+            aria-pressed={line.arrow === true}
+            onClick={() => onChange(withArrow(line, !line.arrow))}
+          >
             <ArrowIcon />
           </Styles.ToolbarButton>
         </Styles.StyleRow>
@@ -262,8 +276,8 @@ const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawin
       <Styles.StyleRow>
         <Styles.OpacitySlider
           type="range"
-          aria-label="Opacity"
-          title="Opacity"
+          aria-label={t('lineToolbar.opacity')}
+          title={t('lineToolbar.opacity')}
           min={MIN_LINE_OPACITY * FULL}
           max={FULL}
           step={OPACITY_STEP}
@@ -277,16 +291,17 @@ const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawin
 }
 
 export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProps) => {
+  const t = useT()
   const [styling, setStyling] = useState(false)
   const dash = STROKES.find(({ style }) => style === (line.lineStyle ?? 'solid'))?.dash
 
   return (
-    <Styles.Toolbar role="toolbar" aria-label="Selected line">
+    <Styles.Toolbar role="toolbar" aria-label={t('lineToolbar.selected')}>
       {LINE_COLORS.map((color) => (
         <Styles.Swatch
           key={color}
           type="button"
-          aria-label={`Color ${color}`}
+          aria-label={t('lineToolbar.color', { color })}
           aria-pressed={line.color === color}
           $color={color}
           onClick={() => onChange({ ...line, color })}
@@ -296,8 +311,8 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
       <Styles.StyleAnchor>
         <Styles.ToolbarButton
           type="button"
-          title="Width, stroke and opacity"
-          aria-label="Line style"
+          title={t('lineToolbar.styleTitle')}
+          aria-label={t('lineToolbar.styleGroup')}
           aria-expanded={styling}
           onClick={() => setStyling((open) => !open)}
         >
@@ -309,15 +324,29 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
       {takesText(line) && <LineTextField key={line.id} line={line} onChange={onChange} />}
       {line.kind === 'position' && (
         <>
-          <SizingField key={`${line.id}-account`} position={line} field="account" label="Account size" placeholder="Account" onChange={onChange} />
-          <SizingField key={`${line.id}-risk`} position={line} field="riskPercent" label="Risk %" placeholder="Risk %" onChange={onChange} />
+          <SizingField
+            key={`${line.id}-account`}
+            position={line}
+            field="account"
+            label={t('lineToolbar.accountSize')}
+            placeholder={t('lineToolbar.accountPlaceholder')}
+            onChange={onChange}
+          />
+          <SizingField
+            key={`${line.id}-risk`}
+            position={line}
+            field="riskPercent"
+            label={t('lineToolbar.risk')}
+            placeholder={t('lineToolbar.riskPlaceholder')}
+            onChange={onChange}
+          />
         </>
       )}
       {(line.kind === undefined || line.kind === 'trend') && (
         <Styles.ToolbarButton
           type="button"
-          title="Extend right"
-          aria-label="Extend right"
+          title={t('lineToolbar.extendRight')}
+          aria-label={t('lineToolbar.extendRight')}
           aria-pressed={line.extendRight}
           onClick={() => onChange({ ...line, extendRight: !line.extendRight })}
         >
@@ -328,8 +357,8 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
         <>
           <Styles.ToolbarButton
             type="button"
-            title="Alert when the price crosses it"
-            aria-label="Alert"
+            title={t('lineToolbar.alertTitle')}
+            aria-label={t('lineToolbar.alert')}
             aria-pressed={line.alert === true}
             onClick={() => {
               if (!line.alert) onArm?.()
@@ -341,18 +370,18 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
           {line.alert && (
             <>
               <Styles.AlertRepeat
-                aria-label="Alert repeat"
-                title="Once: the alert turns off when it fires. Every cross: it stays on and fires at most once a day."
+                aria-label={t('lineToolbar.alertRepeat')}
+                title={t('lineToolbar.alertRepeatTitle')}
                 value={line.alertRepeat ? 'repeat' : 'once'}
                 onChange={(event) => onChange(withRepeat(line, event.target.value === 'repeat'))}
               >
-                <option value="once">Once</option>
-                <option value="repeat">Every cross</option>
+                <option value="once">{t('lineToolbar.once')}</option>
+                <option value="repeat">{t('lineToolbar.everyCross')}</option>
               </Styles.AlertRepeat>
               <Styles.AlertUntil
                 type="date"
-                aria-label="Alert until"
-                title="Last day the alert stays on. Empty: no end."
+                aria-label={t('lineToolbar.alertUntil')}
+                title={t('lineToolbar.alertUntilTitle')}
                 value={line.alertUntil ?? ''}
                 onChange={(event) => onChange(withUntil(line, event.target.value))}
               />
@@ -363,15 +392,15 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
       {line.kind === 'hline' && (
         <Styles.ToolbarButton
           type="button"
-          title="Show the price on the axis"
-          aria-label="Price on the axis"
+          title={t('lineToolbar.priceOnAxisTitle')}
+          aria-label={t('lineToolbar.priceOnAxis')}
           aria-pressed={!line.hidePrice}
           onClick={() => onChange(withPriceShown(line, line.hidePrice === true))}
         >
           <PriceIcon />
         </Styles.ToolbarButton>
       )}
-      <Styles.ToolbarButton type="button" title="Delete line" aria-label="Delete line" onClick={onDelete}>
+      <Styles.ToolbarButton type="button" title={t('lineToolbar.delete')} aria-label={t('lineToolbar.delete')} onClick={onDelete}>
         <TrashIcon />
       </Styles.ToolbarButton>
     </Styles.Toolbar>

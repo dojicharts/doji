@@ -67,6 +67,7 @@ const harness = (options: Options = {}) => {
     getTimeframe: () => options.timeframe ?? 'D',
     isRsiVisible: () => options.rsiVisible ?? true,
     geometry: () => geometryFor(options),
+    newNoteText: () => 'Text',
     onLinesChange: (lines) => {
       record.lines = lines as TrendLine[]
       record.emitted += 1

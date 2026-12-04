@@ -113,3 +113,11 @@ test('Should move through a tool menu with the arrow keys and give the focus bac
   expect(onTool).toHaveBeenLastCalledWith('vline')
   expect(document.activeElement).toBe(more)
 })
+
+test('Should name the tools in Spanish', async () => {
+  renderWithTheme(<LeftToolbar tool="trendline" onTool={() => undefined} />, { language: 'es' })
+  expect(screen.getByRole('button', { name: 'Línea de tendencia' }).getAttribute('aria-pressed')).toBe('true')
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Más herramientas de línea' }))
+  expect(screen.getByRole('menu', { name: 'Herramientas de línea' })).toBeTruthy()
+  expect(screen.getByLabelText('Herramientas')).toBeTruthy()
+})

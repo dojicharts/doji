@@ -65,6 +65,7 @@ test('Should ask again who signed in when the app hears of a return from Google'
   const hears = new Set<() => void>()
   const desktop = {
     startAtLogin: { get: async () => false, set: async () => false },
+    menuTexts: async () => undefined,
     onGoogleReturn: (hear: () => void) => {
       hears.add(hear)
       return () => hears.delete(hear)

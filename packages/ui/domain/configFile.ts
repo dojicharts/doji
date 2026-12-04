@@ -1,9 +1,9 @@
 import { isArmed } from '../../shared/alerts'
+import type { Translate } from '../../shared/i18n/translate'
 import { symbolsOf } from '../../shared/listItems'
 import { holdsLists, normalizeState } from '../../shared/normalizeState'
 import { STATE_FORMAT, holdsOf, unreadFields } from '../../shared/stateDoc'
 import type { AppState } from '../../shared/types'
-import { counted } from './driveText'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -53,12 +53,12 @@ export const summaryOfConfig = (state: AppState): ConfigSummary => {
   }
 }
 
-export const configSummaryText = ({ lists, symbols, drawings, alerts, notes, positions }: ConfigSummary): string =>
+export const configSummaryText = (t: Translate, { lists, symbols, drawings, alerts, notes, positions }: ConfigSummary): string =>
   [
-    counted(lists, 'list'),
-    counted(symbols, 'symbol'),
-    counted(drawings, 'drawing'),
-    counted(alerts, 'alert'),
-    counted(notes, 'note'),
-    counted(positions, 'position'),
+    t.plural('counts.list', lists),
+    t.plural('counts.symbol', symbols),
+    t.plural('counts.drawing', drawings),
+    t.plural('counts.alert', alerts),
+    t.plural('counts.note', notes),
+    t.plural('counts.position', positions),
   ].join(', ')

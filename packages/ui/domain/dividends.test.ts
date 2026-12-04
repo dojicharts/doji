@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { dividendLabel, dividendOfBar } from './dividends'
 
 const dividends = [
@@ -23,8 +24,12 @@ test('Should find the dividend paid within the week or the month of the bar', ()
 })
 
 test('Should write the amount with two decimals at least and four at most', () => {
-  expect(dividendLabel({ date: '2026-08-11', amount: 0.26 })).toBe('Dividend 0.26')
-  expect(dividendLabel({ date: '2026-08-11', amount: 0.1925 })).toBe('Dividend 0.1925')
-  expect(dividendLabel({ date: '2026-08-11', amount: 1 })).toBe('Dividend 1.00')
-  expect(dividendLabel({ date: '2026-08-11', amount: 0.123456 })).toBe('Dividend 0.1235')
+  expect(dividendLabel({ date: '2026-08-11', amount: 0.26 }, translator('en'))).toBe('Dividend 0.26')
+  expect(dividendLabel({ date: '2026-08-11', amount: 0.1925 }, translator('en'))).toBe('Dividend 0.1925')
+  expect(dividendLabel({ date: '2026-08-11', amount: 1 }, translator('en'))).toBe('Dividend 1.00')
+  expect(dividendLabel({ date: '2026-08-11', amount: 0.123456 }, translator('en'))).toBe('Dividend 0.1235')
+})
+
+test('Should name the dividend in Spanish', () => {
+  expect(dividendLabel({ date: '2026-08-11', amount: 0.26 }, translator('es'))).toBe('Dividendo 0.26')
 })

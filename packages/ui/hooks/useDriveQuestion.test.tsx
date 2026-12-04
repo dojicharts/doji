@@ -1,12 +1,15 @@
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { DojiProvider } from '../api/DojiContext'
 import type { GoogleStatus } from '../api/client'
 import { createHttpClient } from '../api/httpClient'
+import { type Message, said } from '../i18n/message'
 import { shownNotice, useDriveQuestion } from './useDriveQuestion'
 
 const NOTICE = 'Google Drive differs. Choose in Settings.'
+const noticeText = (message: Message | null): string | null => said(translator('en'), message)
 
 const mount = (initial: GoogleStatus['sync']) => {
   vi.useFakeTimers()
@@ -27,7 +30,7 @@ afterEach(() => {
 test('Should say nothing while Google Drive asks nothing, looking once a minute', async () => {
   const { result, api, wait } = mount('idle')
   await wait(0)
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
   await wait(59_999)
   expect(api.status).toHaveBeenCalledTimes(1)
   await wait(1)
@@ -37,13 +40,13 @@ test('Should say nothing while Google Drive asks nothing, looking once a minute'
 test('Should announce the question of Google Drive, and look every ten seconds until it is answered', async () => {
   const { result, api, box, wait } = mount('choose')
   await wait(0)
-  expect(result.current.notice).toBe(NOTICE)
+  expect(noticeText(result.current.notice)).toBe(NOTICE)
   const asked = api.status.mock.calls.length
   await wait(10_000)
   expect(api.status).toHaveBeenCalledTimes(asked + 1)
   box.sync = 'idle'
   await wait(10_000)
-  expect(result.current.notice).toBeNull()
+  expect(noticeText(result.current.notice)).toBeNull()
 })
 
 test('Should look again as soon as the settings are reloaded', async () => {
@@ -52,7 +55,7 @@ test('Should look again as soon as the settings are reloaded', async () => {
   box.sync = 'choose'
   rerender({ replaced: 2 })
   await wait(0)
-  expect(result.current.notice).toBe(NOTICE)
+  expect(noticeText(result.current.notice)).toBe(NOTICE)
 })
 
 test('Should not look while the page is hidden', async () => {
@@ -71,7 +74,7 @@ test('Should keep what it knew when it cannot ask, and stop once closed', async 
   await wait(0)
   api.status.mockRejectedValue(new Error('no server'))
   await wait(10_000)
-  expect(result.current.notice).toBe(NOTICE)
+  expect(noticeText(result.current.notice)).toBe(NOTICE)
   unmount()
   const asked = api.status.mock.calls.length
   await wait(60_000)
@@ -84,10 +87,10 @@ test('Should drop the notice as soon as it is told the question is answered, and
   expect(result.current.asking).toBe(true)
   box.sync = 'idle'
   await act(async () => result.current.told({ sync: 'idle' } as GoogleStatus))
-  expect([result.current.asking, result.current.notice]).toEqual([false, null])
+  expect([result.current.asking, noticeText(result.current.notice)]).toEqual([false, null])
   box.sync = 'choose'
   await act(async () => result.current.told({ sync: 'choose' } as GoogleStatus))
-  expect([result.current.asking, result.current.notice]).toEqual([true, NOTICE])
+  expect([result.current.asking, noticeText(result.current.notice)]).toEqual([true, NOTICE])
 })
 
 test.each<[string, Partial<GoogleStatus>]>([
@@ -108,7 +111,7 @@ test.each<[string, Partial<GoogleStatus>]>([
   // The first look at Drive ends in the question.
   box.status = { sync: 'choose', signInUrl: null } as GoogleStatus
   await wait(1_000)
-  expect(result.current.notice).toBe(NOTICE)
+  expect(noticeText(result.current.notice)).toBe(NOTICE)
 })
 
 test('Should not look again while a look is still unanswered, however often it looks', async () => {
@@ -128,7 +131,7 @@ test('Should not look again while a look is still unanswered, however often it l
   await wait(1_000)
   expect(api.status).toHaveBeenCalledTimes(asked + 1)
   await act(async () => answer({ sync: 'choose', signInUrl: null } as GoogleStatus))
-  expect(result.current.notice).toBe(NOTICE)
+  expect(noticeText(result.current.notice)).toBe(NOTICE)
 })
 
 test('Should go back to looking once a minute once doji is done with Drive', async () => {
@@ -164,7 +167,9 @@ test('Should look every second when Settings tells it that doji is at work with 
   expect(api.status).toHaveBeenCalledTimes(asked + 1)
 })
 
-test.each<[string, Parameters<typeof shownNotice>, string | null]>([
+const msg = (key: string): Message => ({ key: key as Message['key'] })
+
+test.each<[string, [string | null, boolean, string | null, string | null], string | null]>([
   ['a change not saved before the question', ['unsaved', true, 'question', 'other'], 'unsaved'],
   ['the question before a notice that only informs', ['informs', false, 'question', 'other'], 'question'],
   ['a notice that informs before anything else', ['informs', false, null, 'other'], 'informs'],
@@ -172,7 +177,9 @@ test.each<[string, Parameters<typeof shownNotice>, string | null]>([
   ['anything else there is to tell', [null, false, null, 'other'], 'other'],
   ['nothing', [null, false, null, null], null],
 ])('Should show %s', (_name, notices, shown) => {
-  expect(shownNotice(...notices)).toBe(shown)
+  const [notice, unsaved, question, other] = notices
+  const asMessage = (text: string | null): Message | null => (text === null ? null : msg(text))
+  expect(shownNotice(asMessage(notice), unsaved, asMessage(question), asMessage(other))?.key ?? null).toBe(shown)
 })
 
 test('Should tell of each question once, as it comes up', async () => {
@@ -226,6 +233,7 @@ test('Should look at Google Drive again when the app hears of a return from Goog
   const hears = new Set<() => void>()
   const desktop = {
     startAtLogin: { get: async () => false, set: async () => false },
+    menuTexts: async () => undefined,
     onGoogleReturn: (hear: () => void) => {
       hears.add(hear)
       return () => hears.delete(hear)

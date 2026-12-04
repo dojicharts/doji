@@ -202,6 +202,7 @@ export const makeTestDoji = ({ now = Date.now(), driveHolds, withoutGoogle = fal
     apis: { telegram: TELEGRAM, twelveData: TWELVE_DATA, alphaVantage: ALPHA_VANTAGE, finnhub: FINNHUB },
     offline: { yahoo: false, telegram: false, google: false, twelveData: false, alphaVantage: false, finnhub: false },
     testHooks: true,
+    systemLanguages: () => ['en-US'],
     logError: (message, error) => console.error(message, error),
   })
 

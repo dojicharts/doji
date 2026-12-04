@@ -69,3 +69,15 @@ test('Should invite to add a symbol when the ticker is empty', async () => {
   await userEvent.setup().click(screen.getByRole('button', { name: 'Add to ticker' }))
   expect(onAdd).toHaveBeenCalled()
 })
+
+test('Should write the ticker in Spanish', async () => {
+  const user = userEvent.setup()
+  renderWithTheme(
+    <MarketTicker items={DEFAULT_TICKER.items} quotes={quotes} active="^GSPC" onPick={vi.fn()} onAdd={vi.fn()} onRemove={vi.fn()} onHide={vi.fn()} />,
+    { language: 'es' },
+  )
+  expect(screen.getByLabelText('Cinta de cotizaciones')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Editar la cinta' }))
+  expect(screen.getByRole('button', { name: 'Ocultar la cinta' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Listo' })).toBeTruthy()
+})

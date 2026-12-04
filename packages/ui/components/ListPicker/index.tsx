@@ -3,6 +3,7 @@ import { LIST_NAME_MAX_LENGTH, MAX_LISTS } from '../../../shared/limits'
 import { LIST_ICON_GROUPS, toListIcon } from '../../../shared/listIcon'
 import type { SymbolList } from '../../../shared/types'
 import type { ListFormat } from '../../domain/listFiles'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type ListPickerProps = {
@@ -62,6 +63,7 @@ const TrashIcon = () => (
 )
 
 export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDelete, onDuplicate, onIcon, onImport, onExport }: ListPickerProps) => {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(BROWSE)
   const [text, setText] = useState('')
@@ -174,12 +176,12 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
     <Styles.Root ref={rootRef}>
       <Styles.Trigger
         type="button"
-        aria-label="Watchlists"
+        aria-label={t('list.watchlists')}
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
       >
         {active?.icon && <Styles.ListIcon aria-hidden="true">{active.icon}</Styles.ListIcon>}
-        <Styles.TriggerName>{active?.name ?? 'Watchlist'}</Styles.TriggerName>
+        <Styles.TriggerName>{active?.name ?? t('watchlist.title')}</Styles.TriggerName>
         <ChevronIcon />
       </Styles.Trigger>
       {open && (
@@ -191,7 +193,7 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
                 <Styles.Input
                   type="text"
                   autoFocus
-                  aria-label={`New name for ${list.name}`}
+                  aria-label={t('list.newName', { name: list.name })}
                   maxLength={LIST_NAME_MAX_LENGTH}
                   value={text}
                   onChange={(event) => setText(event.target.value)}
@@ -200,17 +202,17 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
               )}
               {mode.kind === 'confirm' && mode.id === list.id && (
                 <>
-                  <Styles.Question>{`Delete “${list.name}”?`}</Styles.Question>
+                  <Styles.Question>{t('list.confirmDelete', { name: list.name })}</Styles.Question>
                   <Styles.TextButton
                     type="button"
                     $danger
-                    aria-label={`Confirm deleting ${list.name}`}
+                    aria-label={t('list.confirmDeleting', { name: list.name })}
                     onClick={() => handleDelete(list.id)}
                   >
-                    Delete
+                    {t('list.delete')}
                   </Styles.TextButton>
                   <Styles.TextButton type="button" onClick={() => setMode(BROWSE)}>
-                    Cancel
+                    {t('list.cancel')}
                   </Styles.TextButton>
                 </>
               )}
@@ -228,8 +230,8 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
                   <Styles.IconButton
                     ref={keepIconButton(list.id)}
                     type="button"
-                    title="Icon"
-                    aria-label={`Icon for ${list.name}`}
+                    title={t('list.icon')}
+                    aria-label={t('list.iconFor', { name: list.name })}
                     aria-expanded={mode.kind === 'icon' && mode.id === list.id}
                     onClick={() =>
                       mode.kind === 'icon' && mode.id === list.id ? setMode(BROWSE) : startEditing({ kind: 'icon', id: list.id }, '')
@@ -239,16 +241,16 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
                   </Styles.IconButton>
                   <Styles.IconButton
                     type="button"
-                    title="Rename"
-                    aria-label={`Rename ${list.name}`}
+                    title={t('list.rename')}
+                    aria-label={t('list.renameList', { name: list.name })}
                     onClick={() => startEditing({ kind: 'rename', id: list.id }, list.name)}
                   >
                     <PencilIcon />
                   </Styles.IconButton>
                   <Styles.IconButton
                     type="button"
-                    title="Duplicate"
-                    aria-label={`Duplicate ${list.name}`}
+                    title={t('list.duplicate')}
+                    aria-label={t('list.duplicateList', { name: list.name })}
                     disabled={lists.length >= MAX_LISTS}
                     onClick={() => handleDuplicate(list.id)}
                   >
@@ -256,8 +258,8 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
                   </Styles.IconButton>
                   <Styles.IconButton
                     type="button"
-                    title="Delete"
-                    aria-label={`Delete ${list.name}`}
+                    title={t('list.delete')}
+                    aria-label={t('list.deleteList', { name: list.name })}
                     disabled={lists.length <= 1}
                     onClick={() => setMode({ kind: 'confirm', id: list.id })}
                   >
@@ -267,12 +269,12 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
               )}
             </Styles.Row>
             {mode.kind === 'icon' && mode.id === list.id && (
-              <Styles.Palette role="group" aria-label={`Icons for ${list.name}`} onKeyDown={(event) => handlePaletteKey(event, list.id)}>
+              <Styles.Palette role="group" aria-label={t('list.iconsFor', { name: list.name })} onKeyDown={(event) => handlePaletteKey(event, list.id)}>
                 <Styles.PaletteScroll>
                   {LIST_ICON_GROUPS.map((group) => (
-                    <div key={group.name}>
+                    <div key={group.id}>
                       <Styles.PaletteHeading role="heading" aria-level={3}>
-                        {group.name}
+                        {t(`listIcons.${group.id}`)}
                       </Styles.PaletteHeading>
                       <Styles.PaletteGrid>
                         {group.icons.map((icon) => (
@@ -294,15 +296,15 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
                   <Styles.Input
                     type="text"
                     autoFocus
-                    aria-label={`Any emoji for ${list.name}`}
-                    placeholder="Any emoji (⌃⌘Space)"
-                    title="Type any emoji and press Enter. On a Mac, Control + Command + Space opens every emoji."
+                    aria-label={t('list.anyEmojiFor', { name: list.name })}
+                    placeholder={t('list.anyEmoji')}
+                    title={t('list.anyEmojiHint')}
                     value={text}
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={(event) => handleIconKey(event, list.id)}
                   />
                   <Styles.TextButton type="button" disabled={!list.icon} onClick={() => chooseIcon(list.id, null)}>
-                    No icon
+                    {t('list.noIcon')}
                   </Styles.TextButton>
                 </Styles.PaletteFooter>
               </Styles.Palette>
@@ -314,8 +316,8 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
               <Styles.Input
                 type="text"
                 autoFocus
-                aria-label="Name of the new watchlist"
-                placeholder="Watchlist name"
+                aria-label={t('list.newListName')}
+                placeholder={t('list.newListPlaceholder')}
                 maxLength={LIST_NAME_MAX_LENGTH}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
@@ -327,7 +329,7 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
                 disabled={lists.length >= MAX_LISTS}
                 onClick={() => startEditing({ kind: 'create' }, '')}
               >
-                New watchlist
+                {t('list.new')}
               </Styles.CreateButton>
             )}
           </Styles.Footer>
@@ -336,13 +338,13 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
               {onImport && (
                 <>
                   <Styles.FileButton type="button" disabled={lists.length >= MAX_LISTS} onClick={() => fileRef.current?.click()}>
-                    Import list…
+                    {t('list.import')}
                   </Styles.FileButton>
                   <Styles.HiddenInput
                     ref={fileRef}
                     type="file"
                     accept=".txt,.csv,text/plain,text/csv"
-                    aria-label="Watchlist file"
+                    aria-label={t('list.file')}
                     onChange={handleFile}
                   />
                 </>
@@ -350,10 +352,10 @@ export const ListPicker = ({ lists, activeId, onSelect, onCreate, onRename, onDe
               {onExport && (
                 <>
                   <Styles.FileButton type="button" onClick={() => handleExport('csv')}>
-                    Export as CSV
+                    {t('list.exportCsv')}
                   </Styles.FileButton>
                   <Styles.FileButton type="button" onClick={() => handleExport('tradingview')}>
-                    Export for TradingView
+                    {t('list.exportTradingView')}
                   </Styles.FileButton>
                 </>
               )}

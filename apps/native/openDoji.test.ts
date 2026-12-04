@@ -10,12 +10,14 @@ import { createPendingWork } from './pendingWork'
 
 const MAC: Launch = { system: 'macos', home: '/Users/ana', env: {}, dataDir: null, offline: false, testHooks: false, googleApi: null }
 
+const inEnglish = (launch: Launch) => ({ ...dojiOptionsFor(launch, '0.1.0'), systemLanguages: () => ['en-US'] })
+
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
 const opened = (change: (ports: Ports) => Ports = (ports) => ports, launch: Launch = MAC) => {
   const memory = createMemoryPorts()
   const work = createPendingWork()
-  const { client } = openDoji(change(memory.ports), dojiOptionsFor(launch, '0.1.0'), work)
+  const { client } = openDoji(change(memory.ports), inEnglish(launch), work)
   return { client, work, memory }
 }
 
@@ -105,7 +107,7 @@ test('Should not wait for a request that only reads', async () => {
 })
 
 test('Should give the interface what only the app has when it is given', () => {
-  const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on } }
+  const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on }, menuTexts: async () => undefined }
   const memory = createMemoryPorts()
   const { client } = openDoji(memory.ports, dojiOptionsFor(MAC, '0.1.0'), createPendingWork(), desktop)
   expect(client.desktop?.startAtLogin).toBe(desktop.startAtLogin)
@@ -118,7 +120,7 @@ test('Should hand the alerts to the platform when it watches them', async () => 
   const state = richState()
   const line = { id: 'h', kind: 'hline', pane: 'price', timeframe: 'D', value: 60, color: '#FFFFFF', width: 1, pricedAt: '2020-01-01', alert: true }
   await memory.ports.files.write('state.json', JSON.stringify({ ...state, lines: { KO: [line] } }), { flushed: true })
-  openDoji(memory.ports, dojiOptionsFor(MAC, '0.1.0'), createPendingWork())
+  openDoji(memory.ports, inEnglish(MAC), createPendingWork())
   await pause(20)
   expect(box.plans.at(-1)?.lines.map((planned) => planned.id)).toEqual(['h'])
 })
@@ -141,7 +143,7 @@ const withGoogle = () => {
       return answerOf({ files: [] })
     },
   })
-  const { client, answerGoogle } = openDoji(memory.ports, dojiOptionsFor(GOOGLE_LAUNCH, '0.1.0'), createPendingWork())
+  const { client, answerGoogle } = openDoji(memory.ports, inEnglish(GOOGLE_LAUNCH), createPendingWork())
   const stateOfSignIn = async () => {
     const { url } = await client.google.signIn()
     return new URL(url).searchParams.get('state') as string
@@ -168,7 +170,7 @@ test('Should answer a return from Google with the page of its result', async () 
 })
 
 test('Should tell the interface of each return it answered', async () => {
-  const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on } }
+  const desktop: DesktopApi = { startAtLogin: { get: async () => true, set: async (on) => on }, menuTexts: async () => undefined }
   const memory = createMemoryPorts()
   const opened = openDoji(memory.ports, dojiOptionsFor(GOOGLE_LAUNCH, '0.1.0'), createPendingWork(), desktop)
   const heard: string[] = []
@@ -178,4 +180,8 @@ test('Should tell the interface of each return it answered', async () => {
   unlisten?.()
   await opened.answerGoogle(new URLSearchParams({ code: 'x', state: 'another' }))
   expect(heard).toEqual(['return'])
+})
+
+test('Should ask the window for the languages of the system', () => {
+  expect(dojiOptionsFor(MAC, '0.1.0').systemLanguages?.()).toEqual(expect.any(Array))
 })

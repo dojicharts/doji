@@ -1,5 +1,7 @@
 // The page Google sends the browser back to: what became of the sign-in, looking like doji, with one way back. It is a
 // whole document that loads and runs nothing, as docs/diseno/entrar-con-google/vuelta.html draws it.
+import type { Language } from '../shared/i18n/languages'
+import { type MessageKey, translator } from '../shared/i18n/translate'
 import { type ThemeUi, themeUi } from '../shared/themeUi'
 import type { ThemeName } from '../shared/types'
 import { isGoogleError } from './googleAuth'
@@ -7,7 +9,7 @@ import { GOOGLE_DONE_PATH } from './googleClient'
 
 export type SignInResult = 'ok' | 'denied' | 'expired' | 'offline' | 'unavailable'
 
-type Card = { title: string; text: (email: string | null) => string; colour: 'up' | 'down' | 'gold' | 'muted'; icon: string }
+type Card = { title: MessageKey; text: MessageKey; colour: 'up' | 'down' | 'gold' | 'muted'; icon: string }
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
@@ -15,32 +17,32 @@ const escaped = (text: string): string => text.replace(/[&<>"']/g, (character) =
 
 const CARDS: Record<SignInResult, Card> = {
   ok: {
-    title: 'Signed in to Google Drive',
-    text: (email) => `doji will keep your settings in your Drive${email === null ? '' : ` as ${escaped(email)}`}.`,
+    title: 'googleReturn.ok.title',
+    text: 'googleReturn.ok.text',
     colour: 'up',
     icon: '<path d="M6 13.5l4.8 4.8L20 8"/>',
   },
   denied: {
-    title: 'Sign-in cancelled',
-    text: () => "You didn't give doji access to Google Drive. Nothing changed; doji keeps working on this computer.",
+    title: 'googleReturn.denied.title',
+    text: 'googleReturn.denied.text',
     colour: 'down',
     icon: '<path d="M7.5 7.5l11 11M18.5 7.5l-11 11"/>',
   },
   expired: {
-    title: 'This sign-in link has expired',
-    text: () => 'Links last 10 minutes and work once. Start again from doji.',
+    title: 'googleReturn.expired.title',
+    text: 'googleReturn.expired.text',
     colour: 'gold',
     icon: '<circle cx="13" cy="13" r="8.5"/><path d="M13 8v5.5l3.5 2"/>',
   },
   offline: {
-    title: "Couldn't reach Google",
-    text: () => 'Check your internet connection and try again from doji.',
+    title: 'googleReturn.offline.title',
+    text: 'googleReturn.offline.text',
     colour: 'muted',
     icon: '<path d="M7.5 19.5h10a4.4 4.4 0 0 0 .6-8.7A6 6 0 0 0 6.6 10 4.8 4.8 0 0 0 7.5 19.5z"/><path d="M4.5 4.5l17 17"/>',
   },
   unavailable: {
-    title: "Google didn't finish the sign-in",
-    text: () => 'Something went wrong on the way back from Google. Try again from doji.',
+    title: 'googleReturn.unavailable.title',
+    text: 'googleReturn.unavailable.text',
     colour: 'muted',
     icon: '<circle cx="13" cy="13" r="8.5"/><path d="M13 8.5v5.5M13 17.4h.01"/>',
   },
@@ -122,14 +124,19 @@ type ReturnPageOptions = {
   result: SignInResult
   theme: ThemeName | null
   email: string | null
+  language: Language
   linkBack?: boolean
 }
 
-export const googleReturnPage = ({ result, theme, email, linkBack = true }: ReturnPageOptions): string => {
-  const { title, text, colour, icon } = CARDS[result]
+export const googleReturnPage = ({ result, theme, email, language, linkBack = true }: ReturnPageOptions): string => {
+  const card = CARDS[result]
+  const { colour, icon } = card
+  const t = translator(language)
+  const title = t(card.title)
+  const text = result === 'ok' && email !== null ? t('googleReturn.ok.textAs', { email: escaped(email) }) : t(card.text)
   return [
     '<!doctype html>',
-    '<html lang="en">',
+    `<html lang="${language}">`,
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -146,8 +153,8 @@ export const googleReturnPage = ({ result, theme, email, linkBack = true }: Retu
     `<div class="brand">${LOGO}<span>doji</span></div>`,
     `<div class="glyph"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></div>`,
     `<h1>${title}</h1>`,
-    `<p>${text(email)}</p>`,
-    linkBack ? '<a href="/">Back to doji</a>' : '<p class="foot">You can close this tab.</p>',
+    `<p>${text}</p>`,
+    linkBack ? `<a href="/">${t('googleReturn.back')}</a>` : `<p class="foot">${t('googleReturn.close')}</p>`,
     '</main>',
     '</body>',
     '</html>',

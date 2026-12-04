@@ -1,3 +1,4 @@
+import type { LanguageChoice } from './i18n/languages'
 import { LIST_DEFAULT_WIDTH } from './limits'
 import { DEFAULT_TICKER, type Ticker } from './ticker'
 
@@ -240,6 +241,7 @@ export type AppState = {
   version: 1
   rev: number
   theme: ThemeName
+  language: LanguageChoice
   symbol: string
   timeframe: Timeframe
   watchlists: SymbolList[]
@@ -276,6 +278,7 @@ export const DEFAULT_STATE: AppState = {
   version: 1,
   rev: 1,
   theme: 'doji',
+  language: 'system',
   symbol: 'AAPL',
   timeframe: 'D',
   watchlists: [

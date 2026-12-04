@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { translator } from '../../shared/i18n/translate'
 import { STATE_FORMAT } from '../../shared/stateDoc'
 import { repoStateText, richState } from '../../shared/stateSamples'
 import { type AppState, DEFAULT_STATE } from '../../shared/types'
@@ -163,6 +164,10 @@ test('Should not count the alert of a drawing the watcher never watches', () => 
 })
 
 test('Should write the counts, in the singular for one', () => {
-  expect(configSummaryText(summaryOfConfig(twoLists()))).toBe('2 lists, 3 symbols, 8 drawings, 2 alerts, 1 note, 1 position')
-  expect(configSummaryText(summaryOfConfig(DEFAULT_STATE))).toBe('1 list, 8 symbols, 0 drawings, 0 alerts, 0 notes, 0 positions')
+  expect(configSummaryText(translator('en'), summaryOfConfig(twoLists()))).toBe('2 lists, 3 symbols, 8 drawings, 2 alerts, 1 note, 1 position')
+  expect(configSummaryText(translator('en'), summaryOfConfig(DEFAULT_STATE))).toBe('1 list, 8 symbols, 0 drawings, 0 alerts, 0 notes, 0 positions')
+})
+
+test('Should write the counts in Spanish', () => {
+  expect(configSummaryText(translator('es'), summaryOfConfig(twoLists()))).toBe('2 listas, 3 símbolos, 8 dibujos, 2 alertas, 1 nota, 1 posición')
 })

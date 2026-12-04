@@ -28,13 +28,9 @@ fn set_menu(app: &tauri::App) -> tauri::Result<()> {
         if let Some(quit) = about.items()?.pop() {
             about.remove(&quit)?;
         }
-        about.append(&MenuItem::with_id(
-            app,
-            "quit",
-            "Quit doji",
-            true,
-            Some("CmdOrCtrl+Q"),
-        )?)?;
+        let quit = MenuItem::with_id(app, "quit", "Quit doji", true, Some("CmdOrCtrl+Q"))?;
+        about.append(&quit)?;
+        app.state::<window::AppMenu>().keep_quit(quit);
     }
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
@@ -78,6 +74,7 @@ pub fn run() {
         .manage(data::DataFolder::default())
         .manage(closing::Closing::default())
         .manage(window::Tray::default())
+        .manage(window::AppMenu::default())
         .manage(google::GoogleReturn::default())
         .manage(saving::Saving::default())
         .invoke_handler(tauri::generate_handler![
@@ -100,6 +97,7 @@ pub fn run() {
             alerts::alerts_recorded,
             login::start_at_login,
             login::set_start_at_login,
+            window::menu_texts,
             google::google_return_open,
             google::google_return_close,
             google::google_return_answer,

@@ -30,8 +30,8 @@ test('Should offer a large palette of different valid icons', () => {
   LIST_ICONS.forEach((icon) => expect(toListIcon(icon)).toBe(icon))
 })
 
-test('Should sort the palette into named groups that hold every icon once', () => {
-  expect(LIST_ICON_GROUPS.map((group) => group.name)).toEqual(['Markets', 'Sectors', 'Countries', 'Colours and signs', 'Animals'])
+test('Should sort the palette into groups that hold every icon once', () => {
+  expect(LIST_ICON_GROUPS.map((group) => group.id)).toEqual(['markets', 'sectors', 'countries', 'signs', 'animals'])
   expect(LIST_ICON_GROUPS.flatMap((group) => group.icons)).toEqual(LIST_ICONS)
   LIST_ICON_GROUPS.forEach((group) => expect(group.icons.length).toBeGreaterThanOrEqual(10))
 })

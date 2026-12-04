@@ -156,7 +156,7 @@ const fakeTelegram = createServer((req, res) => {
 await new Promise<void>((done) => fakeTelegram.listen(FAKE_TELEGRAM_PORT, '127.0.0.1', done))
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
 const QUIET_STREAM = 'retry: 600000\n\n'
 let streamBody = QUIET_STREAM
 const STREAM_ROUTE = '**/api/stream*'
@@ -573,6 +573,43 @@ await step('elige Midnight, el aspecto de siempre, desde el selector de temas', 
   const { price } = await panes()
   check(near(await chartPixel(price), [19, 23, 34]), `el gráfico no tiene el fondo de Midnight: ${await chartPixel(price)}`)
   check((await page.getByRole('menuitemradio').count()) === 0, 'el selector de temas siguió abierto')
+})
+
+await step('con el navegador en español, doji abre en español', async () => {
+  const spanish = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'es-ES' })
+  try {
+    const tab = await spanish.newPage()
+    await tab.goto(url)
+    await tab.getByRole('button', { name: 'Ajustes', exact: true }).waitFor({ timeout: 8000 })
+    check((await tab.locator('html').getAttribute('lang')) === 'es', 'la página no declara el español')
+    check((await tab.getByRole('button', { name: 'Settings', exact: true }).count()) === 0, 'quedó algún texto en inglés en la barra')
+    check((await savedState()).language === 'system', 'abrir en español cambió el idioma guardado')
+  } finally {
+    await spanish.close()
+  }
+})
+
+await step('elegir el idioma en Settings lo cambia al momento y se queda al recargar', async () => {
+  await button('Settings').click()
+  await page.getByRole('radio', { name: 'Español', exact: true }).click()
+  await button('Ajustes').waitFor({ timeout: 3000 })
+  check((await page.locator('html').getAttribute('lang')) === 'es', 'el idioma no cambió sin recargar')
+  const deadline = Date.now() + 7000
+  let language = (await savedState()).language
+  while (language !== 'es' && Date.now() < deadline) language = (await savedState()).language
+  check(language === 'es', `el idioma no se guardó (guardado: ${language})`)
+  await page.reload()
+  await waitForChart()
+  await button('Ajustes').waitFor({ timeout: 5000 })
+  await button('Ajustes').click()
+  await page.getByRole('radio', { name: 'Del sistema (English)', exact: true }).click()
+  await button('Settings').waitFor({ timeout: 3000 })
+  check((await page.locator('html').getAttribute('lang')) === 'en', 'el inglés no volvió sin recargar')
+  const back = Date.now() + 7000
+  language = (await savedState()).language
+  while (language !== 'system' && Date.now() < back) language = (await savedState()).language
+  check(language === 'system', `el idioma del sistema no se guardó (guardado: ${language})`)
+  await page.keyboard.press('Escape')
 })
 
 await step('los precios en vivo mueven la lista, la pestaña y la última vela, y marcan en verde o rojo lo que cambia', async () => {

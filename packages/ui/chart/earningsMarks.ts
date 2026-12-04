@@ -1,11 +1,13 @@
+import type { Translate } from '../../shared/i18n/translate'
 import type { Dividend, Earnings } from '../../shared/types'
+import { dateFormat } from '../i18n/formats'
 import type { TimeIndex } from './timeIndex'
 
 export type EarningsMark = { x: number; kind: 'past' | 'next' | 'dividend'; row?: number; tone?: 'beat' | 'miss' }
 
 const SHARED_BAR_PX = 14
 
-const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }
 
 export const earningsMarks = (
   earnings: Earnings,
@@ -40,9 +42,9 @@ export const dividendMarks = (
     return [{ x, kind: 'dividend' as const, row: stacked ? 1 : 0 }]
   })
 
-export const nextEarningsLabel = (earnings: Earnings): string | null => {
+export const nextEarningsLabel = (earnings: Earnings, t: Translate): string | null => {
   if (!earnings.next) return null
-  const day = DAY_FORMAT.format(new Date(`${earnings.next}T00:00:00Z`))
-  const estimate = earnings.nextEstimate === undefined ? '' : ` · EPS est. ${earnings.nextEstimate.toFixed(2)}`
-  return `Earnings ${earnings.nextIsEstimate ? '~' : ''}${day}${estimate}`
+  const day = dateFormat(t.language, DAY_OPTIONS).format(new Date(`${earnings.next}T00:00:00Z`))
+  const estimate = earnings.nextEstimate === undefined ? '' : t('chart.nextEarnings.eps', { eps: earnings.nextEstimate.toFixed(2) })
+  return t(earnings.nextIsEstimate ? 'chart.nextEarnings.estimated' : 'chart.nextEarnings', { day, estimate })
 }

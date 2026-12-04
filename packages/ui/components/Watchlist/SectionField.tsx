@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useState } from 'react'
+import { useT } from '../../i18n/LanguageContext'
 import * as Styles from './styles'
 
 type SectionFieldProps = {
@@ -9,6 +10,7 @@ type SectionFieldProps = {
 }
 
 export const SectionField = ({ label, initial, onCommit, onCancel }: SectionFieldProps) => {
+  const t = useT()
   const [text, setText] = useState(initial)
 
   const handleKey = (event: KeyboardEvent) => {
@@ -24,7 +26,7 @@ export const SectionField = ({ label, initial, onCommit, onCancel }: SectionFiel
     <Styles.SectionInput
       autoFocus
       aria-label={label}
-      placeholder="Section name"
+      placeholder={t('watchlist.sectionName')}
       value={text}
       onChange={(event) => setText(event.target.value)}
       onKeyDown={handleKey}

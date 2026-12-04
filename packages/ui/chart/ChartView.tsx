@@ -8,6 +8,8 @@ import { splitBasis } from '../domain/splits'
 import { useAskToNotify } from '../hooks/useAlerts'
 import { useEarnings } from '../hooks/useEarnings'
 import { useSaveFile } from '../hooks/useSaveFile'
+import { dateFormat } from '../i18n/formats'
+import { useLanguage, useT } from '../i18n/LanguageContext'
 import type { Tool } from '../state/appReducer'
 import { LineToolbar } from './LineToolbar'
 import { RangeBar } from './RangeBar'
@@ -62,8 +64,7 @@ const DEFAULT_SPAN = 150
 
 const READ_ONLY_VIEWS: ViewStore = { get: (key) => sharedViewStore.get(key), set: () => undefined }
 
-const formatFetchedAt = (fetchedAt: string): string =>
-  new Date(fetchedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
+const FETCHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
 export const ChartView = ({
   history,
@@ -87,6 +88,8 @@ export const ChartView = ({
   locked = false,
 }: ChartViewProps) => {
   const theme = useTheme()
+  const t = useT()
+  const language = useLanguage()
   const askToNotify = useAskToNotify()
   const { containerRef, handles, data, rsiPaneTop, macdPaneTop, hover } = useChart({
     history,
@@ -119,6 +122,7 @@ export const ChartView = ({
     levelLook: { ...LEVEL_LOOK, color: theme.chart.levels },
     handleFill: theme.chart.bg,
     priceBasis: splitBasis(history),
+    t,
     locked,
   })
   useVolumeProfile({
@@ -218,7 +222,7 @@ export const ChartView = ({
         indicators={indicators}
         rsiPaneTop={rsiPaneTop}
         macdPaneTop={macdPaneTop}
-        earnings={earnings ? nextEarningsLabel(earnings) : null}
+        earnings={earnings ? nextEarningsLabel(earnings, t) : null}
         dividends={dividends}
         reports={earnings}
         inEuros={inEuros}
@@ -226,15 +230,17 @@ export const ChartView = ({
       <RangeBar onRange={showRange} onGoTo={goTo} />
       {selectedLine && <LineToolbar line={selectedLine} onChange={changeLine} onDelete={deleteSelected} onArm={askToNotify} />}
       {manual && (
-        <Styles.AutoFit type="button" title="Fit the price to the screen again" onClick={fit}>
-          Auto
+        <Styles.AutoFit type="button" title={t('chart.autoFit.title')} onClick={fit}>
+          {t('chart.autoFit')}
         </Styles.AutoFit>
       )}
       {history.source && !history.stale && (
-        <Styles.Notice role="status">{`Data from ${history.source}: Yahoo is not answering`}</Styles.Notice>
+        <Styles.Notice role="status">{t('chart.dataFromBackup', { source: history.source })}</Styles.Notice>
       )}
       {history.stale && (
-        <Styles.Notice role="status">Data from {formatFetchedAt(history.fetchedAt)}: no connection to the source</Styles.Notice>
+        <Styles.Notice role="status">
+          {t('chart.dataStale', { date: dateFormat(language, FETCHED_AT).format(new Date(history.fetchedAt)) })}
+        </Styles.Notice>
       )}
     </Styles.Wrapper>
   )

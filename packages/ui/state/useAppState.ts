@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppState, StateProblem } from '../../shared/types'
 import { type DojiClient, googleReloadNotice, isApiError } from '../api/client'
 import { useDoji } from '../api/DojiContext'
+import type { Message } from '../i18n/message'
 import { type Action, appReducer } from './appReducer'
 import { type SaveLink, type SaveResult, createStateSync } from './stateSync'
 
 // Unsaved: the notice is about a change that was not saved. `drive` is the change of Google Drive it is about.
-type Notice = { text: string; unsaved: boolean; drive?: number }
+type Notice = { message: Message; unsaved: boolean; drive?: number }
 
-type Reason = { text: string; rev: number }
+type Reason = { message: Message; rev: number }
 
 // Settings reloaded because Google Drive changed them: `refused` when a change made here was lost to it, and `live` when
 // it happened in a page already open. `seq` tells one report from the next.
@@ -24,11 +25,11 @@ type StateApi = {
 const SAVE_DELAY_MS = 300
 const CHECK_MS = 5000
 const RETRY_DELAY_MS = 5000
-const SAVE_FAILED: Notice = { text: 'Could not save your changes', unsaved: true }
+const SAVE_FAILED: Notice = { message: { key: 'notice.saveFailed' }, unsaved: true }
 // Told in an open page, which stays usable. Not worded as something to reload: that would lose what is unsaved.
-const UNREADABLE: Notice = { text: 'Nothing is saved: doji cannot read state.json.', unsaved: true }
+const UNREADABLE: Notice = { message: { key: 'notice.unreadable' }, unsaved: true }
 // Told when a save is refused, which reloads the settings.
-const RELOADED: Notice = { text: 'The settings changed in another tab and were reloaded', unsaved: true }
+const RELOADED: Notice = { message: { key: 'notice.reloaded' }, unsaved: true }
 const SEEN_REV_KEY = 'doji.seenRev'
 
 // The last revision this browser showed, so that on opening it can tell what changed while it was not looking.
@@ -120,7 +121,7 @@ export const useAppState = (api?: StateApi) => {
           // That Drive changed the settings is still news when the notice about it is out of date.
           reports += 1
           setDriveReload({ rev: reason.rev, refused, live, seq: reports })
-          if (latest === asked && (refused || asked > hushed)) setNotice({ text: reason.text, unsaved: refused, drive: reason.rev })
+          if (latest === asked && (refused || asked > hushed)) setNotice({ message: reason.message, unsaved: refused, drive: reason.rev })
         })
         .catch(() => undefined)
     }
@@ -260,7 +261,7 @@ export const useAppState = (api?: StateApi) => {
     repair: tools.repair,
     repairing,
     repairFailed,
-    notice: notice?.text ?? null,
+    notice: notice?.message ?? null,
     unsaved: notice?.unsaved ?? false,
     noticeFromDrive: notice?.drive !== undefined,
     driveReload,

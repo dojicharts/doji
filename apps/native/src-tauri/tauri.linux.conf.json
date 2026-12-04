@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "rpm"],
+    "publisher": "dojicharts",
+    "homepage": "https://dojicharts.github.io/",
+    "license": "MIT",
+    "longDescription": "doji abre tus gráficos, listas y alertas en su propia ventana, sin Node ni terminal, y sigue vigilando las alertas con la ventana cerrada."
+  }
+}

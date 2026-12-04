@@ -7,6 +7,7 @@ import { DojiProvider } from '../../api/DojiContext'
 import type { DesktopApi, GoogleApi, GoogleStatus } from '../../api/client'
 import { createHttpClient } from '../../api/httpClient'
 import { useDriveQuestion } from '../../hooks/useDriveQuestion'
+import { useT } from '../../i18n/LanguageContext'
 import { renderWithTheme } from '../../test/render'
 import { declared } from '../../test/styleRules'
 import { themes } from '../../theme/tokens'
@@ -579,10 +580,11 @@ test.each([
 
 // The panel as it stands in the app, beside the notice of the top bar.
 const WithNotice = ({ api }: { api: GoogleApi }) => {
+  const t = useT()
   const drive = useDriveQuestion(1, undefined, api)
   return (
     <>
-      <p data-testid="notice">{drive.notice}</p>
+      <p data-testid="notice">{drive.notice && t(drive.notice.key)}</p>
       <GooglePanel api={api} asking={drive.asking} told={drive.told} />
     </>
   )
@@ -1451,6 +1453,7 @@ test('Should stop waiting and look again when the app hears of the return from G
   const hears = new Set<() => void>()
   const desktop: DesktopApi = {
     startAtLogin: { get: async () => false, set: async () => false },
+    menuTexts: async () => undefined,
     onGoogleReturn: (hear) => {
       hears.add(hear)
       return () => hears.delete(hear)
@@ -1473,4 +1476,20 @@ test('Should stop waiting and look again when the app hears of the return from G
   expect(screen.getByText('ana@example.com')).toBeTruthy()
   expect(screen.queryByText(UNFINISHED)).toBeNull()
   expect(hears.size).toBe(0)
+})
+
+test('Should offer to sign in in Spanish', async () => {
+  const { api } = fakeApi(SIGNED_OUT)
+  renderWithTheme(<GooglePanel api={api} />, { language: 'es' })
+  expect(await screen.findByRole('button', { name: 'Entrar con Google' })).toBeTruthy()
+  expect(screen.getByText(/^Guarda tus ajustes en tu propio Google Drive/)).toBeTruthy()
+})
+
+test('Should compare the copies in Spanish', async () => {
+  const { api } = fakeApi(CHOOSE)
+  renderWithTheme(<GooglePanel api={api} />, { language: 'es' })
+  expect(await screen.findByText('Has entrado como ana@example.com.')).toBeTruthy()
+  expect(screen.getByText('Este ordenador: 3 listas, 41 símbolos, 12 dibujos · 27 nov 2026, 14:05')).toBeTruthy()
+  expect(screen.getByText('Google Drive: 1 lista, 1 símbolo, 1 dibujo')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Conservar los de este ordenador' })).toBeTruthy()
 })

@@ -72,6 +72,7 @@ const testState = (): AppState =>
   normalizeState({
     ...richState(),
     symbol: 'AAPL',
+    language: 'en',
     indicatorAlerts: {},
     lines: { [SYMBOL]: [{ kind: 'hline', id: 'watched', pane: 'price', value: LEVEL, alert: true, text: NOTE }] },
   })

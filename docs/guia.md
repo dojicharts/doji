@@ -2,7 +2,7 @@
 
 Todo lo que hace doji, función por función. Necesitas Node 26 o posterior; para arrancarlo, mira el [README](../README.md).
 
-La interfaz está en inglés: los nombres entre comillas son los que ves en pantalla.
+La interfaz está en inglés y en español, y esta guía está en español: los nombres entre comillas son los de la interfaz en inglés. Cómo cambiar de idioma, en [Idioma](#configuración).
 
 ## Gráfico
 
@@ -135,8 +135,10 @@ La interfaz está en inglés: los nombres entre comillas son los que ves en pant
 
 ## Configuración
 
+- **Idioma:** "Settings" › "Language" elige entre "System" (con el nombre del idioma que da tu sistema), "English" y "Español". Por defecto es el del sistema: si tu navegador o tu sistema piden español (`es`, `es-MX`…) doji sale en español y, con cualquier otro idioma, en inglés. Al elegir uno, cambia todo al momento y sin recargar: los textos, las fechas con los nombres de los meses y de los días, el eje de tiempo del gráfico y, en la app de escritorio, el menú de la barra de menús o de la bandeja. La elección viaja con tu configuración (Google Drive y "Export settings"); con la opción del sistema, cada ordenador sigue el suyo. La página a la que vuelve Google tras entrar sigue la misma elección: con la del sistema, usa el idioma del navegador o de la app.
+  - Siguen en inglés: la frase de una alerta cuando salta (en Telegram, en las notificaciones del navegador y del sistema, en los avisos y en el historial) y los nombres de las alertas de indicador, los menús que macOS pone por defecto a la app de escritorio (Edit, Window…), lo que escribes tú o llega de Yahoo (los nombres de las empresas, las noticias) y el nombre de la lista y de la cinta que doji crea la primera vez. Los números siguen con punto decimal en los dos idiomas.
 - **Configuración:** el menú "Settings" exporta todo (listas, líneas, indicadores, tema y ajustes del gráfico) a un archivo `doji-config-AAAA-MM-DD.json` y lo vuelve a importar. Importar reemplaza la configuración actual entera, por eso pide confirmación.
-  - "Import settings…" también acepta una copia de `data/state.json`. Antes de importar, doji enseña qué trae el archivo y qué hay ahora (listas, símbolos, dibujos, alertas armadas, notas y posiciones), y nombra lo que no puede leer del archivo, que se queda fuera. No importa la copia de `state.json` de un doji más nuevo ("That file comes from a newer doji. Update doji to import it.").
+  - "Import settings…" también acepta una copia de `data/state.json`. Antes de importar, doji enseña qué trae el archivo y qué hay ahora (listas, símbolos, dibujos, alertas armadas, notas y posiciones), y nombra lo que no puede leer del archivo, que se queda fuera. No importa la copia de `state.json` de un doji más nuevo ("That file comes from a newer doji. Update doji to import it."). Un archivo anterior a la función de idioma no trae "Language": al importarlo, el idioma vuelve a "System".
   - **Del doji del repositorio a la app de escritorio:** en la app, "Settings", "Import settings…", elige el `data/state.json` de la carpeta de tu doji, mira qué trae y pulsa "Replace". Las claves de Telegram y de las fuentes de reserva no están en ese archivo (`data/telegram.json` y `data/backup.json`): vuelve a ponerlas en "Settings" de la app.
 - **Guardar archivos en la app de escritorio:** "Export settings", "Export as CSV", "Export for TradingView" y el icono de la cámara del gráfico abren el diálogo de guardar del sistema, en tu carpeta de Descargas y con el nombre ya puesto; el archivo se guarda donde elijas, entero. En el navegador se descargan como siempre.
 - **Abrir doji al iniciar el ordenador:** en la app de escritorio, "Settings" tiene "Open doji when the computer starts": con ella marcada, doji se abre solo al encender el ordenador, sin ventana y vigilando tus alertas, y se enseña con "Open doji" en la barra de menús o la bandeja. Es de cada ordenador: no viaja con tu configuración.
