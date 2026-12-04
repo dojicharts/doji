@@ -100,7 +100,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb rpm desktop-file-utils
 
       - name: Build the installer
         run: npm run build:app -w apps/native -- ${{ matrix.tauri-args }} -- --locked
@@ -179,6 +179,7 @@ jobs:
       - name: Check the Linux installers
         if: runner.os == 'Linux'
         run: |
+          shopt -s nullglob
           bundle=apps/native/src-tauri/target/release/bundle
           fail() {
             echo "::error::$1"
@@ -186,14 +187,14 @@ jobs:
           }
           pick() {
             local found=("$bundle/$1"/*."$2")
-            if [ "${#found[@]}" -ne 1 ] || [ ! -f "${found[0]}" ]; then
+            if [ "${#found[@]}" -ne 1 ]; then
               fail "Expected one .$2 in $bundle/$1 and found ${#found[@]}"
             fi
-            echo "${found[0]}"
+            printf -v "$3" '%s' "${found[0]}"
           }
-          appimage=$(pick appimage AppImage)
-          deb=$(pick deb deb)
-          rpm=$(pick rpm rpm)
+          pick appimage AppImage appimage
+          pick deb deb deb
+          pick rpm rpm rpm
           for file in "$appimage" "$deb" "$rpm"; do
             echo "package: $(basename "$file") ($(stat -c %s "$file") bytes)"
           done
@@ -287,7 +288,7 @@ jobs:
 
           **Windows (10 y 11, 64 bits):** descarga el `-setup.exe` y ábrelo. Se instala solo para tu usuario, sin pedir permisos de administrador, y deja doji en el menú Inicio; si al equipo le falta WebView2, lo descarga e instala. doji no paga la firma de Microsoft, así que la primera vez Windows avisa de que protegió el equipo: pulsa «Más información» y luego «Ejecutar de todas formas».
 
-          **Linux (64 bits):** en Ubuntu, Debian y derivadas, descarga el `.deb` y ábrelo con el instalador de aplicaciones (o `sudo apt install ./` seguido del nombre del archivo); en Fedora, el `.rpm`. Así doji queda entre tus aplicaciones. Si prefieres no instalar nada, descarga el `.AppImage`, márcalo como ejecutable (en sus propiedades, «Permitir ejecutar como programa», o con `chmod +x`) y ábrelo. En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
+          **Linux (Intel o AMD de 64 bits; Ubuntu 22.04 o Debian 12 en adelante, o una Fedora reciente):** en Ubuntu, Debian y derivadas, descarga el `.deb` y ábrelo con el instalador de aplicaciones (o `sudo apt install ./` seguido del nombre del archivo); en Fedora, el `.rpm`. Así doji queda entre tus aplicaciones. Si prefieres no instalar nada, descarga el `.AppImage`, márcalo como ejecutable (en sus propiedades, «Permitir ejecutar como programa», o con `chmod +x`) y ábrelo. En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
           NOTES
 
       - name: Publish the release
