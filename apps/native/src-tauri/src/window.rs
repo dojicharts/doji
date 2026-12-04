@@ -41,7 +41,7 @@ impl AppMenu {
     }
 }
 
-fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -129,6 +129,9 @@ pub fn hide(app: &AppHandle) {
 }
 
 pub fn show(app: &AppHandle) {
+    if crate::closing::leaving(app) {
+        return;
+    }
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(window) = app.get_webview_window("main") {
