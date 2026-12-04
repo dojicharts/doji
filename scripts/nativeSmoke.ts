@@ -2,12 +2,14 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { type Server, type ServerResponse, createServer } from 'node:http'
-import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPE } from '../packages/core/googleClient'
+import chartFixture from '../packages/core/provider/__fixtures__/chart-aapl-split.json'
+import { parseHistory } from '../packages/core/provider/yahoo'
 import { normalizeState } from '../packages/shared/normalizeState'
 import { richState } from '../packages/shared/stateSamples'
 import type { AlertEvent, AppState } from '../packages/shared/types'
@@ -25,7 +27,9 @@ const POLL_MS = 250
 const GOOGLE_RETURN_LIMIT_MS = 20_000
 const GOOGLE_STOP_LIMIT_MS = 3000
 const GOOGLE_SYNC_LIMIT_MS = 20_000
+const SAVE_LIMIT_MS = 10_000
 const FAKE_EMAIL = 'ana@example.com'
+const PNG_SIGNATURE = '89504e470d0a1a0a'
 
 const SYMBOL = 'BTC-USD'
 const LEVEL = 10_000_000
@@ -67,6 +71,7 @@ const long = minutes > 0
 const testState = (): AppState =>
   normalizeState({
     ...richState(),
+    symbol: 'AAPL',
     indicatorAlerts: {},
     lines: { [SYMBOL]: [{ kind: 'hline', id: 'watched', pane: 'price', value: LEVEL, alert: true, text: NOTE }] },
   })
@@ -74,6 +79,10 @@ const testState = (): AppState =>
 const expected = richState().watchlists.length
 const dir = await mkdtemp(join(tmpdir(), 'doji-native-smoke-'))
 await writeFile(join(dir, 'state.json'), JSON.stringify(testState()))
+const savedAt = new Date().toISOString()
+await mkdir(join(dir, 'cache'))
+await writeFile(join(dir, 'cache', 'AAPL.json'), JSON.stringify({ ...parseHistory(chartFixture, savedAt), fullAt: savedAt }))
+const saveDir = await mkdtemp(join(tmpdir(), 'doji-native-saved-'))
 if (long) await writeFile(join(dir, 'telegram.json'), JSON.stringify({ token: TOKEN, bot: 'doji_test_bot', chatId: CHAT }))
 
 const output: string[] = []
@@ -308,6 +317,40 @@ const signInWithGoogle = async (googleApi: string): Promise<void> => {
   fail(`el Drive de prueba no recibió los ajustes en ${GOOGLE_SYNC_LIMIT_MS / 1000} s`)
 }
 
+const saved = async (buttons: string[]): Promise<{ name: string; bytes: Buffer }> => {
+  const mark = output.length
+  for (const label of buttons) {
+    order(`click ${label}`)
+    await sleep(300)
+  }
+  const line = await waitFor((item) => item.startsWith('saved: ') || item.startsWith('save failed: '), 'que la app guardara el archivo', SAVE_LIMIT_MS, mark)
+  const match = /^saved: (.+) \((\d+) bytes\)$/.exec(line)
+  if (!match) fail(`la app no guardó el archivo: ${line}`)
+  const [, name, size] = match
+  const bytes = await readFile(join(saveDir, name))
+  if (bytes.length !== Number(size)) fail(`el archivo ${name} tiene ${bytes.length} bytes y la app dijo ${size}`)
+  return { name, bytes }
+}
+
+const saveExports = async (): Promise<void> => {
+  const config = await saved(['Settings', 'Export settings'])
+  if (!/^doji-config-\d{4}-\d{2}-\d{2}\.json$/.test(config.name)) fail(`nombre de los ajustes inesperado: ${config.name}`)
+  const lists = (JSON.parse(config.bytes.toString('utf8')) as { watchlists?: unknown[] }).watchlists?.length
+  if (lists !== expected) fail(`los ajustes guardados tienen ${lists} listas y debían tener ${expected}`)
+  console.log(`la app guarda los ajustes exportados enteros (${config.bytes.length} bytes)`)
+
+  const csv = await saved(['Watchlists', 'Export as CSV'])
+  if (!csv.name.endsWith('.csv')) fail(`nombre del CSV inesperado: ${csv.name}`)
+  const header = csv.bytes.toString('utf8').split('\n')[0]
+  if (header !== 'Symbol,Name,Exchange,Section') fail(`la primera línea del CSV es «${header}»`)
+  console.log(`la app guarda la lista exportada a CSV entera (${csv.bytes.length} bytes)`)
+
+  const image = await saved(['Save image'])
+  if (!/^doji-AAPL-1D-\d{4}-\d{2}-\d{2}\.png$/.test(image.name)) fail(`nombre de la imagen inesperado: ${image.name}`)
+  if (image.bytes.subarray(0, 8).toString('hex') !== PNG_SIGNATURE || image.bytes.length <= 1000) fail(`la imagen guardada no es un PNG entero (${image.bytes.length} bytes)`)
+  console.log(`la app guarda la imagen del gráfico entera (${image.bytes.length} bytes)`)
+}
+
 const hide = async (): Promise<void> => {
   const mark = output.length
   order('close')
@@ -334,7 +377,7 @@ const hiddenWatch = async (): Promise<string[]> => {
 }
 
 try {
-  const env: Record<string, string> = { ...process.env, DOJI_DATA_DIR: dir, DOJI_TEST_HOOKS: '1' } as Record<string, string>
+  const env: Record<string, string> = { ...process.env, DOJI_DATA_DIR: dir, DOJI_TEST_HOOKS: '1', DOJI_SAVE_DIR: saveDir } as Record<string, string>
   const googleApi = await startGoogle()
   env.DOJI_GOOGLE_API = googleApi
   if (long) env.DOJI_TELEGRAM_API = await startTelegram()
@@ -363,6 +406,8 @@ try {
   console.log('Rust recibe el plan de alertas de la página y vigila una alerta en un símbolo')
 
   await signInWithGoogle(googleApi)
+
+  await saveExports()
 
   await hide()
 
@@ -434,7 +479,7 @@ try {
   if (kept.watchlists?.length !== expected) fail('los ajustes de la carpeta de prueba cambiaron al cerrar')
   console.log('los ajustes siguen enteros tras cerrar')
   if (long) console.log(`resumen de la ventana oculta:\n${table.join('\n')}`)
-  console.log('todo correcto: la app arranca, entra con Google, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
+  console.log('todo correcto: la app arranca, entra con Google, exporta, vigila con la ventana oculta, avisa, usa la carpeta de prueba y cierra guardando')
 } catch (error) {
   console.error(`falló la prueba de la app de escritorio: ${error instanceof Error ? error.message : String(error)}`)
   if (output.length > 0) console.error(`lo que imprimió la app:\n${output.join('\n')}`)
@@ -444,4 +489,5 @@ try {
   await stopChild()
   servers.forEach((server) => server.close())
   await rm(dir, { recursive: true, force: true })
+  await rm(saveDir, { recursive: true, force: true })
 }

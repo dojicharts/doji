@@ -11,12 +11,18 @@ pub enum Order {
     Prices(Vec<(String, f64)>),
     Login(bool),
     SignIn,
+    Click(String),
 }
 
 impl Order {
     pub fn parse(line: &str) -> Option<Order> {
         let mut words = line.split_whitespace();
-        let order = match words.next()? {
+        let first = words.next()?;
+        if first == "click" {
+            let name = words.collect::<Vec<_>>().join(" ");
+            return (!name.is_empty()).then_some(Order::Click(name));
+        }
+        let order = match first {
             "close" => Order::Close,
             "show" => Order::Show,
             "quit" => Order::Quit,
@@ -61,6 +67,9 @@ fn run(app: &AppHandle, order: Order) {
         Order::SignIn => {
             let _ = app.emit_to("main", "doji:test-sign-in", ());
         }
+        Order::Click(name) => {
+            let _ = app.emit_to("main", "doji:test-click", name);
+        }
         Order::Login(on) => match login::set(app, on) {
             Ok(now) => println!("start at login: {}", if now { "on" } else { "off" }),
             Err(error) => println!("start at login failed: {}", error.message()),
@@ -94,6 +103,20 @@ mod tests {
     fn should_parse_the_google_order() {
         assert_eq!(Order::parse("google"), Some(Order::SignIn));
         assert_eq!(Order::parse("google now"), None);
+    }
+
+    #[test]
+    fn should_parse_a_click_on_a_button_by_its_name() {
+        assert_eq!(
+            Order::parse("click Export settings"),
+            Some(Order::Click("Export settings".to_string()))
+        );
+        assert_eq!(
+            Order::parse("  click   Save image "),
+            Some(Order::Click("Save image".to_string()))
+        );
+        assert_eq!(Order::parse("click"), None);
+        assert_eq!(Order::parse("click   "), None);
     }
 
     #[test]

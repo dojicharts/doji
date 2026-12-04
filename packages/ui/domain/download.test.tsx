@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { downloadBlob, downloadText } from './download'
+import { downloadBlob } from './download'
 
 const capture = () => {
   const steps: string[] = []
@@ -42,18 +42,4 @@ test('Should release the file only after the browser has it', () => {
   const { steps } = capture()
   downloadBlob(new Blob(['hola']), 'nota.txt')
   expect(steps).toEqual(['create', 'click', 'revoke blob:doji/1'])
-})
-
-test('Should save text as a JSON file', async () => {
-  const { blobs, links } = capture()
-  downloadText('{"a":1}', 'datos.json')
-  expect(links().map((link) => link.name)).toEqual(['datos.json'])
-  expect(blobs[0].type).toBe('application/json')
-  expect(await blobs[0].text()).toBe('{"a":1}')
-})
-
-test('Should save other text with the type it is given', async () => {
-  const { blobs } = capture()
-  downloadText('Symbol\nAAPL\n', 'lista.csv', 'text/csv')
-  expect(blobs[0].type).toBe('text/csv')
 })

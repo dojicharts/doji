@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- En la app de escritorio, exportar la configuración, exportar una lista y guardar la imagen del gráfico ya funcionan: se abre el diálogo de guardar del sistema, en tu carpeta de Descargas, y el archivo se guarda entero.
 - En la app de escritorio ya puedes entrar con Google: se abre tu navegador, y al terminar doji vuelve delante con tu configuración guardada en tu Google Drive, como en el navegador.
 - La app de escritorio sigue en la barra de menús (Mac) o en la bandeja del sistema (Windows y Linux) al cerrar la ventana y sigue vigilando tus alertas: avisa con una notificación del sistema y por Telegram aunque la ventana esté cerrada.
 - En "Settings", "Open doji when the computer starts" abre la app al encender el ordenador, sin ventana, y abrirla otra vez enseña la que ya estaba en marcha.

@@ -3,8 +3,10 @@ import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import spark from '../core/provider/__fixtures__/spark.json'
+import { todayIso } from '../shared/dates'
 import { type AppState, DEFAULT_STATE, type Drawing, type History, type HorizontalLine } from '../shared/types'
 import { DojiProvider } from './api/DojiContext'
+import type { DojiClient } from './api/client'
 import { App } from './App'
 import { formatPrice } from './chart/format'
 import { leaveFor } from './domain/leaveFor'
@@ -83,9 +85,9 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const connection = await connect(test.doji)
     open.push(connection)
     const kept = async (): Promise<AppState> => JSON.parse((await test.platform.ports.files.readText('state.json')) ?? '')
-    const show = () =>
+    const show = (client: DojiClient = connection.client) =>
       render(
-        <DojiProvider value={connection.client}>
+        <DojiProvider value={client}>
           <App />
         </DojiProvider>,
       )
@@ -461,6 +463,27 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     look()
     expect(await screen.findByText('chart of AAPL · 0 alerts')).toBeTruthy()
     expect(screen.queryByText('Nothing is saved: doji cannot read state.json.')).toBeNull()
+  })
+
+  test('Should give the desktop app the settings and the list to save, when there is one', async () => {
+    const { user, client, kept, show } = await prepare(list('KO', 'PEP'))
+    const saveFile = vi.fn(async (_name: string, _file: Blob) => true)
+    show({ ...client, desktop: { startAtLogin: { get: async () => false, set: async (on) => on }, saveFile } })
+    await screen.findByText('chart of KO · 0 alerts')
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Export settings' }))
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
+    expect(saveFile.mock.calls[0][0]).toBe(`doji-config-${todayIso()}.json`)
+    const { watchlists, symbol } = await kept()
+    const saved = JSON.parse(await saveFile.mock.calls[0][1].text())
+    expect(saved).toMatchObject({ watchlists, symbol })
+    expect(saved).not.toHaveProperty('rev')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Watchlists' }))
+    await user.click(await screen.findByRole('button', { name: 'Export as CSV' }))
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2))
+    expect(saveFile.mock.calls[1][0]).toBe('Mine.csv')
+    expect((await saveFile.mock.calls[1][1].text()).startsWith('Symbol,Name,Exchange,Section')).toBe(true)
   })
 
   test('Should leave doji once the interface is closed', async () => {

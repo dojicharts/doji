@@ -32,7 +32,6 @@ import { UnreadableState } from './components/UnreadableState'
 import { Watchlist } from './components/Watchlist'
 import { earningsDay } from './domain/companyProfile'
 import { configFileName, serializeConfig, summaryOfConfig } from './domain/configFile'
-import { downloadText } from './domain/download'
 import { listFile } from './domain/listFiles'
 import { calendarItems, earningsSoon } from './domain/earningsCalendar'
 import { freshQuotes } from './domain/liveBar'
@@ -63,6 +62,7 @@ import { useLivePrice } from './hooks/useLivePrice'
 import { usePrefetchHistories } from './hooks/usePrefetchHistories'
 import { useQuotes } from './hooks/useQuotes'
 import { useListImport } from './hooks/useListImport'
+import { useSaveFile } from './hooks/useSaveFile'
 import { useReplay } from './hooks/useReplay'
 import { useShortcuts } from './hooks/useShortcuts'
 import { type Action, type Tool, activeWatchlist } from './state/appReducer'
@@ -111,6 +111,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const [companyOpen, setCompanyOpen] = useState(false)
   const [newsOpen, setNewsOpen] = useState(false)
   const screenshotRef = useRef<(() => void) | null>(null)
+  const { saveText } = useSaveFile()
   const { status, history, errorCode, retry } = useHistory(state.symbol)
   const list = activeWatchlist(state)
   const listSymbols = symbolsOf(list.items).map((item) => item.symbol)
@@ -290,7 +291,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           onOpenCalendar={() => setCalendarOpen(true)}
           onReplay={replay.status === 'off' ? replayer.start : replayer.exit}
           replaying={replay.status !== 'off'}
-          onExportConfig={() => downloadText(serializeConfig(state), configFileName(todayIso()))}
+          onExportConfig={() => saveText(serializeConfig(state), configFileName(todayIso()))}
           configNow={configNow}
           onImportConfig={(config) => {
             forgetDrawings()
@@ -415,7 +416,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
                 onImport={(file) => void listImport.start(file)}
                 onExport={(format) => {
                   const exported = listFile(list, format)
-                  downloadText(exported.text, exported.name, exported.type)
+                  saveText(exported.text, exported.name, exported.type)
                 }}
               />
             }
