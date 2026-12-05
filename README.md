@@ -69,7 +69,7 @@ Si entras con Google ("Sign in", al final de la barra de arriba, o en "Settings"
 
 De los endpoints públicos de Yahoo Finance. No es una API oficial: puede cambiar o fallar sin aviso. Las bolsas europeas llegan con 15 minutos de retraso.
 
-Si Yahoo deja de responder, doji enseña el último histórico guardado. Si además pones claves gratuitas en "Settings", "Backup data", pide ahí lo que puede hasta que Yahoo vuelva: los históricos diarios a Twelve Data o a Alpha Vantage, y el último precio de las acciones de EE. UU. a Finnhub (no para las alertas). Qué cubre cada una y sus límites, en la [guía](docs/guia.md#configuración).
+Si Yahoo deja de responder, doji enseña el último histórico guardado y lo avisa en la barra de arriba. Si además pones claves gratuitas en "Settings", "Backup data", pide ahí lo que puede hasta que Yahoo vuelva: los históricos diarios a Twelve Data o a Alpha Vantage, y el último precio de las acciones de EE. UU. a Finnhub (no para las alertas). Qué cubre cada una y sus límites, en la [guía](docs/guia.md#configuración).
 
 ## Desarrollo
 

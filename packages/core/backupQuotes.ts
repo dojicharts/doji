@@ -2,7 +2,10 @@ import type { Quote } from '../shared/types'
 import type { QuoteSource } from './provider/backupSource'
 import { isProviderError } from './provider/yahoo'
 
-export type BackupQuotes = { serve: (symbols: string[], primary: (symbols: string[]) => Promise<Quote[]>) => Promise<Quote[]> }
+export type BackupQuotes = {
+  serve: (symbols: string[], primary: (symbols: string[]) => Promise<Quote[]>) => Promise<Quote[]>
+  failing: () => boolean
+}
 
 type Known = { askedAt: number; quote: Quote | null; quotedAt: number }
 
@@ -79,5 +82,7 @@ export const createBackupQuotes = (deps: { source: QuoteSource; now: () => Date 
     return found
   }
 
-  return { serve }
+  const failing = (): boolean => failures >= FAILURES_BEFORE_BACKUP
+
+  return { serve, failing }
 }

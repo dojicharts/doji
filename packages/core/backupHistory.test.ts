@@ -85,6 +85,29 @@ test('Should turn to the backup after three failures of Yahoo in a row', async (
   expect(asked).toEqual(['Twelve Data AAPL'])
 })
 
+test('Should say Yahoo is failing from its third failure in a row, and not for a symbol Yahoo does not know', async () => {
+  const { served } = setup()
+  const unknown = async (): Promise<History> => {
+    throw providerError('not_found', 'unknown')
+  }
+  expect(served.failing()).toBe(false)
+  await served.serve('SPY', down).catch(() => undefined)
+  await served.serve('SPY', down).catch(() => undefined)
+  await served.serve('NOPE', unknown).catch(() => undefined)
+  expect(served.failing()).toBe(false)
+  await served.serve('SPY', down).catch(() => undefined)
+  expect(served.failing()).toBe(true)
+})
+
+test('Should stop saying Yahoo is failing at its first good answer', async () => {
+  const { served } = setup()
+  await twiceDown(served)
+  await served.serve('SPY', down).catch(() => undefined)
+  expect(served.failing()).toBe(true)
+  await served.serve('SPY', async () => historyOf())
+  expect(served.failing()).toBe(false)
+})
+
 test('Should go back to Yahoo once it answers again', async () => {
   const { served, asked } = setup()
   await served.serve('AAPL', stale)

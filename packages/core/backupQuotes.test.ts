@@ -41,7 +41,7 @@ const setup = () => {
   const twiceDown = async () => {
     for (let attempt = 0; attempt < 2; attempt += 1) await down('AAPL').catch(() => undefined)
   }
-  return { down, up, twiceDown, asked, backup, advance: (ms: number) => (clock.ms += ms) }
+  return { served, down, up, twiceDown, asked, backup, advance: (ms: number) => (clock.ms += ms) }
 }
 
 const symbolsFrom = (first: number, count: number): string[] => Array.from({ length: count }, (_, index) => `S${first + index}`)
@@ -57,6 +57,29 @@ test('Should turn to the backup on the third failure of Yahoo in a row', async (
   for (let attempt = 0; attempt < 2; attempt += 1) await expect(down('AAPL')).rejects.toThrow('Yahoo is down')
   expect(asked).toEqual([])
   expect(await down('AAPL')).toEqual([backedUp('AAPL', 100)])
+})
+
+test('Should say Yahoo is failing from its third failure in a row, and not for a symbol Yahoo does not know', async () => {
+  const { served, down } = setup()
+  const unknown = async (): Promise<Quote[]> => {
+    throw providerError('not_found', 'unknown')
+  }
+  expect(served.failing()).toBe(false)
+  await down('AAPL').catch(() => undefined)
+  await down('AAPL').catch(() => undefined)
+  await served.serve(['NOPE'], unknown).catch(() => undefined)
+  expect(served.failing()).toBe(false)
+  await down('AAPL').catch(() => undefined)
+  expect(served.failing()).toBe(true)
+})
+
+test('Should stop saying Yahoo is failing at its first good answer', async () => {
+  const { served, twiceDown, down, up } = setup()
+  await twiceDown()
+  await down('AAPL').catch(() => undefined)
+  expect(served.failing()).toBe(true)
+  await up('AAPL')
+  expect(served.failing()).toBe(false)
 })
 
 test('Should go back to Yahoo as soon as it answers, and count its failures again from the start', async () => {

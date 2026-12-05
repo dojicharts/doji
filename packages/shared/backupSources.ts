@@ -2,6 +2,8 @@ export type BackupSourceId = 'twelveData' | 'alphaVantage' | 'finnhub'
 
 export type BackupSource = { id: BackupSourceId; name: string }
 
+export type YahooStatus = { answering: boolean; backup: boolean }
+
 export type BackupStatus = { sources: (BackupSource & { configured: boolean })[] }
 
 export const BACKUP_NAMES: Record<BackupSourceId, string> = {

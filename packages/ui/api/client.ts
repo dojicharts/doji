@@ -1,5 +1,5 @@
 // What the interface asks of doji. It does not know who answers: each implementation is a connection to a doji.
-import type { BackupSourceId, BackupStatus } from '../../shared/backupSources'
+import type { BackupSourceId, BackupStatus, YahooStatus } from '../../shared/backupSources'
 import { MAX_METRICS_SYMBOLS } from '../../shared/limits'
 import { type CalendarAnswer, askInBatches } from '../../shared/earningsCalendarBatches'
 import { changesSinceAny } from '../../shared/stateChanges'
@@ -140,6 +140,7 @@ export type DojiClient = {
   getEarnings: (symbol: string) => Promise<Earnings>
   getEarningsCalendar: (symbols: string[]) => Promise<EarningsCalendarAnswer>
   getWatchMetrics: (symbols: string[], withLevel: boolean, everyList?: boolean) => Promise<WatchMetricsAnswer>
+  getYahooStatus: () => Promise<YahooStatus>
   telegram: TelegramApi
   backup: BackupApi
   google: GoogleApi
@@ -218,6 +219,7 @@ export const createDojiClient = (connection: Connection): DojiClient => {
     getEarnings: (symbol) => get(`/api/earnings?symbol=${encodeURIComponent(symbol)}`),
     getEarningsCalendar: (symbols) =>
       askInBatches(symbols, (batch) => get(`/api/earnings/calendar?symbols=${batch.map(encodeURIComponent).join(',')}`)),
+    getYahooStatus: () => get('/api/yahoo'),
     getWatchMetrics: async (symbols, withLevel, everyList = false) => {
       const batches = Array.from({ length: Math.ceil(symbols.length / MAX_METRICS_SYMBOLS) }, (_, index) =>
         symbols.slice(index * MAX_METRICS_SYMBOLS, (index + 1) * MAX_METRICS_SYMBOLS),

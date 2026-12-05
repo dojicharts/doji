@@ -1,4 +1,4 @@
-import type { BackupSourceId } from '../shared/backupSources'
+import type { BackupSourceId, YahooStatus } from '../shared/backupSources'
 import { resolveLanguage } from '../shared/i18n/languages'
 import { tradesOnWeekends } from '../shared/indicatorAlerts'
 import { type AlertBus, createAlertBus } from './alertBus'
@@ -136,6 +136,15 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
 
   const quotes = createQuoteCache({ fetch: (symbols) => backupQuotes.serve(symbols, provider.quotes), now: today })
 
+  const yahooStatus = async (): Promise<YahooStatus> => {
+    const charts = backupHistory.failing()
+    const prices = backupQuotes.failing()
+    if (!charts && !prices) return { answering: true, backup: false }
+    const keys = (await backupKeys.status()).sources
+    const has = (id: BackupSourceId) => keys.some((source) => source.id === id && source.configured)
+    return { answering: false, backup: (charts && (has('twelveData') || has('alphaVantage'))) || (prices && has('finnhub')) }
+  }
+
   const stateStore = createStateStore(files, today)
 
   const telegram = createTelegram({
@@ -249,6 +258,7 @@ export const createDoji = (ports: Ports, options: DojiOptions): Doji => {
     news: createNewsCache({ fetchNews: provider.news, now: today }),
     backupKeys,
     backup: backupHistory,
+    yahoo: yahooStatus,
     ...(options.testHooks
       ? {
           testYahoo: (outage: { down: boolean; quotesDown: boolean }) => {

@@ -187,6 +187,39 @@ test("Should serve the last price of Finnhub while Yahoo's quotes keep failing, 
   expect(asked).toHaveLength(2)
 })
 
+test('Should tell whether Yahoo answers and whether a backup takes over', async () => {
+  const { ask } = makeDoji(
+    { testHooks: true },
+    { answer: (url) => (url.startsWith('https://twelve.test/') ? answerOf({ status: 'ok', values: [] }) : answerOf(chart)) },
+  )
+  const status = async () => ((await ask('GET', '/api/yahoo')) as { body: unknown }).body
+  const history = () => ask('GET', '/api/history?symbol=AAPL')
+  expect(await status()).toEqual({ answering: true, backup: false })
+  await ask('PUT', '/api/test/yahoo', { down: true })
+  await history()
+  await history()
+  expect(await status()).toEqual({ answering: true, backup: false })
+  await history()
+  expect(await status()).toEqual({ answering: false, backup: false })
+  await ask('PUT', '/api/backup', { source: 'twelveData', key: 'k'.repeat(32) })
+  expect(await status()).toEqual({ answering: false, backup: true })
+  await ask('PUT', '/api/test/yahoo', { down: false })
+  await history()
+  expect(await status()).toEqual({ answering: true, backup: false })
+})
+
+test('Should count a backup for what is failing: the prices have Finnhub and the histories the other two', async () => {
+  const { ask } = makeDoji({ testHooks: true }, { answer: () => answerOf({}, 404) })
+  const status = async () => ((await ask('GET', '/api/yahoo')) as { body: unknown }).body
+  await ask('PUT', '/api/test/yahoo', { quotesDown: true })
+  for (let attempt = 0; attempt < 3; attempt += 1) await ask('GET', '/api/quotes?symbols=AAPL')
+  expect(await status()).toEqual({ answering: false, backup: false })
+  await ask('PUT', '/api/backup', { source: 'twelveData', key: 'k'.repeat(32) })
+  expect(await status()).toEqual({ answering: false, backup: false })
+  await ask('PUT', '/api/backup', { source: 'finnhub', key: 'k'.repeat(32) })
+  expect(await status()).toEqual({ answering: false, backup: true })
+})
+
 test("Should tell how old a history of the watchlist is by the platform's clock", async () => {
   const { ask, advance, asked } = makeDoji({}, { now: Date.parse('2030-01-01T12:00:00Z'), answer: () => answerOf(chart) })
   const metrics = () => ask('GET', '/api/watchlist/metrics?symbols=AAPL')

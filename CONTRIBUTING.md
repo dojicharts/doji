@@ -79,6 +79,8 @@ Cualquier otro cambio en `main` no crea etiqueta ni publica nada: solo lo hace s
 
 `npm test` falla si los números no coinciden.
 
+Si algo falla para todos a la vez (por ejemplo, Yahoo cambia su acceso y doji enseña «Yahoo is not answering» a todo el mundo), el arreglo sale el mismo día: su pull request (`fix: …`; lo que habla con Yahoo está en `packages/core/provider/`) y, en cuanto entra, `npm run release -- patch`. Al fusionarse el pull request de versión que abre, se publica: las apps instaladas encuentran la versión un minuto después de abrirse, o en seis horas si ya estaban abiertas. El doji del repositorio se actualiza con `git pull`.
+
 Para probar la publicación sin publicar de verdad, sube a mano una etiqueta con sufijo (`git tag v0.4.0-prueba <commit>` y `git push origin v0.4.0-prueba`): sale como prerelease, que ni las apps ni la web ven. Bórrala después con `gh release delete v0.4.0-prueba --cleanup-tag --yes`.
 
 Si la ejecución de `main` falló, se arregla con «Re-run failed jobs» (o «Re-run all jobs», que reutiliza la etiqueta ya creada). Subir a mano la etiqueta de una versión (`git tag v0.4.0 <commit>` y `git push origin v0.4.0`) también publica, pero solo si la ejecución de `main` no llegó a crearla: no la subas a mano nada más fusionar, porque esa ejecución ya la crea y publica.

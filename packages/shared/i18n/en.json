@@ -2,6 +2,8 @@
   "app.loadFailed": "Could not open doji. Is the server running?",
   "app.retry": "Retry",
   "app.fxFailed": "Could not load the euro exchange rate, so the chart shows the symbol currency",
+  "app.yahooDown.backup": "Yahoo is not answering; using backup data",
+  "app.yahooDown.saved": "Yahoo is not answering; showing the last saved data",
   "app.secondChartTimeframe": "Second chart timeframe",
   "counts.list.one": "{count} list",
   "counts.list.other": "{count} lists",

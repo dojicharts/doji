@@ -63,6 +63,7 @@ import { useFxBars } from './hooks/useFxBars'
 import { useNews } from './hooks/useNews'
 import { useEarningsCalendar } from './hooks/useEarningsCalendar'
 import { useWatchMetrics } from './hooks/useWatchMetrics'
+import { useYahooStatus } from './hooks/useYahooStatus'
 import { useHistory } from './hooks/useHistory'
 import { useLivePrice } from './hooks/useLivePrice'
 import { usePrefetchHistories } from './hooks/usePrefetchHistories'
@@ -223,6 +224,8 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const fxRates = useFxBars(fx?.pair ?? null)
   const fxBars = fxRates.bars
   const fxNotice: Message | null = fx && fxRates.failed ? { key: 'app.fxFailed' } : null
+  const yahoo = useYahooStatus()
+  const yahooNotice: Message | null = yahoo && !yahoo.answering ? { key: yahoo.backup ? 'app.yahooDown.backup' : 'app.yahooDown.saved' } : null
   const viewed = useMemo(() => (history && fx && fxBars ? convertHistory(history, fxBars, fx.factor) : history), [history, fx?.pair, fx?.factor, fxBars])
   const inEuros = viewed !== history
   const viewCurrency = inEuros ? 'EUR' : 'original'
@@ -283,7 +286,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           theme={state.theme}
           language={state.language}
           indicators={state.indicators}
-          notice={said(t, shownNotice(saidByAccount ? null : notice, saidByAccount ? false : unsaved, barShowsDrive ? null : drive.notice, fxNotice))}
+          notice={said(t, shownNotice(saidByAccount ? null : notice, saidByAccount ? false : unsaved, barShowsDrive ? null : drive.notice, yahooNotice ?? fxNotice))}
           drive={{ status: drive.status, news: driveNews.news, onSeen: newsSeen }}
           accountHidden={account.hidden}
           onAccountHidden={account.setHidden}
