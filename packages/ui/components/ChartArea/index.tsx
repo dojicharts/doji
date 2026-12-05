@@ -1,6 +1,6 @@
 import { type RefObject, useState } from 'react'
 import { displaySymbol } from '../../../shared/symbols'
-import type { ChartSettings, Drawing, DrawingKind, History, Indicators, LineLook, Timeframe, Holding } from '../../../shared/types'
+import type { ChartSettings, Drawing, DrawingKind, History, Indicators, LineLook, ScaleMode, Timeframe, Holding } from '../../../shared/types'
 import { ChartView } from '../../chart/ChartView'
 import type { LivePrice } from '../../domain/liveBar'
 import { useT } from '../../i18n/LanguageContext'
@@ -26,6 +26,7 @@ type ChartAreaProps = {
   looks: Partial<Record<DrawingKind, LineLook>>
   onLook: (kind: DrawingKind, look: LineLook) => void
   onToolDone: () => void
+  onScale?: (scale: ScaleMode) => void
   onRetry: () => void
   holding?: Holding
   currency?: string
@@ -58,6 +59,7 @@ export const ChartArea = ({
   looks,
   onLook,
   onToolDone,
+  onScale,
   onRetry,
   holding,
   currency,
@@ -106,6 +108,7 @@ export const ChartArea = ({
         looks={looks}
         onLook={loading ? ignore : onLook}
         onToolDone={loading ? ignore : onToolDone}
+        onScale={onScale}
         holding={loading ? undefined : holding}
         currency={currency}
         inEuros={inEuros}

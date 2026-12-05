@@ -22,7 +22,7 @@ export const PROFILE_MAX_ROWS = 100
 export const LEVELS_MAX_PER_SIDE = 5
 export const GAP_MIN_PERCENT = 0.1
 export const GAP_MAX_PERCENT = 20
-export const SMA_COLORS = [
+export const PALETTE = [
   '#FF9800',
   '#2962FF',
   '#9C27B0',

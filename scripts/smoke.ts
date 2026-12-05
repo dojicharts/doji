@@ -280,6 +280,11 @@ const pickTool = async (name: string): Promise<void> => {
   await page.getByRole('menuitem', { name, exact: true }).click()
 }
 
+const chooseChartType = async (name: string): Promise<void> => {
+  await button('Chart type').click()
+  await page.getByRole('menuitemradio', { name, exact: true }).click()
+}
+
 const row = (symbol: string) => page.getByRole('listitem').getByRole('button', { name: new RegExp(`^${symbol}\\b`) })
 
 const drawLine = async (box: Box, from: [number, number], to: [number, number]): Promise<void> => {
@@ -780,6 +785,7 @@ await step('cambia color, grosor y extensión de la línea', async () => {
   const { price } = await panes()
   const middle = at(price, 0.45, 0.4)
   await page.mouse.click(middle[0] + 60, middle[1] + 40)
+  await button('Line color').click()
   await button('Color #F23645').click()
   await button('Line style').click()
   await button('Width 4').click()
@@ -788,7 +794,9 @@ await step('cambia color, grosor y extensión de la línea', async () => {
   check(line.color === '#F23645' && line.width === 4 && line.extendRight, 'el estilo no se guardó')
   const remembered = async () => JSON.stringify((await savedState()).lineLooks.trend)
   check((await remembered()) === JSON.stringify({ color: '#F23645', width: 4 }), 'no se recordó el aspecto de la línea de tendencia')
+  await button('Line color').click()
   await button('Color #2962FF').click()
+  await button('Line style').click()
   await button('Width 2').click()
   check((await remembered()) === JSON.stringify({ color: '#2962FF', width: 2 }), 'no se recordó el aspecto de vuelta')
 })
@@ -951,6 +959,7 @@ await step('una línea horizontal se deja blanca, fina, discontinua, tenue y sin
   await page.mouse.click(price.x + price.width * 0.4, y)
   await page.mouse.click(price.x + price.width * 0.15, y)
   await page.getByRole('toolbar', { name: 'Selected line' }).waitFor({ timeout: 2000 })
+  await button('Line color').click()
   await button('Color #FFFFFF').click()
   await button('Line style').click()
   await button('Width 1').click()
@@ -996,6 +1005,7 @@ await step('una línea nueva sale con el último aspecto que se dio a una de su 
   )
   await page.mouse.click(price.x + price.width * 0.15, y)
   await page.getByRole('toolbar', { name: 'Selected line' }).waitFor({ timeout: 2000 })
+  await button('Line color').click()
   await button('Color #2962FF').click()
   await button('Line style').click()
   await button('Width 2').click()
@@ -2439,11 +2449,11 @@ await step('cambia el color y el grosor de una media', async () => {
 })
 
 await step('cambia el tipo de gráfico, la escala y el cursor', async () => {
-  await button('Chart').click()
   for (const type of ['Bars', 'Line', 'Area', 'Baseline']) {
-    await page.getByRole('radio', { name: type, exact: true }).click()
+    await chooseChartType(type)
     await page.waitForTimeout(250)
   }
+  await button('Chart').click()
   await page.getByRole('radio', { name: 'Logarithmic' }).click()
   await page.getByRole('radio', { name: 'Magnet to OHLC' }).click()
   await page.keyboard.press('Escape')
@@ -2462,13 +2472,63 @@ await step('las líneas se pueden dibujar sobre otro tipo de gráfico', async ()
 })
 
 await step('vuelve a velas y escala normal', async () => {
+  await chooseChartType('Candles')
   await button('Chart').click()
-  await page.getByRole('radio', { name: 'Candles' }).click()
   await page.getByRole('radio', { name: 'Normal' }).click()
   await page.getByRole('radio', { name: 'Free' }).click()
   await page.keyboard.press('Escape')
   const saved = (await savedState()).chart
   check(saved.type === 'candles' && saved.scale === 'normal' && saved.cursor === 'normal', 'no volvió a los ajustes iniciales')
+})
+
+await step('la escala en porcentaje y la logarítmica se activan junto al eje de precios', async () => {
+  const toggle = (name: string) => button(name).first()
+  const pressed = async (name: string) => (await toggle(name).getAttribute('aria-pressed')) === 'true'
+  await toggle('Logarithmic scale').click()
+  check((await savedState()).chart.scale === 'log', 'el botón «log» no cambió la escala')
+  check((await pressed('Logarithmic scale')) && !(await pressed('Percent scale')), '«log» no quedó como el único activo')
+  await toggle('Percent scale').click()
+  check((await savedState()).chart.scale === 'percent', 'el botón «%» no cambió la escala')
+  check((await pressed('Percent scale')) && !(await pressed('Logarithmic scale')), '«%» no sustituyó a «log»')
+  await button('Chart').click()
+  check(await page.getByRole('radio', { name: 'Percent', exact: true }).isChecked(), 'el menú "Chart" no sigue al botón «%»')
+  await page.keyboard.press('Escape')
+  await toggle('Percent scale').click()
+  check((await savedState()).chart.scale === 'normal', 'un segundo clic en «%» no volvió a la escala normal')
+  check(!(await pressed('Percent scale')), '«%» sigue activo')
+})
+
+await step('los menús de la barra se usan con el teclado y no cambian de ancho', async () => {
+  const symbolBefore = (await savedState()).symbol
+  await button('Chart').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.getByRole('radio', { name: 'Normal', exact: true }).waitFor({ timeout: 3000 })
+  const inside = (role: 'radio' | 'checkbox', name: string) =>
+    page.getByRole(role, { name, exact: true }).evaluate((element) => element === document.activeElement)
+  check(await inside('radio', 'Normal'), 'el teclado no está en la escala "Normal"')
+  await page.keyboard.press('ArrowDown')
+  check(await inside('checkbox', 'Invert scale'), 'la flecha abajo no llegó a "Invert scale"')
+  await page.keyboard.press('Escape')
+  await focusedOn('Chart')
+  check((await button('Chart').getAttribute('aria-expanded')) === 'false', 'el menú "Chart" sigue abierto')
+  await button('Chart type').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.getByRole('menuitemradio', { name: 'Candles', exact: true }).waitFor({ timeout: 3000 })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  await focusedOn('Chart type')
+  await page.waitForTimeout(1500)
+  check((await savedState()).symbol === symbolBefore, 'las flechas de los menús cambiaron la acción de la lista')
+  for (const [name, popup] of [['Chart type', 'menu'], ['Indicators', 'dialog'], ['Chart', 'dialog'], ['Settings', 'dialog'], ['Theme', 'menu']]) {
+    check((await button(name).getAttribute('aria-haspopup')) === popup, `«${name}» no avisa de que abre un menú`)
+  }
+  await button('Indicators').click()
+  const menu = page.getByRole('dialog', { name: 'Indicators' })
+  const width = async () => (await menu.boundingBox())?.width ?? 0
+  const closed = await width()
+  await button('Style of average 1').click()
+  check(Math.abs((await width()) - closed) < 0.5, `Indicators cambia de ancho al abrir la paleta: ${closed} → ${await width()}`)
+  await page.keyboard.press('Escape')
 })
 
 await step('crea una lista nueva', async () => {
@@ -3268,15 +3328,11 @@ await step('el tema doji pinta velas y rellenos con sus colores y se recuerda al
   check(near(await chartPixel(price), [21, 20, 18]), `el gráfico no recuperó el fondo de doji: ${await chartPixel(price)}`)
   check(await hasColor(price, [60, 198, 138]), 'no hay velas alcistas con el verde de doji')
   check(await hasColor(price, [242, 92, 105], EXACT_TOLERANCE), 'no hay velas bajistas con el rojo de doji')
-  await button('Chart').click()
-  await page.getByRole('radio', { name: 'Area', exact: true }).click()
-  await page.keyboard.press('Escape')
+  await chooseChartType('Area')
   await page.mouse.move(700, 10)
   await page.waitForTimeout(500)
   check(await hasColor(price, [124, 92, 255]), 'la línea del gráfico de área no usa el violeta de doji')
-  await button('Chart').click()
-  await page.getByRole('radio', { name: 'Candles', exact: true }).click()
-  await page.keyboard.press('Escape')
+  await chooseChartType('Candles')
   check((await savedState()).chart.type === 'candles', 'no volvió a velas')
 })
 

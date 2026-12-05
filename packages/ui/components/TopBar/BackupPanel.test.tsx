@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../../shared/backupSources'
 import type { BackupApi } from '../../api/client'
 import { renderWithTheme } from '../../test/render'
+import { declared } from '../../test/styleRules'
 import { BackupPanel } from './BackupPanel'
 
 const fakeApi = (...configured: BackupSourceId[]): BackupApi & { saved: [BackupSourceId, string][] } => {
@@ -175,4 +176,11 @@ test('Should leave the keyboard where it was moved to while a key was being save
   finish()
   await screen.findByRole('button', { name: 'Remove Alpha Vantage key' })
   expect(document.activeElement).toBe(elsewhere)
+})
+
+test('Should offer Save key as the primary button', async () => {
+  renderWithTheme(<BackupPanel api={fakeApi()} />)
+  const save = await screen.findByRole('button', { name: 'Save Finnhub key' })
+  expect(declared(save, 'background')).toBe('rgb(41, 98, 255)')
+  expect(declared(save, 'color')).toBe('rgb(255, 255, 255)')
 })

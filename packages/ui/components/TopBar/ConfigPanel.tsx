@@ -2,6 +2,7 @@ import { type ChangeEvent, useCallback, useId, useRef, useState } from 'react'
 import type { AppState } from '../../../shared/types'
 import { type ConfigSummary, configSummaryText, readConfig, summaryOfConfig } from '../../domain/configFile'
 import { useT } from '../../i18n/LanguageContext'
+import { SecondaryButton } from '../../styles'
 import * as Styles from './styles'
 
 type ConfigPanelProps = {
@@ -101,9 +102,9 @@ export const ConfigPanel = ({ onExport, onImport, now }: ConfigPanelProps) => {
             <Styles.TextButton type="button" $danger onClick={handleConfirm}>
               {t('config.replace')}
             </Styles.TextButton>
-            <Styles.TextButton type="button" onClick={() => setStep(IDLE)}>
+            <SecondaryButton $compact type="button" onClick={() => setStep(IDLE)}>
               {t('config.cancel')}
-            </Styles.TextButton>
+            </SecondaryButton>
           </Styles.WrappingActions>
         </Styles.ConfirmBox>
       )}

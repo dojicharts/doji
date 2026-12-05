@@ -4,7 +4,7 @@ import { todayIso } from '../shared/dates'
 import { type Language, pickLanguage, resolveLanguage } from '../shared/i18n/languages'
 import { translator } from '../shared/i18n/translate'
 import { symbolsOf } from '../shared/listItems'
-import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, LineLook, SavedFilter, SymbolInfo } from '../shared/types'
+import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, LineLook, SavedFilter, ScaleMode, SymbolInfo } from '../shared/types'
 import type { GoogleStatus } from './api/client'
 import { useDoji } from './api/DojiContext'
 import { ChartArea } from './components/ChartArea'
@@ -252,6 +252,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
     looks: state.lineLooks,
     onLook: (kind: DrawingKind, look: LineLook) => dispatch({ type: 'rememberLook', kind, look }),
     onToolDone: () => setTool('cursor'),
+    onScale: (scale: ScaleMode) => dispatch({ type: 'setChart', chart: { ...state.chart, scale } }),
     onRetry: retry,
     holding: inEuros ? undefined : state.holdings[state.symbol],
     currency: quotes[state.symbol]?.currency,

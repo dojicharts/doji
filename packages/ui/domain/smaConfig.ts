@@ -1,6 +1,6 @@
 import {
   MAX_SMAS,
-  SMA_COLORS,
+  PALETTE,
   SMA_MAX_LENGTH,
   SMA_MAX_WIDTH,
   SMA_MIN_LENGTH,
@@ -21,6 +21,6 @@ export const clampSmaWidth = (width: number): number => clamp(width, SMA_MIN_WID
 export const addSma = (list: SmaConfig[], newId: () => string): SmaConfig[] => {
   if (list.length >= MAX_SMAS) return list
   const length = USUAL_LENGTHS.find((usual) => !list.some((item) => item.length === usual)) ?? USUAL_LENGTHS[0]
-  const color = SMA_COLORS.find((option) => !list.some((item) => item.color === option)) ?? SMA_COLORS[0]
+  const color = PALETTE.find((option) => !list.some((item) => item.color === option)) ?? PALETTE[0]
   return [...list, { id: newId(), length, color, width: SMA_MIN_WIDTH }]
 }

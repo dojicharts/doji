@@ -1,4 +1,5 @@
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
+import { RADIUS, SPACE, font } from './theme/tokens'
 
 type LayoutProps = { $listWidth: number; $list?: boolean }
 
@@ -89,21 +90,38 @@ export const MessageText = styled.p<{ $danger?: boolean }>`
   color: ${(props) => (props.$danger ? props.theme.ui.down : 'inherit')};
 `
 
-export const ActionButton = styled.button`
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 6px;
-  background: ${(props) => props.theme.ui.accent};
-  color: ${(props) => props.theme.ui.onAccent};
+const buttonMetrics = css<{ $compact?: boolean }>`
+  height: ${(props) => (props.$compact ? 28 : 32)}px;
+  padding: 0 ${(props) => (props.$compact ? SPACE.md : SPACE.lg)}px;
+  border-radius: ${RADIUS.md}px;
+  ${font('body')}
 
   /* The ring has the button's own colour: inside it, nobody would see it. */
   &:focus-visible {
     outline-offset: 2px;
   }
 
-  &[aria-disabled='true'] {
+  &[aria-disabled='true'],
+  &:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+`
+
+export const ActionButton = styled.button<{ $compact?: boolean }>`
+  background: ${(props) => props.theme.ui.accent};
+  color: ${(props) => props.theme.ui.onAccent};
+  ${buttonMetrics}
+`
+
+export const SecondaryButton = styled.button<{ $compact?: boolean }>`
+  border: 1px solid ${(props) => props.theme.ui.border};
+  background: transparent;
+  color: ${(props) => props.theme.ui.text};
+  ${buttonMetrics}
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background: ${(props) => props.theme.ui.hover};
   }
 `
 

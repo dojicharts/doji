@@ -1,4 +1,5 @@
 import { createGlobalStyle } from 'styled-components'
+import { font } from './tokens'
 
 export const GlobalStyle = createGlobalStyle`
   *, *::before, *::after {
@@ -14,7 +15,7 @@ export const GlobalStyle = createGlobalStyle`
     background: ${(props) => props.theme.ui.bg};
     color: ${(props) => props.theme.ui.text};
     font-family: ${(props) => props.theme.ui.font};
-    font-size: 13px;
+    ${font('body')}
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
@@ -29,6 +30,10 @@ export const GlobalStyle = createGlobalStyle`
     border: none;
     padding: 0;
     cursor: pointer;
+  }
+
+  input[type='checkbox'], input[type='radio'] {
+    accent-color: ${(props) => props.theme.ui.accent};
   }
 
   :focus-visible {

@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
 import type { Language } from '../../../shared/i18n/languages'
 import { repoStateText } from '../../../shared/stateSamples'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
-import { SMA_COLORS } from '../../../shared/limits'
+import { PALETTE } from '../../../shared/limits'
 import type { DesktopApi, GoogleStatus } from '../../api/client'
 import { DojiProvider } from '../../api/DojiContext'
 import { createHttpClient } from '../../api/httpClient'
@@ -73,7 +73,10 @@ test('Should show the bar and its menus in Spanish', async () => {
   expect(screen.getByText('Soportes y resistencias')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Gráfico' }))
   expect(screen.getByText('Escala de precios')).toBeTruthy()
-  expect(screen.getByRole('radio', { name: 'Velas' })).toBeTruthy()
+  expect(screen.getByRole('radiogroup', { name: 'Escala de precios' })).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Indexada a 100' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Tipo de gráfico' }))
+  expect(screen.getByRole('menuitemradio', { name: 'Velas' })).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Ajustes' }))
   expect(screen.getByRole('button', { name: 'Exportar ajustes' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Atajos de teclado' })).toBeTruthy()
@@ -156,7 +159,7 @@ test('Should hide the RSI settings while the RSI is off', async () => {
 
 const withSma = (count: number): Indicators => ({
   ...DEFAULT_STATE.indicators,
-  sma: Array.from({ length: count }, (_, index) => ({ id: `s${index}`, length: 20 + index, color: SMA_COLORS[index % SMA_COLORS.length], width: 1 })),
+  sma: Array.from({ length: count }, (_, index) => ({ id: `s${index}`, length: 20 + index, color: PALETTE[index % PALETTE.length], width: 1 })),
 })
 
 test('Should add a moving average from the menu', async () => {
@@ -165,7 +168,7 @@ test('Should add a moving average from the menu', async () => {
   await user.click(screen.getByRole('button', { name: 'Add moving average' }))
   expect(handlers.onIndicators).toHaveBeenLastCalledWith({
     ...DEFAULT_STATE.indicators,
-    sma: [{ id: expect.any(String), length: 20, color: SMA_COLORS[0], width: 1 }],
+    sma: [{ id: expect.any(String), length: 20, color: PALETTE[0], width: 1 }],
   })
 })
 
@@ -215,17 +218,17 @@ test('Should keep the style options of a moving average closed until asked', asy
 test('Should mark the current colour and width of a moving average', async () => {
   const { user } = setup(withSma(1))
   await openStyle(user, 1)
-  expect(screen.getByRole('button', { name: `Color ${SMA_COLORS[0]} of average 1` }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('button', { name: `Color ${SMA_COLORS[5]} of average 1` }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: `Color ${PALETTE[0]} of average 1` }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: `Color ${PALETTE[5]} of average 1` }).getAttribute('aria-pressed')).toBe('false')
   expect(screen.getByRole('button', { name: 'Width 1 of average 1' }).getAttribute('aria-pressed')).toBe('true')
 })
 
 test('Should change the colour of a moving average from the palette', async () => {
   const { handlers, user } = setup(withSma(2))
   await openStyle(user, 2)
-  await user.click(screen.getByRole('button', { name: `Color ${SMA_COLORS[9]} of average 2` }))
+  await user.click(screen.getByRole('button', { name: `Color ${PALETTE[9]} of average 2` }))
   expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [withSma(2).sma[0], { ...withSma(2).sma[1], color: SMA_COLORS[9] }] }),
+    expect.objectContaining({ sma: [withSma(2).sma[0], { ...withSma(2).sma[1], color: PALETTE[9] }] }),
   )
 })
 
@@ -261,17 +264,46 @@ const openChartMenu = async (user: ReturnType<typeof userEvent.setup>) =>
 
 const checked = (name: string): boolean => (screen.getByRole('radio', { name }) as HTMLInputElement).checked
 
+const openTypeMenu = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: 'Chart type' }))
+
 test('Should offer every chart type the engine has and mark the current one', async () => {
   const { user } = setup()
-  await openChartMenu(user)
-  expect(['Candles', 'Bars', 'Line', 'Area', 'Baseline'].map(checked)).toEqual([true, false, false, false, false])
+  await openTypeMenu(user)
+  const types = screen.getAllByRole('menuitemradio')
+  expect(types.map((type) => [type.textContent, type.getAttribute('aria-checked')])).toEqual([
+    ['Candles', 'true'],
+    ['Bars', 'false'],
+    ['Line', 'false'],
+    ['Area', 'false'],
+    ['Baseline', 'false'],
+  ])
+  types.forEach((type) => expect(type.querySelector('svg')).not.toBeNull())
 })
 
 test('Should report the chosen chart type', async () => {
   const { handlers, user } = setup()
-  await openChartMenu(user)
-  await user.click(screen.getByRole('radio', { name: 'Area' }))
+  await openTypeMenu(user)
+  await user.click(screen.getByRole('menuitemradio', { name: 'Area' }))
   expect(handlers.onChart).toHaveBeenLastCalledWith({ ...DEFAULT_STATE.chart, type: 'area' })
+})
+
+test('Should open the chart types from the bar and close the list after a pick, with the focus back on its button', async () => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Chart type' })
+  await user.click(trigger)
+  expect(screen.getByRole('menu', { name: 'Chart type' })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Candles' }))
+  await user.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Bars' }))
+  await user.keyboard('{Enter}')
+  expect(screen.queryByRole('menu', { name: 'Chart type' })).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+})
+
+test('Should show the icon of the current chart type on its button', () => {
+  setup()
+  expect(screen.getByRole('button', { name: 'Chart type' }).querySelectorAll('svg')).toHaveLength(2)
 })
 
 test('Should offer every price scale and report the chosen one', async () => {
@@ -302,9 +334,9 @@ test('Should show one menu at a time', async () => {
   await user.click(screen.getByRole('button', { name: 'Indicators' }))
   await openChartMenu(user)
   expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
-  expect(screen.getByRole('radio', { name: 'Candles' })).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Normal' })).toBeTruthy()
   await user.keyboard('{Escape}')
-  expect(screen.queryByRole('radio', { name: 'Candles' })).toBeNull()
+  expect(screen.queryByRole('radio', { name: 'Normal' })).toBeNull()
 })
 
 test('Should ask for an image of the chart', async () => {
@@ -456,9 +488,9 @@ test('Should keep Settings open and give the keyboard back when the backdrop of 
   await user.click(await screen.findByRole('button', { name: 'Revoke access…' }))
   const backdrop = screen.getByRole('dialog', { name: 'Revoke access?' }).parentElement as HTMLElement
   await user.click(screen.getByText('Revoke access?'))
-  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Revoke access?' })).toBeTruthy()
   await user.click(backdrop)
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Revoke access?' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Sign out of this computer' })).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke access…' }))
 })
@@ -853,7 +885,7 @@ test('Should close the list of themes with Escape or a click elsewhere', async (
 test.each([
   ['Settings', 'Settings', () => screen.getByRole('button', { name: 'Export settings' })],
   ['Indicators', 'Indicators', () => screen.getByRole('checkbox', { name: 'RSI' })],
-  ['Chart', 'Chart', () => screen.getByRole('radio', { name: 'Candles' })],
+  ['Chart', 'Chart', () => screen.getByRole('radio', { name: 'Normal' })],
   ['Alerts', 'Alerts, 2 armed', () => screen.getByText('Panel de alertas')],
 ] as const)('Should give the focus back to the %s button when Escape closes its menu', async (_name, label, inside) => {
   const { user } = setup()
@@ -1100,12 +1132,12 @@ test('Should keep the menu of the account open while the revoke window closes wi
   await user.click(control)
   await user.click(await screen.findByRole('button', { name: 'Revoke access…' }))
   await user.keyboard('{Escape}')
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Revoke access?' })).toBeNull()
   expect(named('Sign out of this computer')).toBeTruthy()
   expect(document.activeElement).toBe(named('Revoke access…'))
   await user.click(named('Revoke access…'))
   await user.click(screen.getByRole('dialog', { name: 'Revoke access?' }).parentElement as HTMLElement)
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Revoke access?' })).toBeNull()
   expect(named('Sign out of this computer')).toBeTruthy()
   expect(document.activeElement).toBe(named('Revoke access…'))
 })
@@ -1193,7 +1225,7 @@ test('Should keep the account in sight on a narrow screen, with its menu as a sh
   expect(declared(await screen.findByRole('button', { name: 'Hide from the bar' }), 'display', NARROW)).toBe('none')
 })
 
-const COMPACT = '(max-width: 900px)'
+const COMPACT = '(max-width: 990px)'
 const main = () => named('Hide watchlist').parentElement as HTMLElement
 
 // A menu cut by what holds it could not be used: the account lies over what does not fit instead.
@@ -1216,6 +1248,23 @@ test('Should make room for the account by drawing the rest of the bar closer, on
   expect(declared(screen.getByRole('banner'), 'padding', COMPACT)).toBe('0px 4px')
 })
 
+const TIGHT = '(max-width: 740px)'
+
+// The bar needs about 740 px drawn closer with its carets and about 564 px without them: from 601 to 740 px it fits only without.
+test('Should drop the carets and the gaps below 740 px, so that the bar fits beside the account down to 601 px', () => {
+  withAccount({ status: SIGNED_OUT })
+  const caret = named('Indicators').querySelector('svg[width="8"]')?.parentElement as HTMLElement
+  expect(declared(caret, 'display')).toBe('inline-flex')
+  expect(declared(caret, 'display', TIGHT)).toBe('none')
+  expect([declared(main(), 'gap', TIGHT), declared(main().firstElementChild?.nextElementSibling?.nextElementSibling as HTMLElement, 'margin', TIGHT)]).toEqual(['0px', '0px'])
+})
+
+test('Should keep the carets while the account is hidden', () => {
+  withAccount({ status: SIGNED_OUT, hidden: true })
+  const caret = named('Indicators').querySelector('svg[width="8"]')?.parentElement as HTMLElement
+  expect(declared(caret, 'display', TIGHT)).toBeUndefined()
+})
+
 test.each([
   ['signing in is not configured', { status: { ...SIGNED_OUT, configured: false } }],
   ['the account is hidden', { status: SIGNED_OUT, hidden: true }],
@@ -1228,7 +1277,7 @@ test.each([
 // Narrower than this, the words make the control need more room than the bar has without it.
 test('Should show the cloud alone, without «Sign in», before the words would hide an icon of the bar', () => {
   withAccount({ status: SIGNED_OUT })
-  expect(declared(screen.getByText('Sign in'), 'display', '(max-width: 760px)')).toBe('none')
+  expect(declared(screen.getByText('Sign in'), 'display', '(max-width: 840px)')).toBe('none')
 })
 
 const WIDE = '(min-width: 601px)'
@@ -1314,4 +1363,184 @@ test('Should not offer to open doji when the computer starts outside the app', a
   await inSettings(undefined)
   expect(screen.getByRole('checkbox', { name: 'Share positions with the AI' })).toBeTruthy()
   expect(screen.queryByRole('checkbox', { name: 'Open doji when the computer starts' })).toBeNull()
+})
+
+const POPUPS = [
+  ['Chart type', 'menu'],
+  ['Indicators', 'dialog'],
+  ['Chart', 'dialog'],
+  ['Settings', 'dialog'],
+  ['Theme', 'menu'],
+] as const
+
+test('Should mark every menu of the bar as a popup with an arrow', async () => {
+  const { user } = setup()
+  for (const [name, popup] of POPUPS) {
+    const trigger = screen.getByRole('button', { name })
+    expect(trigger.getAttribute('aria-haspopup')).toBe(popup)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(trigger.querySelector('svg[width="8"]')).not.toBeNull()
+    await user.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    await user.keyboard('{Escape}')
+  }
+})
+
+test('Should open a menu with the down arrow and walk through its controls with the arrow keys', async () => {
+  const { handlers, user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Chart' })
+  trigger.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  const active = () => document.activeElement
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Normal' }))
+  await user.keyboard('{ArrowDown}')
+  expect(active()).toBe(screen.getByRole('checkbox', { name: 'Invert scale' }))
+  await user.keyboard('{ArrowDown}')
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Free' }))
+  await user.keyboard('{ArrowDown}')
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Symbol currency' }))
+  await user.keyboard('{ArrowDown}')
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Normal' }))
+  await user.keyboard('{ArrowUp}')
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Symbol currency' }))
+  await user.keyboard('{Home}')
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Normal' }))
+  await user.keyboard('{End}')
+  expect(active()).toBe(screen.getByRole('radio', { name: 'Symbol currency' }))
+  expect(handlers.onChart).not.toHaveBeenCalled()
+  screen.getByRole('radio', { name: 'Free' }).focus()
+  await user.keyboard('{ArrowRight}')
+  expect(handlers.onChart).toHaveBeenLastCalledWith({ ...DEFAULT_STATE.chart, cursor: 'magnet' })
+  await user.keyboard('{Escape}')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(active()).toBe(trigger)
+})
+
+test('Should open a menu on its last control with the up arrow', async () => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Chart' })
+  trigger.focus()
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Symbol currency' }))
+})
+
+test('Should keep the arrows of a number field for its number', async () => {
+  const { user } = setup(withSma(1))
+  await user.click(screen.getByRole('button', { name: 'Indicators' }))
+  const length = screen.getByRole('spinbutton', { name: 'Length of average 1' })
+  length.focus()
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(length)
+  await user.keyboard('{Home}')
+  expect(document.activeElement).toBe(length)
+})
+
+test('Should walk through the themes with the arrow keys and leave with Escape', async () => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Theme' })
+  trigger.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Midnight' }))
+  await user.keyboard('{End}')
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Light' }))
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('menu', { name: 'Theme' })).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+})
+
+test('Should keep the width of each menu fixed', async () => {
+  const { user } = setup()
+  const widths: [string, string, string][] = [
+    ['Chart type', 'menu', '200px'],
+    ['Indicators', 'dialog', '280px'],
+    ['Chart', 'dialog', '280px'],
+    ['Settings', 'dialog', '280px'],
+    ['Theme', 'menu', '200px'],
+  ]
+  for (const [name, role, width] of widths) {
+    await user.click(screen.getByRole('button', { name }))
+    const panel = screen.getByRole(role, { name })
+    expect(declared(panel, 'width')).toBe(width)
+    expect(declared(panel, 'min-width')).toBeUndefined()
+    await user.keyboard('{Escape}')
+  }
+})
+
+test('Should choose the price scale, the cursor and the currency with segmented buttons', async () => {
+  const { handlers, user } = setup()
+  await openChartMenu(user)
+  for (const [group, options] of [
+    ['Price scale', ['Normal', 'Logarithmic', 'Percent', 'Indexed to 100']],
+    ['Cursor', ['Free', 'Magnet to close', 'Magnet to OHLC']],
+    ['Currency', ['Symbol currency', 'Euros']],
+  ] as const) {
+    const names = within(screen.getByRole('radiogroup', { name: group }))
+      .getAllByRole('radio')
+      .map((radio) => radio.getAttribute('aria-label'))
+    expect(names).toEqual(options)
+  }
+  await user.click(screen.getByRole('radio', { name: 'Percent' }))
+  expect(handlers.onChart).toHaveBeenLastCalledWith({ ...DEFAULT_STATE.chart, scale: 'percent' })
+})
+
+test('Should pull a menu back inside the screen when it would run past its right edge', async () => {
+  const { user } = setup()
+  const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(640)
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ right: 700 } as DOMRect)
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(screen.getByRole('dialog', { name: 'Settings' }).style.left).toBe('-68px')
+  rect.mockRestore()
+  width.mockRestore()
+})
+
+test('Should leave a menu where it opens when it fits the screen', async () => {
+  const { user } = setup()
+  const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1440)
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ right: 700 } as DOMRect)
+  await user.click(screen.getByRole('button', { name: 'Chart' }))
+  expect(screen.getByRole('dialog', { name: 'Chart' }).style.left).toBe('')
+  rect.mockRestore()
+  width.mockRestore()
+})
+
+test('Should not shift a menu anchored to the right edge, which already ends where its button does', async () => {
+  const { user } = setup()
+  const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(640)
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ right: 636 } as DOMRect)
+  await user.click(screen.getByRole('button', { name: 'Theme' }))
+  expect(screen.getByRole('menu', { name: 'Theme' }).style.left).toBe('')
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'Alerts, 2 armed' }))
+  expect(screen.getByText('Panel de alertas').parentElement?.style.left).toBe('')
+  rect.mockRestore()
+  width.mockRestore()
+})
+
+test('Should keep Escape inside the list of themes and of chart types, so that it does not also reach the page', async () => {
+  const { user } = setup()
+  const heard = vi.fn()
+  window.addEventListener('keydown', heard)
+  for (const name of ['Theme', 'Chart type']) {
+    const trigger = screen.getByRole('button', { name })
+    await user.click(trigger)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu', { name })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  }
+  expect(heard).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Chart' }))
+  await user.keyboard('{Escape}')
+  expect(heard).toHaveBeenCalledTimes(1)
+  window.removeEventListener('keydown', heard)
+})
+
+test('Should walk on from the colour picker of a moving average to its widths', async () => {
+  const { user } = setup(withSma(1))
+  await openStyle(user, 1)
+  screen.getByLabelText('Other color for average 1').focus()
+  await user.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Width 1 of average 1' }))
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(screen.getByLabelText('Other color for average 1'))
 })

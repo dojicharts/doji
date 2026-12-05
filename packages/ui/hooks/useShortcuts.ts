@@ -29,6 +29,7 @@ export const useShortcuts = (args: ShortcutsArgs) => {
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       const { symbol, drawings, symbols, dispatch, onTool, onToggleList, onHelp, onSearch } = latest.current
       const shortcut = shortcutFor(event, isTyping(event.target))
       if (!shortcut || document.querySelector(MODAL) || (shortcut.kind === 'search' && (!onSearch || document.querySelector(DIALOG)))) return

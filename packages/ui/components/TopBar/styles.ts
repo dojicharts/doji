@@ -1,31 +1,33 @@
 import styled, { type DefaultTheme, css } from 'styled-components'
 import type { DriveMark } from '../../domain/driveLook'
 import { ActionButton } from '../../styles'
+import { RADIUS, SPACE, STRONG, font } from '../../theme/tokens'
 
 // A screen too narrow for the whole bar and its menus.
 const NARROW = '@media (max-width: 600px)'
 // A screen where the account, if shown, would take room the rest of the bar needs: all of it is drawn closer, which
 // frees more than the account takes. Wider than this the normal spacing would leave the red notice under about 96 px
-// beside the words about Google Drive, and Sign in would squeeze the icons; measured at about 895 px.
-const COMPACT = '@media (max-width: 900px)'
+// beside the words about Google Drive, and Sign in would squeeze the icons; measured at about 985 px.
+const COMPACT = '@media (max-width: 990px)'
 // Where there are words about Google Drive, from the width the narrow screen ends at.
 const WIDE = '@media (min-width: 601px)'
 // Up to here «Sign in» would take room that icons of the bar need: the cloud says it alone.
-const UNLABELLED = '@media (max-width: 760px)'
+const UNLABELLED = '@media (max-width: 840px)'
+const TIGHT = '@media (max-width: 740px)'
 
 export const Bar = styled.header<{ $account?: boolean }>`
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: ${SPACE.xs}px;
   height: 100%;
-  padding: 0 8px;
+  padding: 0 ${SPACE.sm}px;
   background: ${(props) => props.theme.ui.panel};
 
   ${(props) =>
     props.$account &&
     css`
       ${COMPACT} {
-        padding: 0 4px;
+        padding: 0 ${SPACE.xs}px;
       }
     `}
 `
@@ -33,13 +35,13 @@ export const Bar = styled.header<{ $account?: boolean }>`
 export const Button = styled.button<{ $active?: boolean }>`
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: ${SPACE.xs}px;
   height: 30px;
   min-width: 30px;
-  padding: 0 8px;
+  padding: 0 ${SPACE.sm}px;
   justify-content: center;
-  border-radius: 4px;
-  font-size: 14px;
+  border-radius: ${RADIUS.sm}px;
+  ${font('label')}
   color: ${(props) => (props.$active ? props.theme.ui.accent : props.theme.ui.text)};
 
   &:hover {
@@ -48,21 +50,25 @@ export const Button = styled.button<{ $active?: boolean }>`
 `
 
 export const SymbolButton = styled(Button)`
-  font-weight: 600;
-  padding: 0 10px;
+  font-weight: ${STRONG};
 `
 
 export const Divider = styled.div`
   width: 1px;
   height: 20px;
-  margin: 0 4px;
+  margin: 0 ${SPACE.xs}px;
   background: ${(props) => props.theme.ui.border};
 `
 
 export const Menus = styled.div`
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: ${SPACE.xs}px;
+`
+
+export const Caret = styled.span`
+  display: inline-flex;
+  flex: none;
 `
 
 // All of the bar but the account. It is never clipped, which would cut its menus too: what does not fit runs under
@@ -71,7 +77,7 @@ export const Main = styled.div<{ $account?: boolean }>`
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 4px;
+  gap: ${SPACE.xs}px;
   min-width: 0;
   height: 100%;
 
@@ -79,21 +85,37 @@ export const Main = styled.div<{ $account?: boolean }>`
     props.$account &&
     css`
       ${COMPACT} {
-        gap: 2px;
+        gap: ${SPACE.half}px;
 
         & > button,
         & > div > button,
         & > ${Menus} > div > button {
-          padding-left: 4px;
-          padding-right: 4px;
+          padding-left: ${SPACE.xs}px;
+          padding-right: ${SPACE.xs}px;
         }
 
         & > ${Menus} {
-          gap: 2px;
+          gap: ${SPACE.half}px;
         }
 
         & > ${Divider} {
           margin: 0 1px;
+        }
+      }
+
+      ${TIGHT} {
+        gap: 0;
+
+        ${Caret} {
+          display: none;
+        }
+
+        & > ${Menus} {
+          gap: 0;
+        }
+
+        & > ${Divider} {
+          margin: 0;
         }
       }
     `}
@@ -106,14 +128,14 @@ export const Pin = styled.div`
   flex: none;
   align-self: stretch;
   align-items: center;
-  gap: 4px;
-  margin: 0 -8px 0 -4px;
-  padding: 0 8px 0 4px;
+  gap: ${SPACE.xs}px;
+  margin: 0 -${SPACE.sm}px 0 -${SPACE.xs}px;
+  padding: 0 ${SPACE.sm}px 0 ${SPACE.xs}px;
   background: ${(props) => props.theme.ui.panel};
 
   ${COMPACT} {
-    margin-right: -4px;
-    padding-right: 4px;
+    margin-right: -${SPACE.xs}px;
+    padding-right: ${SPACE.xs}px;
 
     & > ${Divider} {
       margin: 0 1px;
@@ -138,10 +160,10 @@ export const Notices = styled.div<{ $words: boolean; $notice: boolean }>`
       /* Empty, it takes back the gap before it: with the bar full, that alone would move the icons. */
       ${!props.$notice &&
       css`
-        margin-left: -4px;
+        margin-left: -${SPACE.xs}px;
 
         ${COMPACT} {
-          margin-left: -2px;
+          margin-left: -${SPACE.half}px;
         }
       `}
 
@@ -175,7 +197,7 @@ export const Notices = styled.div<{ $words: boolean; $notice: boolean }>`
 export const Warning = styled.div`
   display: -webkit-box;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 ${SPACE.sm}px;
   overflow: hidden;
   color: ${(props) => props.theme.ui.down};
   -webkit-box-orient: vertical;
@@ -186,21 +208,21 @@ export const MenuAnchor = styled.div`
   position: relative;
 `
 
-export const Menu = styled.div<{ $right?: boolean }>`
+export const Menu = styled.div<{ $right?: boolean; $width?: number }>`
   position: absolute;
   top: 34px;
   ${(props) => (props.$right ? 'right: 0;' : 'left: 0;')}
   z-index: 30;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 210px;
+  gap: ${SPACE.half}px;
+  ${(props) => (props.$width ? `width: ${props.$width}px; max-width: calc(100vw - ${SPACE.lg}px);` : 'min-width: 210px;')}
   max-height: calc(100vh - 56px);
   overflow-y: auto;
-  padding: 6px;
+  padding: ${SPACE.sm}px;
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 6px;
+  border-radius: ${RADIUS.md}px;
   box-shadow: 0 2px 8px ${(props) => props.theme.ui.shadow};
 `
 
@@ -208,19 +230,20 @@ export const MenuRow = styled.label<{ $indented?: boolean }>`
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: ${SPACE.sm}px;
   height: 30px;
-  padding: 0 8px 0 ${(props) => (props.$indented ? 28 : 8)}px;
-  border-radius: 4px;
+  padding: 0 ${SPACE.sm}px 0 ${(props) => (props.$indented ? SPACE.xl + SPACE.xs : SPACE.sm)}px;
+  border-radius: ${RADIUS.sm}px;
   cursor: pointer;
 
   &:hover {
     background: ${(props) => props.theme.ui.hover};
   }
+`
 
-  input[type='checkbox'] {
-    accent-color: ${(props) => props.theme.ui.accent};
-  }
+export const ControlRow = styled.div`
+  flex-shrink: 0;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
 `
 
 export const RowLabel = styled.div`
@@ -230,28 +253,28 @@ export const RowLabel = styled.div`
 export const NumberInput = styled.input`
   width: 56px;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 ${SPACE.xs}px;
   background: ${(props) => props.theme.ui.bg};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
 `
 
 export const MenuItem = styled.div<{ $indented?: boolean }>`
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: ${SPACE.sm}px;
   height: 30px;
-  padding: 0 8px 0 ${(props) => (props.$indented ? 28 : 8)}px;
+  padding: 0 ${SPACE.sm}px 0 ${(props) => (props.$indented ? SPACE.xl + SPACE.xs : SPACE.sm)}px;
 `
 
-export const ThemeOption = styled.button`
+export const ChoiceOption = styled.button`
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: ${SPACE.sm}px;
   height: 32px;
-  padding: 0 8px;
-  border-radius: 4px;
+  padding: 0 ${SPACE.sm}px;
+  border-radius: ${RADIUS.sm}px;
   color: ${(props) => props.theme.ui.text};
   text-align: left;
 
@@ -270,7 +293,7 @@ export const ThemeSwatch = styled.span<{ $panel: string; $chart: string; $accent
   overflow: hidden;
   width: 30px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
   box-shadow: inset 0 0 0 1px ${(props) => props.theme.ui.border};
   background: linear-gradient(
     90deg,
@@ -283,15 +306,15 @@ export const ThemeSwatch = styled.span<{ $panel: string; $chart: string; $accent
 export const Brand = styled.span`
   display: inline-flex;
   flex-shrink: 0;
-  margin: 0 6px 0 2px;
+  margin: 0 ${SPACE.xs}px 0 ${SPACE.half}px;
 `
 
 export const MenuSection = styled.div<{ $first?: boolean }>`
-  margin-top: ${(props) => (props.$first ? 0 : 4)}px;
-  padding: ${(props) => (props.$first ? 4 : 8)}px 8px 4px;
+  margin-top: ${(props) => (props.$first ? 0 : SPACE.xs)}px;
+  padding: ${(props) => (props.$first ? SPACE.xs : SPACE.sm)}px ${SPACE.sm}px ${SPACE.xs}px;
   border-top: ${(props) => (props.$first ? 'none' : `1px solid ${props.theme.ui.border}`)};
   color: ${(props) => props.theme.ui.textMuted};
-  font-size: 11px;
+  ${font('caption')}
 `
 
 export const ColorDot = styled.button<{ $color: string }>`
@@ -307,9 +330,9 @@ export const SmallButton = styled.button`
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
   color: ${(props) => props.theme.ui.textMuted};
-  font-size: 16px;
+  ${font('label')}
   line-height: 1;
 
   &:hover {
@@ -320,9 +343,9 @@ export const SmallButton = styled.button`
 
 export const AddButton = styled.button`
   height: 30px;
-  margin-top: 2px;
-  padding: 0 8px;
-  border-radius: 4px;
+  margin-top: ${SPACE.half}px;
+  padding: 0 ${SPACE.sm}px;
+  border-radius: ${RADIUS.sm}px;
   color: ${(props) => props.theme.ui.accent};
   text-align: left;
 
@@ -344,45 +367,17 @@ export const SmaBlock = styled.div`
 export const StylePanel = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 2px 8px 6px;
-  padding: 8px;
+  gap: ${SPACE.sm}px;
+  margin: ${SPACE.half}px ${SPACE.sm}px ${SPACE.xs}px;
+  padding: ${SPACE.sm}px;
   background: ${(props) => props.theme.ui.bg};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 6px;
-`
-
-export const Swatches = styled.div`
-  display: grid;
-  grid-template-columns: repeat(9, 18px);
-  gap: 6px;
-  align-items: center;
-`
-
-export const Swatch = styled.button<{ $color: string }>`
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: ${(props) => props.$color};
-  border: 1px solid ${(props) => props.theme.ui.border};
-
-  &[aria-pressed='true'] {
-    box-shadow: 0 0 0 2px ${(props) => props.theme.ui.accent};
-  }
-`
-
-export const ColorInput = styled.input`
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
+  border-radius: ${RADIUS.md}px;
 `
 
 export const Widths = styled.div`
   display: flex;
-  gap: 4px;
+  gap: ${SPACE.xs}px;
 `
 
 export const WidthButton = styled.button`
@@ -391,7 +386,7 @@ export const WidthButton = styled.button`
   justify-content: center;
   width: 34px;
   height: 24px;
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
 
   &:hover {
     background: ${(props) => props.theme.ui.hover};
@@ -413,8 +408,8 @@ export const WidthSample = styled.div<{ $width: number }>`
 export const MenuAction = styled.button`
   flex-shrink: 0;
   height: 30px;
-  padding: 0 8px;
-  border-radius: 4px;
+  padding: 0 ${SPACE.sm}px;
+  border-radius: ${RADIUS.sm}px;
   text-align: left;
   white-space: nowrap;
 
@@ -429,14 +424,14 @@ export const HiddenInput = styled.input`
 
 export const MenuNote = styled.div<{ $danger?: boolean }>`
   max-width: 250px;
-  padding: 6px 8px;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
   color: ${(props) => (props.$danger ? props.theme.ui.down : props.theme.ui.text)};
   line-height: 1.4;
   overflow-wrap: anywhere;
 `
 
 export const ConfirmBox = styled.div`
-  margin-top: 4px;
+  margin-top: ${SPACE.xs}px;
   border-top: 1px solid ${(props) => props.theme.ui.border};
 `
 
@@ -450,13 +445,13 @@ export const Question = styled.div`
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: ${SPACE.half}px;
 `
 
 export const ConfirmActions = styled.div`
   display: flex;
-  gap: 4px;
-  padding: 0 0 2px;
+  gap: ${SPACE.xs}px;
+  padding: 0 0 ${SPACE.half}px;
 `
 
 export const WrappingActions = styled(ConfirmActions)`
@@ -465,8 +460,8 @@ export const WrappingActions = styled(ConfirmActions)`
 
 export const TextButton = styled.button<{ $danger?: boolean }>`
   min-height: 26px;
-  padding: 3px 8px;
-  border-radius: 4px;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
+  border-radius: ${RADIUS.sm}px;
   color: ${(props) => (props.$danger ? props.theme.ui.down : props.theme.ui.textMuted)};
 
   &:hover {
@@ -488,11 +483,11 @@ export const LineButton = styled(TextButton)`
 export const TypeButton = styled.button`
   flex: 1;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 ${SPACE.xs}px;
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
   color: ${(props) => props.theme.ui.textMuted};
-  font-size: 11px;
+  ${font('caption')}
   text-align: center;
 
   &:hover {
@@ -504,18 +499,22 @@ export const TypeButton = styled.button`
 export const TelegramForm = styled.form`
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 0 12px 8px;
+  gap: ${SPACE.xs}px;
+  padding: 0 ${SPACE.md}px ${SPACE.sm}px;
+
+  & > button {
+    align-self: flex-start;
+  }
 `
 
 export const TokenInput = styled.input`
   height: 28px;
-  padding: 0 8px;
-  font-size: 12px;
+  padding: 0 ${SPACE.sm}px;
+  ${font('small')}
   color: ${(props) => props.theme.ui.text};
   background: ${(props) => props.theme.ui.panel};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
 
   &:focus {
     outline: none;
@@ -526,38 +525,38 @@ export const TokenInput = styled.input`
 // The text to paste in an AI app: as it is written, in the width of the menu, and meant to be selected.
 export const CodeBox = styled.pre`
   max-width: 250px;
-  margin: 0 8px 4px;
-  padding: 6px 8px;
+  margin: 0 ${SPACE.sm}px ${SPACE.xs}px;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  ${font('small')}
   line-height: 1.4;
   color: ${(props) => props.theme.ui.text};
   background: ${(props) => props.theme.ui.panel};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 `
 
 export const Count = styled.span`
-  min-width: 14px;
-  height: 14px;
-  margin-left: -6px;
-  margin-top: -10px;
-  padding: 0 3px;
-  border-radius: 7px;
+  min-width: 16px;
+  height: 16px;
+  margin-left: -${SPACE.xs}px;
+  margin-top: -${SPACE.sm}px;
+  padding: 0 ${SPACE.xs}px;
+  border-radius: ${RADIUS.pill}px;
   background: ${(props) => props.theme.ui.accent};
   color: ${(props) => props.theme.ui.onAccent};
-  font-size: 9px;
-  line-height: 14px;
+  ${font('caption')}
+  line-height: 16px;
   text-align: center;
 `
 
 // What Google Drive is doing, in words, where it needs saying. In the colour of text: the mark has the colour.
 export const StatusWord = styled(Button)`
   flex: none;
-  font-size: 13px;
+  ${font('body')}
   white-space: nowrap;
 
   ${NARROW} {
@@ -578,13 +577,13 @@ export const AccountButton = styled(Button)<{ $signIn: boolean }>`
       }
 
       ${UNLABELLED} {
-        padding: 0 6px;
+        padding: 0 ${SPACE.xs}px;
       }
     `}
 `
 
 export const SignInLabel = styled.span`
-  font-size: 13px;
+  ${font('body')}
 
   ${UNLABELLED} {
     display: none;
@@ -602,8 +601,8 @@ export const Avatar = styled.span<{ $big?: boolean }>`
   border-radius: 50%;
   background: ${(props) => props.theme.ui.active};
   color: ${(props) => props.theme.ui.accent};
-  font-size: ${(props) => (props.$big ? 13 : 12)}px;
-  font-weight: 600;
+  ${(props) => font(props.$big ? 'body' : 'small')}
+  font-weight: ${STRONG};
   line-height: 1;
 `
 
@@ -667,8 +666,8 @@ export const WhoRow = styled.div`
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: ${SPACE.sm}px;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
 `
 
 export const Who = styled.div`
@@ -679,20 +678,20 @@ export const Who = styled.div`
 
 export const StateLine = styled.div`
   color: ${(props) => props.theme.ui.textMuted};
-  font-size: 12px;
+  ${font('small')}
 `
 
 export const MenuSeparator = styled.div`
   flex-shrink: 0;
   height: 1px;
-  margin: 4px 0;
+  margin: ${SPACE.xs}px 0;
   background: ${(props) => props.theme.ui.border};
 `
 
 export const NoteActions = styled.div`
   display: flex;
   flex-shrink: 0;
-  padding: 6px 8px;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
 `
 
 export const PrimaryWide = styled(ActionButton)`
@@ -700,13 +699,10 @@ export const PrimaryWide = styled(ActionButton)`
   height: 30px;
 `
 
-export const Ok = styled(ActionButton)`
-  height: 28px;
-  padding: 0 12px;
-`
+export const Ok = styled(ActionButton).attrs({ $compact: true })``
 
 export const AccountAction = styled(MenuAction)<{ $muted?: boolean; $danger?: boolean; $wideOnly?: boolean; $small?: boolean }>`
-  ${(props) => props.$small && 'font-size: 12px;'}
+  ${(props) => props.$small && font('small')}
   color: ${(props) => (props.$danger ? props.theme.ui.down : props.$muted ? props.theme.ui.textMuted : props.theme.ui.text)};
 
   &[aria-disabled='true'] {

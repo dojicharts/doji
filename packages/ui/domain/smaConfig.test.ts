@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { MAX_SMAS, SMA_COLORS } from '../../shared/limits'
+import { MAX_SMAS, PALETTE } from '../../shared/limits'
 import type { SmaConfig } from '../../shared/types'
 import { addSma, clampSmaLength, clampSmaWidth } from './smaConfig'
 
@@ -11,22 +11,22 @@ const ids = () => {
   }
 }
 
-const sma = (id: string, length: number, color = SMA_COLORS[0]): SmaConfig => ({ id, length, color, width: 1 })
+const sma = (id: string, length: number, color = PALETTE[0]): SmaConfig => ({ id, length, color, width: 1 })
 
 test('Should start with a 20-period average in the first colour', () => {
-  expect(addSma([], ids())).toEqual([{ id: 'id1', length: 20, color: SMA_COLORS[0], width: 1 }])
+  expect(addSma([], ids())).toEqual([{ id: 'id1', length: 20, color: PALETTE[0], width: 1 }])
 })
 
 test('Should follow with 50 and 200 in the next colours', () => {
   const newId = ids()
   const out = addSma(addSma(addSma([], newId), newId), newId)
   expect(out.map((item) => item.length)).toEqual([20, 50, 200])
-  expect(out.map((item) => item.color)).toEqual([SMA_COLORS[0], SMA_COLORS[1], SMA_COLORS[2]])
+  expect(out.map((item) => item.color)).toEqual([PALETTE[0], PALETTE[1], PALETTE[2]])
 })
 
 test('Should pick the first usual length and colour not already in use', () => {
-  const out = addSma([sma('a', 20, SMA_COLORS[1]), sma('b', 200, SMA_COLORS[0])], ids())
-  expect(out[2]).toEqual({ id: 'id1', length: 50, color: SMA_COLORS[2], width: 1 })
+  const out = addSma([sma('a', 20, PALETTE[1]), sma('b', 200, PALETTE[0])], ids())
+  expect(out[2]).toEqual({ id: 'id1', length: 50, color: PALETTE[2], width: 1 })
 })
 
 test('Should keep the existing averages untouched', () => {
@@ -40,9 +40,9 @@ test('Should not add beyond the maximum', () => {
 })
 
 test('Should offer at least sixteen distinct colours', () => {
-  expect(SMA_COLORS.length).toBeGreaterThanOrEqual(16)
-  expect(new Set(SMA_COLORS).size).toBe(SMA_COLORS.length)
-  expect(SMA_COLORS.every((color) => /^#[0-9A-F]{6}$/.test(color))).toBe(true)
+  expect(PALETTE.length).toBeGreaterThanOrEqual(16)
+  expect(new Set(PALETTE).size).toBe(PALETTE.length)
+  expect(PALETTE.every((color) => /^#[0-9A-F]{6}$/.test(color))).toBe(true)
 })
 
 test('Should clamp a width to whole numbers between 1 and 4', () => {

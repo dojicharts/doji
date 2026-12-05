@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { translator } from '../../shared/i18n/translate'
-import { THEME_OPTIONS, themes } from './tokens'
+import { RADIUS, SPACE, THEME_OPTIONS, TYPE, font, themes } from './tokens'
 
 const TRADINGVIEW_BLUE = '#2962FF'
 
@@ -46,4 +46,27 @@ test('Should give every theme a veil that matches its chart', () => {
   expect(themes.doji.ui.veil).toBe('rgba(21, 20, 18, 0.6)')
   expect(themes.midnight.ui.veil).toBe('rgba(19, 23, 34, 0.6)')
   expect(themes.light.ui.veil).toBe('rgba(255, 255, 255, 0.6)')
+})
+
+test('Should offer spacing in steps of four pixels with a half step', () => {
+  expect(Object.values(SPACE)).toEqual([2, 4, 8, 12, 16, 24])
+  Object.values(SPACE).forEach((step) => expect(step === 2 || step % 4 === 0).toBe(true))
+})
+
+test('Should offer four type sizes, each with its weight', () => {
+  expect(Object.entries(TYPE).map(([name, step]) => [name, step.size, step.weight])).toEqual([
+    ['caption', 11, 600],
+    ['small', 12, 400],
+    ['body', 13, 400],
+    ['label', 14, 400],
+  ])
+})
+
+test('Should offer three radii', () => {
+  expect(Object.values(RADIUS)).toEqual([4, 6, 999])
+})
+
+test('Should write a type step as its size and weight', () => {
+  expect(font('caption')).toBe('font-size: 11px; font-weight: 600;')
+  expect(font('body')).toBe('font-size: 13px; font-weight: 400;')
 })
