@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { type IncomingHttpHeaders, type ServerResponse, createServer } from 'node:http'
 import { join, resolve } from 'node:path'
-import { type Page, type Route, chromium } from 'playwright-core'
+import type { Page, Route } from 'playwright-core'
+import { launchBrowser } from './browser'
 import { driveTextOf } from '../packages/core/googleSync'
 import { dayInZone, mondayOf } from '../packages/shared/dates'
 import { sessionDayOf, tradesOnWeekends } from '../packages/shared/indicatorAlerts'
@@ -155,7 +156,7 @@ const fakeTelegram = createServer((req, res) => {
 })
 await new Promise<void>((done) => fakeTelegram.listen(FAKE_TELEGRAM_PORT, '127.0.0.1', done))
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = await launchBrowser()
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
 const QUIET_STREAM = 'retry: 600000\n\n'
 let streamBody = QUIET_STREAM
