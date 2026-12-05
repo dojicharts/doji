@@ -2,7 +2,22 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { renderWithTheme } from '../../test/render'
+import { declared } from '../../test/styleRules'
 import { LeftToolbar } from '.'
+
+const whileOver = (hovered: Element, element: Element, property: string): string | undefined =>
+  [...document.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules])
+    .filter((rule): rule is CSSStyleRule => 'selectorText' in rule)
+    .filter((rule) =>
+      rule.selectorText.split(',').some((selector) => {
+        const at = selector.indexOf(':hover')
+        return at > 0 && hovered.matches(selector.slice(0, at).trim()) && element.matches(selector.replace(':hover', ''))
+      }),
+    )
+    .map((rule) => rule.style.getPropertyValue(property))
+    .filter(Boolean)
+    .at(-1)
 
 test('Should mark the active tool', () => {
   renderWithTheme(<LeftToolbar tool="trendline" onTool={() => undefined} />)
@@ -120,4 +135,43 @@ test('Should name the tools in Spanish', async () => {
   await userEvent.setup().click(screen.getByRole('button', { name: 'Más herramientas de línea' }))
   expect(screen.getByRole('menu', { name: 'Herramientas de línea' })).toBeTruthy()
   expect(screen.getByLabelText('Herramientas')).toBeTruthy()
+})
+
+test('Should keep the corners of more tools out of sight until the pointer comes over their group', () => {
+  renderWithTheme(<LeftToolbar tool="cursor" onTool={vi.fn()} />)
+  for (const name of ['More line tools', 'More shapes', 'More position tools']) {
+    expect(declared(screen.getByRole('button', { name }), 'opacity')).toBe('0')
+  }
+  const more = screen.getByRole('button', { name: 'More line tools' })
+  expect(whileOver(more.parentElement!, more, 'opacity')).toBe('0.6')
+  expect(whileOver(more, more, 'opacity')).toBe('1')
+  expect(declared(more, 'transition')).toContain('opacity')
+  expect(declared(more, 'transition', '(prefers-reduced-motion: reduce)')).toBe('none')
+})
+
+test('Should keep the corner shown on screens that cannot hover', () => {
+  renderWithTheme(<LeftToolbar tool="cursor" onTool={vi.fn()} />)
+  expect(declared(screen.getByRole('button', { name: 'More line tools' }), 'opacity', '(hover: none)')).toBe('0.6')
+})
+
+test('Should show the corner while the keyboard is in its group and open its menu from the keyboard', async () => {
+  renderWithTheme(<LeftToolbar tool="cursor" onTool={vi.fn()} />)
+  const user = userEvent.setup()
+  const more = screen.getByRole('button', { name: 'More line tools' })
+  await user.tab()
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Trend line' }))
+  expect(declared(more, 'opacity')).toBe('0.6')
+  expect(declared(screen.getByRole('button', { name: 'More shapes' }), 'opacity')).toBe('0')
+  await user.tab()
+  expect(document.activeElement).toBe(more)
+  expect(more.getAttribute('aria-label')).toBe('More line tools')
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('menu', { name: 'Line tools' })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Trend line' }))
+  expect(declared(more, 'opacity')).toBe('1')
+  await user.keyboard('{Escape}')
+  expect(document.activeElement).toBe(more)
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  expect(declared(more, 'opacity')).toBe('0.6')
 })

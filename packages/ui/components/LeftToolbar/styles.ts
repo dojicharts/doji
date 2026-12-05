@@ -25,10 +25,6 @@ export const ToolButton = styled.button<{ $active: boolean }>`
   }
 `
 
-export const Group = styled.div`
-  position: relative;
-`
-
 export const More = styled.button`
   position: absolute;
   right: -3px;
@@ -37,10 +33,29 @@ export const More = styled.button`
   height: 8px;
   border-right: 2px solid ${(props) => props.theme.ui.textMuted};
   border-bottom: 2px solid ${(props) => props.theme.ui.textMuted};
-  opacity: 0.6;
+  opacity: 0;
+  transition: opacity 0.15s ease;
 
-  &:hover,
-  &[aria-expanded='true'] {
+  @media (hover: none) {
+    opacity: 0.6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+`
+
+export const Group = styled.div`
+  position: relative;
+
+  &:hover ${More},
+  & :where(${ToolButton}:focus-visible) + ${More},
+  & ${More}:focus-visible {
+    opacity: 0.6;
+  }
+
+  & ${More}:hover,
+  & ${More}[aria-expanded='true'] {
     opacity: 1;
   }
 `
