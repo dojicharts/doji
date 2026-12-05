@@ -177,7 +177,6 @@ const everything: AppState = {
   drawingsLocked: true,
   lineLooks: { hline: { color: '#FFFFFF', width: 2 } },
   earningsBadge: true,
-  ticker: { visible: false, items: [] },
   alertHistory: [{ id: 'e', symbol: 'KO', level: 60, price: 61, direction: 'up', at: '2026-11-27T10:00:00.000Z', text: null }],
   listHidden: true,
 }

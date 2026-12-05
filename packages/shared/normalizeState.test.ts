@@ -563,12 +563,13 @@ test('Should keep the history of alerts that went off', () => {
   expect(normalizeState({ alertHistory: [event, { id: 'bad' }] }).alertHistory).toEqual([event])
 })
 
-test('Should give the market ticker its six symbols when the saved state has none and keep a hidden one hidden', () => {
-  expect(normalizeState({}).ticker.items.map((item) => item.symbol)).toEqual(['^GSPC', '^IXIC', '^VIX', 'EURUSD=X', 'GC=F', 'BTC-USD'])
-  expect(normalizeState({ ticker: { visible: false, items: [{ symbol: 'AAPL', name: 'AAPL' }] } }).ticker).toEqual({
-    visible: false,
-    items: [{ symbol: 'AAPL', name: 'AAPL' }],
-  })
+test.each([
+  { visible: false, items: [{ symbol: 'AAPL', name: 'AAPL' }] },
+  'whatever',
+])('Should ignore the market ticker that a file of an earlier doji still holds', (ticker) => {
+  const state = normalizeState({ symbol: 'KO', ticker })
+  expect(state.symbol).toBe('KO')
+  expect('ticker' in state).toBe(false)
 })
 
 const position = {

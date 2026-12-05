@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('Should keep one connection for the prices of the list, those of the ticker and the alerts', async () => {
+test('Should keep one connection for two sets of prices and the alerts', async () => {
   const connected = new Set<object>()
   class FakeEventSource {
     static CONNECTING = 0

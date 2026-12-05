@@ -2988,7 +2988,7 @@ test('Should name in a copy at most 500 runs, those with the latest uploads, and
   const older = Array.from({ length: 600 }, (_, index) => `r${index} 1 ${index + 2}`)
   const untold = Array.from({ length: 150 }, (_, index) => `h${index}`)
   const seen = [older[0], ...unplaced, `${by} 1 1`, ...older.slice(1)]
-  const doji = { format: 2, version: '0.1.0', holds: 2, by: 'r0', seen, untold, cut: 7 }
+  const doji = { format: 3, version: '0.1.0', holds: 3, by: 'r0', seen, untold, cut: 7 }
   google.put(withField(driveTextOf(stateWith('NVDA')), { doji }), NOW + MINUTE)
   await pc.sync.syncNow()
   await sends(pc, 'MSFT', NOW + 2 * MINUTE)
@@ -3377,6 +3377,22 @@ test('Should merge, from the last copy synced here, what an earlier doji wrote o
   expect(await pc.sync.syncNow()).toMatchObject({ sync: 'idle', choice: null })
   expect(pc.local.state?.notes).toEqual({})
   expect(pc.local.state).toMatchObject({ flags: { KO: 'red' }, theme: 'light' })
+})
+
+const withField = (text: string, field: object): string => JSON.stringify({ ...(JSON.parse(text) as object), ...field }, null, 2)
+
+test('Should merge without asking a copy of an earlier doji that still holds the market ticker', async () => {
+  const { google, pc } = await synced()
+  pc.edit({ theme: 'light' }, NOW + MINUTE)
+  const items = Array.from({ length: 13 }, (_, index) => ({ symbol: `S${index}`, name: 'S' }))
+  google.put(
+    withField(driveTextOf(stateWith('KO', { flags: { KO: 'red' } })), { ticker: { visible: true, items }, doji: { format: 2, version: '0.3.0', holds: 2 } }),
+    NOW + 2 * MINUTE,
+  )
+  pc.clock.at = NOW + 3 * MINUTE
+  expect(await pc.sync.syncNow()).toMatchObject({ sync: 'idle', choice: null })
+  expect(pc.local.state).toMatchObject({ flags: { KO: 'red' }, theme: 'light' })
+  expect(pc.local.state).toHaveProperty('ticker', { visible: true, items })
 })
 
 // Always the same numbers between 0 and 1 for a seed.
@@ -4324,8 +4340,6 @@ test('Should ask when a merge would keep more watchlists than doji does', async 
   expect(pc.local.state?.watchlists).toHaveLength(12)
 })
 
-const withField = (text: string, field: object): string => JSON.stringify({ ...(JSON.parse(text) as object), ...field }, null, 2)
-
 test('Should keep the fields it does not know through a merge, an upload and a choice of this computer', async () => {
   const { google, pc } = await synced()
   google.put(withField(driveTextOf(stateWith('KO', { flags: { KO: 'red' } })), { future: { a: 1 } }), NOW + 2 * MINUTE)
@@ -4443,7 +4457,7 @@ test('Should sign each upload with its version, its number and the copies of an 
   const { google, pc } = await synced()
   const first = google.raw() as string
   const { by } = stampIn(google)
-  const signed = { format: 2, version: '0.1.0', holds: 2, by, seen: [`${by} 1 1`], builtOn: [], untold: [] }
+  const signed = { format: 3, version: '0.1.0', holds: 3, by, seen: [`${by} 1 1`], builtOn: [], untold: [] }
   expect(JSON.parse(first).doji).toEqual(signed)
   await sends(pc, 'MSFT', NOW + MINUTE)
   const second = google.raw() as string
@@ -4492,11 +4506,11 @@ test('Should forget the copies to merge from on signing out and for another acco
 const signed = (symbol: string, doji: object): string => withField(driveTextOf(stateWith(symbol)), { doji: { holds: 1, ...doji } })
 
 test.each([
-  ['a newer doji', { format: 2, version: '0.2.0' }, 'newer'],
-  ['a newer format', { format: 3, version: '0.1.0' }, 'newer'],
-  ['an older doji', { format: 2, version: '0.0.9' }, 'older'],
+  ['a newer doji', { format: 3, version: '0.2.0' }, 'newer'],
+  ['a newer format', { format: 4, version: '0.1.0' }, 'newer'],
+  ['an older doji', { format: 3, version: '0.0.9' }, 'older'],
   ['a doji that signs nothing', null, 'older'],
-  ['the same doji', { format: 2, version: '0.1.0' }, null],
+  ['the same doji', { format: 3, version: '0.1.0' }, null],
 ] as const)('Should say that another computer writes with %s', async (_name, doji, other) => {
   const { google, pc } = await synced()
   google.put(doji ? signed('NVDA', doji) : driveTextOf(stateWith('NVDA')), NOW + MINUTE)
@@ -4506,15 +4520,15 @@ test.each([
 
 test('Should say that another computer has another doji for two weeks, even after one writes as this one does', async () => {
   const { google, pc } = await synced()
-  google.put(signed('NVDA', { format: 2, version: '0.2.0' }), NOW + MINUTE)
+  google.put(signed('NVDA', { format: 3, version: '0.2.0' }), NOW + MINUTE)
   await pc.sync.syncNow()
   pc.clock.at += 14 * 24 * 60 * MINUTE - 1
   expect((await pc.sync.status()).otherDoji).toBe('newer')
   pc.clock.at += 1
   expect((await pc.sync.status()).otherDoji).toBeNull()
-  google.put(signed('TSLA', { format: 2, version: '0.0.9' }), NOW + 2 * MINUTE)
+  google.put(signed('TSLA', { format: 3, version: '0.0.9' }), NOW + 2 * MINUTE)
   expect((await pc.sync.syncNow()).otherDoji).toBe('older')
-  google.put(signed('AAPL', { format: 2, version: '0.1.0' }), NOW + 3 * MINUTE)
+  google.put(signed('AAPL', { format: 3, version: '0.1.0' }), NOW + 3 * MINUTE)
   expect((await pc.sync.syncNow()).otherDoji).toBeNull()
 })
 
@@ -4523,7 +4537,7 @@ test.each([
   ['a version after the writer', '0.3.0', 'older'],
 ] as const)('Should compare what another computer writes with the doji running now: %s', async (_name, version, other) => {
   const { google, pc } = await synced()
-  google.put(signed('NVDA', { format: 2, version: '0.2.0' }), NOW + MINUTE)
+  google.put(signed('NVDA', { format: 3, version: '0.2.0' }), NOW + MINUTE)
   expect((await pc.sync.syncNow()).otherDoji).toBe('newer')
   const updated = computer(google, pc.local.state, pc.account.saved, version)
   expect((await updated.sync.status()).otherDoji).toBe(other)

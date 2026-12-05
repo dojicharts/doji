@@ -2,7 +2,6 @@ import { momentOf, sameCrossing } from './alertHistory'
 import { MAX_FILTERS, MAX_LISTS, MAX_SMAS } from './limits'
 import { STATE_FORMAT, type StateDoc, docOf, omit, same } from './stateDoc'
 import { type AlertShape, STATE_SHAPE, type Shape, VALUE, isRecord } from './stateShape'
-import { MAX_TICKER_ITEMS } from './ticker'
 
 // The side whose change counts when both changed the same thing.
 export type Prefer = 'mine' | 'theirs'
@@ -200,8 +199,7 @@ const fits = (fields: Record<string, unknown>): boolean => {
     !none &&
     within(watchlists, MAX_LISTS) &&
     within(filters, MAX_FILTERS) &&
-    within(asRecord(fields.indicators).sma, MAX_SMAS) &&
-    within(asRecord(fields.ticker).items, MAX_TICKER_ITEMS)
+    within(asRecord(fields.indicators).sma, MAX_SMAS)
   )
 }
 

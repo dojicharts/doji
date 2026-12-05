@@ -77,7 +77,6 @@ export const STATE_SHAPE: Shape = fixed({
     divergences: fixed(),
   }),
   chart: fixed(),
-  ticker: fixed({ items: list(bySymbol, open()) }),
   watchlistColumns: list(byItself, VALUE, 'any'),
   filters: list(byId, open()),
   alertHistory: list(byId, VALUE, 'newest'),

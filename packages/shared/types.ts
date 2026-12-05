@@ -1,6 +1,5 @@
 import type { LanguageChoice } from './i18n/languages'
 import { LIST_DEFAULT_WIDTH } from './limits'
-import { DEFAULT_TICKER, type Ticker } from './ticker'
 
 export type Timeframe = 'D' | 'W' | 'M'
 
@@ -265,7 +264,6 @@ export type AppState = {
   drawingsLocked: boolean
   lineLooks: Partial<Record<DrawingKind, LineLook>>
   earningsBadge: boolean
-  ticker: Ticker
   alertHistory: AlertEvent[]
   listHidden: boolean
 }
@@ -330,7 +328,6 @@ export const DEFAULT_STATE: AppState = {
   drawingsLocked: false,
   lineLooks: {},
   earningsBadge: false,
-  ticker: DEFAULT_TICKER,
   alertHistory: [],
   listHidden: false,
 }

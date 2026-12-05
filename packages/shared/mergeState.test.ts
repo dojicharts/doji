@@ -55,7 +55,6 @@ const changed = (): AppState => {
     watchlistColumns: ['gain'],
     filters: [],
     activeFilterId: null,
-    ticker: { visible: false, items: [rich.ticker.items[1], rich.ticker.items[0]] },
     alertHistory: [],
   })
 }
@@ -323,10 +322,20 @@ test.each([
   ['watchlists', (from: number) => state({ watchlists: lists(11, from) })],
   ['filters', (from: number) => state({ filters: Array.from({ length: 16 }, (_, index) => ({ id: `f${from + index}`, name: 'F', scope: 'all', conditions: [{ field: 'rsi', op: 'below', value: 30 }] })) })],
   ['averages', (from: number) => state({ indicators: { ...DEFAULT_STATE.indicators, sma: Array.from({ length: 4 }, (_, index) => ({ id: `s${from + index}`, length: 20, color: '#FFFFFF', width: 1 })) } })],
-  ['ticker symbols', (from: number) => state({ ticker: { visible: true, items: Array.from({ length: 7 }, (_, index) => ({ symbol: `S${from + index}`, name: 'S' })) } })],
 ])('Should refuse a merge with more %s than doji keeps', (_name, having) => {
-  const none = doc(state({ ticker: { visible: true, items: [] } }))
+  const none = doc(state())
   expect(mergeDocs(none, doc(having(0)), doc(having(100)), 'mine')).toBeNull()
+})
+
+test('Should merge a copy of an earlier doji that still holds a market ticker, however long', () => {
+  const base = doc(state())
+  const mine = doc(state({ theme: 'light' }))
+  const items = Array.from({ length: 13 }, (_, index) => ({ symbol: `S${index}`, name: 'S' }))
+  const theirs = docOf({ ...state({ symbol: 'KO' }), ticker: { visible: true, items }, doji: { holds: 2 } })
+  const merged = mergeDocs(base, mine, theirs, 'mine')
+  expect(merged).not.toBeNull()
+  expect(merged?.fields).toMatchObject({ theme: 'light', symbol: 'KO' })
+  expect(merged?.fields.ticker).toEqual({ visible: true, items })
 })
 
 test('Should refuse a merge that would leave no watchlist', () => {

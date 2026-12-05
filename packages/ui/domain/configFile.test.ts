@@ -101,6 +101,13 @@ test('Should read the state.json of the repo doji whole', () => {
   expect(readConfig(repoStateText())).toMatchObject({ kind: 'config', unread: [], config: content })
 })
 
+test('Should import a file of an earlier doji that still holds the market ticker, without a warning', () => {
+  const ticker = { visible: true, items: [{ symbol: '^GSPC', name: 'S&P 500' }] }
+  const read = readConfig(JSON.stringify({ ...JSON.parse(repoStateText()), ticker }))
+  expect(read).toMatchObject({ kind: 'config', unread: [] })
+  expect(read.kind === 'config' && 'ticker' in read.config).toBe(false)
+})
+
 test('Should refuse a file whose watchlists doji cannot read', () => {
   expect(readConfig('{"watchlists":[],"lines":{}}')).toEqual(INVALID)
   expect(readConfig('{"watchlists":[{}],"lines":{}}')).toEqual(INVALID)

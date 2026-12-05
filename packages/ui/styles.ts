@@ -1,18 +1,17 @@
 import styled from 'styled-components'
-import { TICKER_HEIGHT } from './components/MarketTicker/styles'
 
-type LayoutProps = { $listWidth: number; $ticker?: boolean; $list?: boolean }
+type LayoutProps = { $listWidth: number; $list?: boolean }
 
-const areasOf = ({ $ticker = false, $list = true }: LayoutProps): string => {
+const areasOf = ({ $list = true }: LayoutProps): string => {
   const across = (name: string) => `'${Array.from({ length: $list ? 3 : 2 }, () => name).join(' ')}'`
-  const rows = [across('top'), ...($ticker ? [across('ticker')] : []), $list ? `'tools chart list'` : `'tools chart'`]
+  const rows = [across('top'), $list ? `'tools chart list'` : `'tools chart'`]
   return rows.join(' ')
 }
 
 export const Layout = styled.div<LayoutProps>`
   display: grid;
   grid-template-columns: ${(props) => (props.$list === false ? '52px minmax(0, 1fr)' : `52px minmax(0, 1fr) min(${props.$listWidth}px, 60vw)`)};
-  grid-template-rows: ${(props) => (props.$ticker ? `38px ${TICKER_HEIGHT}px minmax(0, 1fr)` : '38px minmax(0, 1fr)')};
+  grid-template-rows: 38px minmax(0, 1fr);
   grid-template-areas: ${areasOf};
   gap: ${(props) => props.theme.ui.gap}px;
   height: 100%;
@@ -21,11 +20,6 @@ export const Layout = styled.div<LayoutProps>`
 
 export const Top = styled.div`
   grid-area: top;
-  min-width: 0;
-`
-
-export const Ticker = styled.div`
-  grid-area: ticker;
   min-width: 0;
 `
 
