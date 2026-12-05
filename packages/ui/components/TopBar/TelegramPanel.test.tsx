@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { TelegramApi, TelegramStatus } from '../../api/client'
 import { renderWithTheme } from '../../test/render'
+import { declared } from '../../test/styleRules'
 import { TelegramPanel } from './TelegramPanel'
 
 const OFF: TelegramStatus = { connected: false, bot: null, linked: false }
@@ -134,4 +135,18 @@ test('Should leave the keyboard where it was moved to while an action was under 
   finish(OFF)
   await screen.findByLabelText('Bot token')
   expect(document.activeElement).toBe(elsewhere)
+})
+
+test('Should offer Connect and Link chat as the primary button and Send test as the secondary one', async () => {
+  const { unmount } = renderWithTheme(<TelegramPanel api={fakeApi(OFF)} />)
+  const connect = await screen.findByRole('button', { name: 'Connect' })
+  expect(declared(connect, 'background')).toBe('rgb(41, 98, 255)')
+  unmount()
+  const linking = renderWithTheme(<TelegramPanel api={fakeApi(CONNECTED)} />)
+  expect(declared(await screen.findByRole('button', { name: 'Link chat' }), 'background')).toBe('rgb(41, 98, 255)')
+  linking.unmount()
+  renderWithTheme(<TelegramPanel api={fakeApi(LINKED)} />)
+  const test = await screen.findByRole('button', { name: 'Send test message' })
+  expect(declared(test, 'background-color')).toBe('transparent')
+  expect(declared(test, 'border')).toBe('1px solid rgb(42, 46, 57)')
 })

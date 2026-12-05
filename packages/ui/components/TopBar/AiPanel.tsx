@@ -3,6 +3,7 @@ import type { MessageKey } from '../../../shared/i18n/translate'
 import { useDoji } from '../../api/DojiContext'
 import { AI_APPS, type AiApp, type AiSetup, aiSetups } from '../../domain/aiSetup'
 import { useT } from '../../i18n/LanguageContext'
+import { SecondaryButton } from '../../styles'
 import * as Styles from './styles'
 
 type Setup = AiSetup & { temporary: boolean }
@@ -100,9 +101,9 @@ export const AiPanel = () => {
           <Styles.MenuNote>{t(WHERE[app])}</Styles.MenuNote>
           <Styles.CodeBox>{text}</Styles.CodeBox>
           <Styles.WrappingActions>
-            <Styles.TextButton type="button" onClick={copyText}>
+            <SecondaryButton $compact type="button" onClick={copyText}>
               {t('ai.copy')}
-            </Styles.TextButton>
+            </SecondaryButton>
           </Styles.WrappingActions>
           {copy === 'copied' && <Styles.MenuNote role="status">{t('ai.copied')}</Styles.MenuNote>}
           {copy === 'failed' && (

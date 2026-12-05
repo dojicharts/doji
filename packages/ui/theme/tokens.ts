@@ -118,4 +118,17 @@ export const THEME_OPTIONS: { name: ThemeName; label: MessageKey }[] = [
   { name: 'light', label: 'theme.light' },
 ]
 
-export const LINE_COLORS = ['#2962FF', '#F23645', '#089981', '#FF9800', '#9C27B0', '#00BCD4', '#FDD835', '#787B86', '#FFFFFF']
+export const SPACE = { half: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const
+
+export const TYPE = {
+  caption: { size: 11, weight: 600 },
+  small: { size: 12, weight: 400 },
+  body: { size: 13, weight: 400 },
+  label: { size: 14, weight: 400 },
+} as const
+
+export const STRONG = 600
+
+export const RADIUS = { sm: 4, md: 6, pill: 999 } as const
+
+export const font = (step: keyof typeof TYPE): string => `font-size: ${TYPE[step].size}px; font-weight: ${TYPE[step].weight};`

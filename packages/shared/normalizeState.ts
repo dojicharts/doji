@@ -14,7 +14,7 @@ import {
   PROFILE_MAX_ROWS,
   PROFILE_MIN_ROWS,
   MAX_SMAS,
-  SMA_COLORS,
+  PALETTE,
   SMA_MAX_LENGTH,
   SMA_MAX_WIDTH,
   SMA_MIN_LENGTH,
@@ -307,7 +307,7 @@ const toSma = (raw: unknown): SmaConfig | null => {
   return {
     id,
     length,
-    color: color !== null && HEX_COLOR.test(color) ? color : SMA_COLORS[0],
+    color: color !== null && HEX_COLOR.test(color) ? color : PALETTE[0],
     width: width !== null && Number.isInteger(width) && width >= SMA_MIN_WIDTH && width <= SMA_MAX_WIDTH ? width : SMA_MIN_WIDTH,
     ...(item.kind === 'ema' ? { kind: 'ema' as const } : {}),
   }

@@ -1,27 +1,17 @@
-import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { MAX_SMAS, SMA_COLORS, SMA_MAX_LENGTH, SMA_MIN_LENGTH } from '../../../shared/limits'
+import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { MAX_SMAS, SMA_MAX_LENGTH, SMA_MIN_LENGTH } from '../../../shared/limits'
 import type { LanguageChoice } from '../../../shared/i18n/languages'
 import type { MessageKey } from '../../../shared/i18n/translate'
 import { displaySymbol } from '../../../shared/symbols'
-import type {
-  AppState,
-  ChartSettings,
-  ChartType,
-  ChartCurrency,
-  CursorMode,
-  Indicators,
-  ScaleMode,
-  SmaConfig,
-  ThemeName,
-  Timeframe,
-} from '../../../shared/types'
+import type { AppState, ChartSettings, ChartType, Indicators, SmaConfig, ThemeName, Timeframe } from '../../../shared/types'
 import type { ConfigSummary } from '../../domain/configFile'
 import { type DriveNews, driveLook } from '../../domain/driveLook'
 import { newId } from '../../domain/newId'
 import { SMA_WIDTHS, addSma } from '../../domain/smaConfig'
 import { useT } from '../../i18n/LanguageContext'
 import type { GoogleStatus } from '../../api/client'
-import { THEME_OPTIONS, themes } from '../../theme/tokens'
+import { SPACE, THEME_OPTIONS, themes } from '../../theme/tokens'
+import { ColorPalette } from '../ColorPalette'
 import { Logo } from '../Logo'
 import { AccountControl } from './AccountControl'
 import { AiPanel } from './AiPanel'
@@ -33,6 +23,10 @@ import { TelegramPanel } from './TelegramPanel'
 import { StartAtLogin } from './StartAtLogin'
 import { StudiesPanel } from './StudiesPanel'
 import { NumberField } from './NumberField'
+import { ChartMenu } from './ChartMenu'
+import { ChoiceMenu } from './ChoiceMenu'
+import { AreaIcon, BarsIcon, BaselineIcon, CandlesIcon, CaretIcon, LineIcon } from './chartIcons'
+import { moveInMenu, stopsOf } from './menuKeys'
 import * as Styles from './styles'
 
 type TopBarProps = {
@@ -84,38 +78,21 @@ const TIMEFRAMES: Timeframe[] = ['D', 'W', 'M']
 const RSI_MIN_LENGTH = 2
 const RSI_MAX_LENGTH = 100
 
-const CHART_TYPES: [ChartType, MessageKey][] = [
-  ['candles', 'topBar.type.candles'],
-  ['bars', 'topBar.type.bars'],
-  ['line', 'topBar.type.line'],
-  ['area', 'topBar.type.area'],
-  ['baseline', 'topBar.type.baseline'],
-]
-const SCALE_MODES: [ScaleMode, MessageKey][] = [
-  ['normal', 'topBar.scale.normal'],
-  ['log', 'topBar.scale.log'],
-  ['percent', 'topBar.scale.percent'],
-  ['indexed', 'topBar.scale.indexed'],
-]
-const CURRENCIES: [ChartCurrency, MessageKey][] = [
-  ['original', 'topBar.currency.original'],
-  ['EUR', 'topBar.currency.eur'],
+const CHART_TYPES: [ChartType, MessageKey, () => ReactNode][] = [
+  ['candles', 'topBar.type.candles', CandlesIcon],
+  ['bars', 'topBar.type.bars', BarsIcon],
+  ['line', 'topBar.type.line', LineIcon],
+  ['area', 'topBar.type.area', AreaIcon],
+  ['baseline', 'topBar.type.baseline', BaselineIcon],
 ]
 
-const CURSOR_MODES: [CursorMode, MessageKey][] = [
-  ['normal', 'topBar.cursor.free'],
-  ['magnet', 'topBar.cursor.magnet'],
-  ['magnetOhlc', 'topBar.cursor.magnetOhlc'],
-]
+type MenuName = 'type' | 'indicators' | 'chart' | 'config' | 'theme' | 'alerts' | 'account'
 
-type MenuName = 'indicators' | 'chart' | 'config' | 'theme' | 'alerts' | 'account'
+type Popup = 'dialog' | 'menu'
 
-const MENU_KEYS: Record<string, (at: number, count: number) => number> = {
-  ArrowDown: (at) => at + 1,
-  ArrowUp: (at) => at - 1,
-  Home: () => 0,
-  End: (_, count) => count - 1,
-}
+const KEYBOARD_MENUS: MenuName[] = ['type', 'theme', 'indicators', 'chart', 'config']
+
+const LEFT_ANCHORED: MenuName[] = ['type', 'indicators', 'chart', 'config']
 
 const CameraIcon = () => (
   <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -217,10 +194,11 @@ export const TopBar = ({
   const alertsRef = useRef<HTMLDivElement>(null)
   const pinRef = useRef<HTMLDivElement>(null)
   const wordRef = useRef<HTMLButtonElement>(null)
-  const themeButtonRef = useRef<HTMLButtonElement>(null)
-  const themeOptionsRef = useRef<(HTMLButtonElement | null)[]>([])
   const openMenuRef = useRef<HTMLDivElement>(null)
-  const triggerRefs: Record<Exclude<MenuName, 'theme'>, RefObject<HTMLButtonElement | null>> = {
+  const focusAt = useRef<'first' | 'last'>('first')
+  const triggerRefs: Record<MenuName, RefObject<HTMLButtonElement | null>> = {
+    type: useRef<HTMLButtonElement>(null),
+    theme: useRef<HTMLButtonElement>(null),
     indicators: useRef<HTMLButtonElement>(null),
     chart: useRef<HTMLButtonElement>(null),
     config: useRef<HTMLButtonElement>(null),
@@ -257,7 +235,7 @@ export const TopBar = ({
     if (!openMenu) return undefined
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (openMenu !== 'theme' && openMenuRef.current?.contains(document.activeElement)) triggerRefs[openMenu].current?.focus()
+      if (openMenuRef.current?.contains(document.activeElement)) triggerRefs[openMenu].current?.focus()
       setOpenMenu(null)
     }
     const closeOnOutside = (event: PointerEvent) => {
@@ -273,36 +251,67 @@ export const TopBar = ({
     }
   }, [openMenu])
 
+  const focusIn = (panel: HTMLElement | null, where: 'first' | 'last') => {
+    if (!panel) return
+    const stops = stopsOf(panel)
+    const checked = where === 'first' ? panel.querySelector<HTMLElement>('[aria-checked="true"]') : null
+    ;(checked ?? (where === 'first' ? stops[0] : stops.at(-1)))?.focus()
+  }
+
+  useLayoutEffect(() => {
+    const panel = openMenuRef.current
+    if (!openMenu || !panel || !LEFT_ANCHORED.includes(openMenu)) return
+    const over = panel.getBoundingClientRect().right - (document.documentElement.clientWidth - SPACE.sm)
+    if (over > 0) panel.style.left = `${-over}px`
+  }, [openMenu])
+
   useEffect(() => {
-    if (openMenu !== 'theme') return
-    themeOptionsRef.current[Math.max(THEME_OPTIONS.findIndex((option) => option.name === theme), 0)]?.focus()
-  }, [openMenu, theme])
+    if (!openMenu || !KEYBOARD_MENUS.includes(openMenu)) return
+    const where = focusAt.current
+    focusAt.current = 'first'
+    focusIn(openMenuRef.current, where)
+  }, [openMenu])
 
   const toggleMenu = (name: MenuName) => setOpenMenu((current) => (current === name ? null : name))
 
-  const closeThemes = () => {
+  const closeAndReturn = (name: MenuName) => {
     setOpenMenu(null)
-    themeButtonRef.current?.focus()
+    triggerRefs[name].current?.focus()
   }
 
   const pickTheme = (name: ThemeName) => {
     onTheme(name)
-    closeThemes()
+    closeAndReturn('theme')
   }
 
-  const handleThemeKey = (event: ReactKeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation()
-      closeThemes()
-      return
-    }
-    const options = themeOptionsRef.current
-    const at = options.findIndex((option) => option === document.activeElement)
-    const target = MENU_KEYS[event.key]?.(at, options.length)
-    if (target === undefined) return
-    event.preventDefault()
-    options[(target + options.length) % options.length]?.focus()
+  const pickType = (type: ChartType) => {
+    onChart({ ...chart, type })
+    closeAndReturn('type')
   }
+
+  const triggerProps = (name: Exclude<MenuName, 'alerts' | 'account'>, popup: Popup) => ({
+    ref: triggerRefs[name],
+    type: 'button' as const,
+    'aria-haspopup': popup,
+    'aria-expanded': openMenu === name,
+    onClick: () => toggleMenu(name),
+    onKeyDown: (event: ReactKeyboardEvent) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      event.preventDefault()
+      const where = event.key === 'ArrowUp' ? 'last' : 'first'
+      if (openMenu === name) return focusIn(openMenuRef.current, where)
+      focusAt.current = where
+      setOpenMenu(name)
+    },
+  })
+
+  const panelProps = (label: string) => ({
+    ref: openMenuRef,
+    $width: 280,
+    role: 'dialog' as const,
+    'aria-label': label,
+    onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => moveInMenu(event, event.currentTarget),
+  })
 
   const setRsi = (patch: Partial<Indicators['rsi']>) => onIndicators({ ...indicators, rsi: { ...indicators.rsi, ...patch } })
 
@@ -366,11 +375,32 @@ export const TopBar = ({
         <Styles.Divider />
         <Styles.Menus ref={menuRef}>
         <Styles.MenuAnchor>
-          <Styles.Button ref={triggerRefs.indicators} type="button" aria-expanded={openMenu === 'indicators'} onClick={() => toggleMenu('indicators')}>
+          <Styles.Button {...triggerProps('type', 'menu')} aria-label={t('topBar.chartType')} title={t('topBar.chartType')}>
+            {CHART_TYPES.find(([type]) => type === chart.type)?.[2]()}
+            <Styles.Caret>
+              <CaretIcon />
+            </Styles.Caret>
+          </Styles.Button>
+          {openMenu === 'type' && (
+            <ChoiceMenu
+              panelRef={openMenuRef}
+              label={t('topBar.chartType')}
+              value={chart.type}
+              onPick={pickType}
+              onClose={() => closeAndReturn('type')}
+              options={CHART_TYPES.map(([value, label, Icon]) => ({ value, label: t(label), adornment: <Icon /> }))}
+            />
+          )}
+        </Styles.MenuAnchor>
+        <Styles.MenuAnchor>
+          <Styles.Button {...triggerProps('indicators', 'dialog')}>
             {t('topBar.indicators')}
+            <Styles.Caret>
+              <CaretIcon />
+            </Styles.Caret>
           </Styles.Button>
           {openMenu === 'indicators' && (
-            <Styles.Menu ref={openMenuRef}>
+            <Styles.Menu {...panelProps(t('topBar.indicators'))}>
               <Styles.MenuRow>
                 <input
                   type="checkbox"
@@ -471,25 +501,12 @@ export const TopBar = ({
                 </Styles.MenuItem>
                 {styleOpenId === item.id && (
                   <Styles.StylePanel>
-                    <Styles.Swatches>
-                      {SMA_COLORS.map((color) => (
-                        <Styles.Swatch
-                          key={color}
-                          type="button"
-                          aria-label={t('topBar.sma.color', { color, number: index + 1 })}
-                          aria-pressed={item.color.toUpperCase() === color}
-                          $color={color}
-                          onClick={() => patchSma(item.id, { color })}
-                        />
-                      ))}
-                      <Styles.ColorInput
-                        type="color"
-                        title={t('topBar.sma.otherColor.title')}
-                        aria-label={t('topBar.sma.otherColor.label', { number: index + 1 })}
-                        value={item.color}
-                        onChange={(event) => patchSma(item.id, { color: event.target.value.toUpperCase() })}
-                      />
-                    </Styles.Swatches>
+                    <ColorPalette
+                      value={item.color}
+                      onPick={(color) => patchSma(item.id, { color })}
+                      nameOf={(color) => t('topBar.sma.color', { color, number: index + 1 })}
+                      otherLabel={t('topBar.sma.otherColor.label', { number: index + 1 })}
+                    />
                     <Styles.Widths>
                       {SMA_WIDTHS.map((width) => (
                         <Styles.WidthButton
@@ -515,52 +532,27 @@ export const TopBar = ({
           )}
         </Styles.MenuAnchor>
         <Styles.MenuAnchor>
-          <Styles.Button ref={triggerRefs.chart} type="button" aria-expanded={openMenu === 'chart'} onClick={() => toggleMenu('chart')}>
+          <Styles.Button {...triggerProps('chart', 'dialog')}>
             {t('topBar.chart')}
+            <Styles.Caret>
+              <CaretIcon />
+            </Styles.Caret>
           </Styles.Button>
           {openMenu === 'chart' && (
-            <Styles.Menu ref={openMenuRef}>
-              <Styles.MenuSection $first>{t('topBar.type')}</Styles.MenuSection>
-              {CHART_TYPES.map(([type, label]) => (
-                <Styles.MenuRow key={type}>
-                  <input type="radio" name="chart-type" checked={chart.type === type} onChange={() => onChart({ ...chart, type })} />
-                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
-                </Styles.MenuRow>
-              ))}
-              <Styles.MenuSection>{t('topBar.priceScale')}</Styles.MenuSection>
-              {SCALE_MODES.map(([scale, label]) => (
-                <Styles.MenuRow key={scale}>
-                  <input type="radio" name="chart-scale" checked={chart.scale === scale} onChange={() => onChart({ ...chart, scale })} />
-                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
-                </Styles.MenuRow>
-              ))}
-              <Styles.MenuRow>
-                <input type="checkbox" checked={chart.invert} onChange={(event) => onChart({ ...chart, invert: event.target.checked })} />
-                <Styles.RowLabel>{t('topBar.invertScale')}</Styles.RowLabel>
-              </Styles.MenuRow>
-              <Styles.MenuSection>{t('topBar.cursor')}</Styles.MenuSection>
-              {CURSOR_MODES.map(([cursor, label]) => (
-                <Styles.MenuRow key={cursor}>
-                  <input type="radio" name="chart-cursor" checked={chart.cursor === cursor} onChange={() => onChart({ ...chart, cursor })} />
-                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
-                </Styles.MenuRow>
-              ))}
-              <Styles.MenuSection>{t('topBar.currency')}</Styles.MenuSection>
-              {CURRENCIES.map(([currency, label]) => (
-                <Styles.MenuRow key={currency}>
-                  <input type="radio" name="chart-currency" checked={chart.currency === currency} onChange={() => onChart({ ...chart, currency })} />
-                  <Styles.RowLabel>{t(label)}</Styles.RowLabel>
-                </Styles.MenuRow>
-              ))}
+            <Styles.Menu {...panelProps(t('topBar.chart'))}>
+              <ChartMenu chart={chart} onChart={onChart} />
             </Styles.Menu>
           )}
         </Styles.MenuAnchor>
         <Styles.MenuAnchor>
-          <Styles.Button ref={triggerRefs.config} type="button" aria-expanded={openMenu === 'config'} onClick={() => toggleMenu('config')}>
+          <Styles.Button {...triggerProps('config', 'dialog')}>
             {t('topBar.settings')}
+            <Styles.Caret>
+              <CaretIcon />
+            </Styles.Caret>
           </Styles.Button>
           {openMenu === 'config' && (
-            <Styles.Menu ref={openMenuRef}>
+            <Styles.Menu {...panelProps(t('topBar.settings'))}>
               <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} now={configNow} />
               {onShareHoldings && (
                 <Styles.MenuRow>
@@ -656,40 +648,33 @@ export const TopBar = ({
           <CameraIcon />
         </Styles.Button>
         <Styles.MenuAnchor ref={themeRef}>
-          <Styles.Button
-            ref={themeButtonRef}
-            type="button"
-            title={t('topBar.theme')}
-            aria-label={t('topBar.theme')}
-            aria-haspopup="menu"
-            aria-expanded={openMenu === 'theme'}
-            onClick={() => toggleMenu('theme')}
-          >
+          <Styles.Button {...triggerProps('theme', 'menu')} title={t('topBar.theme')} aria-label={t('topBar.theme')}>
             <PaletteIcon />
+            <Styles.Caret>
+              <CaretIcon />
+            </Styles.Caret>
           </Styles.Button>
           {openMenu === 'theme' && (
-            <Styles.Menu $right role="menu" aria-label={t('topBar.theme')} onKeyDown={handleThemeKey}>
-              {THEME_OPTIONS.map((option, index) => (
-                <Styles.ThemeOption
-                  key={option.name}
-                  ref={(node: HTMLButtonElement | null) => {
-                    themeOptionsRef.current[index] = node
-                  }}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={option.name === theme}
-                  onClick={() => pickTheme(option.name)}
-                >
+            <ChoiceMenu
+              right
+              panelRef={openMenuRef}
+              label={t('topBar.theme')}
+              value={theme}
+              onPick={pickTheme}
+              onClose={() => closeAndReturn('theme')}
+              options={THEME_OPTIONS.map((option) => ({
+                value: option.name,
+                label: t(option.label),
+                adornment: (
                   <Styles.ThemeSwatch
                     aria-hidden="true"
                     $panel={themes[option.name].ui.panel}
                     $chart={themes[option.name].chart.bg}
                     $accent={themes[option.name].ui.accent}
                   />
-                  {t(option.label)}
-                </Styles.ThemeOption>
-              ))}
-            </Styles.Menu>
+                ),
+              }))}
+            />
           )}
         </Styles.MenuAnchor>
         {onToggleList && (

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { Drawing, TrendLine } from '../../shared/types'
 import { renderWithTheme } from '../test/render'
+import { declared } from '../test/styleRules'
 import { LineToolbar } from './LineToolbar'
 
 const line: TrendLine = {
@@ -34,8 +35,11 @@ const pressed = (name: string): string | null => screen.getByRole('button', { na
 
 const openStyle = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Line style' }))
 
+const openColors = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Line color' }))
+
 test('Should mark the current colour and report a new one', async () => {
   const { handlers, user } = setup()
+  await openColors(user)
   expect(pressed('Color #2962FF')).toBe('true')
   expect(pressed('Color #F23645')).toBe('false')
   await user.click(screen.getByRole('button', { name: 'Color #F23645' }))
@@ -179,6 +183,7 @@ test('Should not offer an alert on a drawing of the RSI pane', () => {
 
 test('Should offer white among the colours', async () => {
   const { handlers, user } = setup()
+  await openColors(user)
   await user.click(screen.getByRole('button', { name: 'Color #FFFFFF' }))
   expect(handlers.onChange).toHaveBeenCalledWith({ ...line, color: '#FFFFFF' })
 })
@@ -398,7 +403,7 @@ test('Should not offer an arrow on a horizontal line', async () => {
   expect(screen.queryByRole('button', { name: 'Arrow' })).toBeNull()
 })
 
-test('Should speak Spanish in the toolbar of a line', () => {
+test('Should speak Spanish in the toolbar of a line', async () => {
   renderWithTheme(
     <LineToolbar
       line={{ id: 'a', pane: 'price', timeframe: 'D', color: '#fff', width: 1, pricedAt: '2020-01-01', kind: 'hline', value: 10 }}
@@ -407,8 +412,49 @@ test('Should speak Spanish in the toolbar of a line', () => {
     />,
     { language: 'es' },
   )
+  await userEvent.click(screen.getByRole('button', { name: 'Color de la línea' }))
   expect(screen.getByRole('toolbar', { name: 'Línea seleccionada' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Borrar la línea' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Precio en el eje' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Color #FFFFFF' })).toBeTruthy()
+})
+
+test('Should open the palette from the colour button and close the style panel', async () => {
+  const { user } = setup()
+  expect(screen.queryByRole('group', { name: 'Line color' })).toBeNull()
+  await openStyle(user)
+  expect(screen.getByRole('group', { name: 'Line style' })).toBeTruthy()
+  await openColors(user)
+  expect(screen.getByRole('button', { name: 'Line color' }).getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('group', { name: 'Line color' })).toBeTruthy()
+  expect(screen.queryByRole('group', { name: 'Line style' })).toBeNull()
+  await openStyle(user)
+  expect(screen.queryByRole('group', { name: 'Line color' })).toBeNull()
+  expect(screen.getByRole('group', { name: 'Line style' })).toBeTruthy()
+})
+
+test('Should keep the palette open after a pick and show the line colour on its button', async () => {
+  const { handlers, user } = setup()
+  await openColors(user)
+  await user.click(screen.getByRole('button', { name: 'Color #089981' }))
+  expect(handlers.onChange).toHaveBeenCalledWith({ ...line, color: '#089981' })
+  expect(screen.getByRole('group', { name: 'Line color' })).toBeTruthy()
+  expect(getComputedStyle(screen.getByRole('button', { name: 'Line color' })).backgroundColor).toBe('rgb(41, 98, 255)')
+})
+
+test('Should report a free colour for a line', async () => {
+  const { handlers, user } = setup()
+  await openColors(user)
+  fireEvent.change(screen.getByLabelText('Other color'), { target: { value: '#123abc' } })
+  expect(handlers.onChange).toHaveBeenCalledWith({ ...line, color: '#123ABC' })
+})
+
+test('Should line the colour palette up with the left edge of its button and not centre it past the toolbar', async () => {
+  const { user } = setup()
+  await openColors(user)
+  const panel = screen.getByRole('group', { name: 'Line color' })
+  expect([declared(panel, 'left'), declared(panel, 'transform')]).toEqual(['0px', 'none'])
+  await openStyle(user)
+  const style = screen.getByRole('group', { name: 'Line style' })
+  expect([declared(style, 'left'), declared(style, 'transform')]).toEqual(['50%', 'translateX(-50%)'])
 })

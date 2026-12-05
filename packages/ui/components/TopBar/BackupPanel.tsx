@@ -4,6 +4,7 @@ import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../..
 import { type BackupApi, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import { useT } from '../../i18n/LanguageContext'
+import { ActionButton } from '../../styles'
 import * as Styles from './styles'
 import { useKeyboardHome } from './useKeyboardHome'
 
@@ -73,9 +74,9 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
             value={key}
             onChange={(event) => setKey(event.target.value)}
           />
-          <Styles.TextButton type="submit" disabled={key.trim() === ''} aria-disabled={busy}>
+          <ActionButton $compact type="submit" disabled={key.trim() === ''} aria-disabled={busy}>
             {t('backup.save', { name })}
-          </Styles.TextButton>
+          </ActionButton>
         </Styles.TelegramForm>
       )}
       {problem && (

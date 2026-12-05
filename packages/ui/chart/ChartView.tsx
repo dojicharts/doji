@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useMemo } from 'react'
 import { useTheme } from 'styled-components'
-import type { ChartSettings, Dividend, Drawing, DrawingKind, History, Holding, Indicators, LineLook, Timeframe } from '../../shared/types'
+import type { ChartSettings, Dividend, Drawing, DrawingKind, History, Holding, Indicators, LineLook, ScaleMode, Timeframe } from '../../shared/types'
 import { changedLook, kindOf } from '../domain/lineLooks'
 import type { LivePrice } from '../domain/liveBar'
 import { dividendsAsOf, earningsAsOf } from '../domain/replay'
@@ -50,6 +50,7 @@ type ChartViewProps = {
   looks?: Partial<Record<DrawingKind, LineLook>>
   onLook?: (kind: DrawingKind, look: LineLook) => void
   onToolDone: () => void
+  onScale?: (scale: ScaleMode) => void
   holding?: Holding
   currency?: string
   inEuros?: boolean
@@ -82,6 +83,7 @@ export const ChartView = ({
   looks = NO_LOOKS,
   onLook,
   onToolDone,
+  onScale,
   holding,
   currency,
   inEuros = false,
@@ -227,7 +229,7 @@ export const ChartView = ({
         reports={earnings}
         inEuros={inEuros}
       />
-      <RangeBar onRange={showRange} onGoTo={goTo} />
+      <RangeBar onRange={showRange} onGoTo={goTo} scale={settings.scale} onScale={onScale} />
       {selectedLine && <LineToolbar line={selectedLine} onChange={changeLine} onDelete={deleteSelected} onArm={askToNotify} />}
       {manual && (
         <Styles.AutoFit type="button" title={t('chart.autoFit.title')} onClick={fit}>

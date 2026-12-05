@@ -2,8 +2,8 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { LINE_TEXT_MAX_LENGTH, MIN_LINE_OPACITY } from '../../shared/limits'
 import { type Alertable, canAlert, isTrend } from '../../shared/drawings'
 import type { Drawing, LineStyle, Position, TrendLine } from '../../shared/types'
+import { ColorPalette } from '../components/ColorPalette'
 import { useT } from '../i18n/LanguageContext'
-import { LINE_COLORS } from '../theme/tokens'
 import * as Styles from './styles'
 
 type LineToolbarProps = {
@@ -292,33 +292,43 @@ const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawin
 
 export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProps) => {
   const t = useT()
-  const [styling, setStyling] = useState(false)
+  const [panel, setPanel] = useState<'color' | 'style' | null>(null)
   const dash = STROKES.find(({ style }) => style === (line.lineStyle ?? 'solid'))?.dash
 
   return (
     <Styles.Toolbar role="toolbar" aria-label={t('lineToolbar.selected')}>
-      {LINE_COLORS.map((color) => (
-        <Styles.Swatch
-          key={color}
+      <Styles.StyleAnchor>
+        <Styles.ColorButton
           type="button"
-          aria-label={t('lineToolbar.color', { color })}
-          aria-pressed={line.color === color}
-          $color={color}
-          onClick={() => onChange({ ...line, color })}
+          title={t('lineToolbar.colorButton')}
+          aria-label={t('lineToolbar.colorButton')}
+          aria-expanded={panel === 'color'}
+          $color={line.color}
+          onClick={() => setPanel((open) => (open === 'color' ? null : 'color'))}
         />
-      ))}
+        {panel === 'color' && (
+          <Styles.StylePanel $start role="group" aria-label={t('lineToolbar.colorButton')}>
+            <ColorPalette
+              value={line.color}
+              onPick={(color) => onChange({ ...line, color })}
+              nameOf={(color) => t('lineToolbar.color', { color })}
+              otherLabel={t('lineToolbar.otherColor')}
+            />
+          </Styles.StylePanel>
+        )}
+      </Styles.StyleAnchor>
       <Styles.ToolbarDivider />
       <Styles.StyleAnchor>
         <Styles.ToolbarButton
           type="button"
           title={t('lineToolbar.styleTitle')}
           aria-label={t('lineToolbar.styleGroup')}
-          aria-expanded={styling}
-          onClick={() => setStyling((open) => !open)}
+          aria-expanded={panel === 'style'}
+          onClick={() => setPanel((open) => (open === 'style' ? null : 'style'))}
         >
           <StrokeIcon dash={dash} />
         </Styles.ToolbarButton>
-        {styling && <StylePanel line={line} onChange={onChange} />}
+        {panel === 'style' && <StylePanel line={line} onChange={onChange} />}
       </Styles.StyleAnchor>
       <Styles.ToolbarDivider />
       {takesText(line) && <LineTextField key={line.id} line={line} onChange={onChange} />}

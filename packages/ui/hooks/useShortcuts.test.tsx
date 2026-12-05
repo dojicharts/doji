@@ -65,6 +65,17 @@ test('Should move to the next and the previous symbol of the list with the arrow
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'setSymbol', symbol: 'AAPL' })
 })
 
+test('Should leave the arrows to a control that already used them', () => {
+  const { dispatch } = setup()
+  const button = document.createElement('button')
+  button.addEventListener('keydown', (event) => event.preventDefault())
+  document.body.append(button)
+  fireEvent.keyDown(button, { code: 'ArrowDown', key: 'ArrowDown' })
+  fireEvent.keyDown(button, { code: 'ArrowUp', key: 'ArrowUp' })
+  button.remove()
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
 test('Should arm a drawing tool with Alt and its letter', () => {
   const { onTool } = setup()
   fireEvent.keyDown(window, { code: 'KeyH', key: '˙', altKey: true })

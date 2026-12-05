@@ -1,4 +1,5 @@
 import styled from 'styled-components'
+import { RADIUS, SPACE, font } from '../theme/tokens'
 
 export const RANGE_BAR_HEIGHT = 28
 
@@ -27,14 +28,14 @@ export const Canvas = styled.div`
 export const Legend = styled.div<{ $top: number }>`
   position: absolute;
   top: ${(props) => props.$top}px;
-  left: 12px;
+  left: ${SPACE.md}px;
   max-width: calc(100% - 190px);
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: ${SPACE.half}px;
   pointer-events: none;
-  font-size: 13px;
+  ${font('body')}
   line-height: 20px;
   color: ${(props) => props.theme.ui.text};
 `
@@ -43,19 +44,19 @@ export const LegendRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: ${SPACE.xs}px ${SPACE.sm}px;
 `
 
 export const LegendTitle = styled.div`
-  font-size: 14px;
+  ${font('label')}
 `
 
 export const LegendEarnings = styled.span`
-  padding: 1px 6px;
-  font-size: 11px;
+  padding: ${SPACE.half}px ${SPACE.xs}px;
+  ${font('caption')}
   color: ${(props) => props.theme.ui.accent};
   border: 1px solid ${(props) => props.theme.ui.accent};
-  border-radius: 9px;
+  border-radius: ${RADIUS.md}px;
   white-space: nowrap;
 `
 
@@ -70,7 +71,7 @@ export const LegendValue = styled.div<{ $color: string }>`
 
 export const LegendPair = styled.div`
   display: flex;
-  gap: 3px;
+  gap: ${SPACE.xs}px;
 `
 
 export const Notice = styled.div`
@@ -78,8 +79,8 @@ export const Notice = styled.div`
   top: 8px;
   right: 72px;
   z-index: 3;
-  padding: 4px 10px;
-  border-radius: 4px;
+  padding: ${SPACE.xs}px ${SPACE.sm}px;
+  border-radius: ${RADIUS.sm}px;
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
   color: ${(props) => props.theme.ui.textMuted};
@@ -91,12 +92,12 @@ export const AutoFit = styled.button`
   bottom: ${RANGE_BAR_HEIGHT + 3}px;
   z-index: 3;
   height: 20px;
-  padding: 0 6px;
-  border-radius: 4px;
+  padding: 0 ${SPACE.xs}px;
+  border-radius: ${RADIUS.sm}px;
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.accent};
   color: ${(props) => props.theme.ui.accent};
-  font-size: 11px;
+  ${font('caption')}
   line-height: 18px;
 
   &:hover {
@@ -111,35 +112,35 @@ export const Toolbar = styled.div`
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: ${SPACE.xs}px;
   height: 38px;
-  padding: 0 8px;
+  padding: 0 ${SPACE.sm}px;
   transform: translateX(-50%);
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 6px;
+  border-radius: ${RADIUS.md}px;
   box-shadow: 0 2px 8px ${(props) => props.theme.ui.shadow};
 `
 
 export const ToolbarDivider = styled.div`
   width: 1px;
   height: 20px;
-  margin: 0 4px;
+  margin: 0 ${SPACE.xs}px;
   background: ${(props) => props.theme.ui.border};
 `
 
-export const Swatch = styled.button<{ $color: string }>`
+export const ColorButton = styled.button<{ $color: string }>`
   width: 18px;
   height: 18px;
+  margin: 0 ${SPACE.xs}px;
   border-radius: 50%;
   background: ${(props) => props.$color};
-  border: 2px solid ${(props) => props.theme.ui.popup};
   box-shadow: inset 0 0 0 1px ${(props) => props.theme.ui.border};
 
-  &[aria-pressed='true'] {
+  &[aria-expanded='true'] {
     box-shadow:
-      0 0 0 2px ${(props) => props.theme.ui.text},
-      inset 0 0 0 1px ${(props) => props.theme.ui.border};
+      0 0 0 2px ${(props) => props.theme.ui.popup},
+      0 0 0 4px ${(props) => props.theme.ui.accent};
   }
 `
 
@@ -153,37 +154,37 @@ export const StyleAnchor = styled.div`
   position: relative;
 `
 
-export const StylePanel = styled.div`
+export const StylePanel = styled.div<{ $start?: boolean }>`
   position: absolute;
   top: calc(100% + 8px);
-  left: 50%;
+  left: ${(props) => (props.$start ? '0' : '50%')};
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  transform: translateX(-50%);
+  gap: ${SPACE.xs}px;
+  padding: ${SPACE.sm}px;
+  transform: ${(props) => (props.$start ? 'none' : 'translateX(-50%)')};
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 6px;
+  border-radius: ${RADIUS.md}px;
   box-shadow: 0 2px 8px ${(props) => props.theme.ui.shadow};
 `
 
 export const StyleRow = styled.div`
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: ${SPACE.xs}px;
 `
 
 export const LineText = styled.input<{ $narrow?: boolean }>`
   width: ${(props) => (props.$narrow ? 72 : 110)}px;
   height: 26px;
-  padding: 0 8px;
-  font-size: 12px;
+  padding: 0 ${SPACE.sm}px;
+  ${font('small')}
   color: ${(props) => props.theme.ui.text};
   background: ${(props) => props.theme.ui.panel};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
 
   &:focus {
     outline: none;
@@ -193,7 +194,7 @@ export const LineText = styled.input<{ $narrow?: boolean }>`
 
 export const OpacityValue = styled.span`
   min-width: 32px;
-  font-size: 11px;
+  ${font('caption')}
   font-variant-numeric: tabular-nums;
   color: ${(props) => props.theme.ui.textMuted};
 `
@@ -204,7 +205,7 @@ export const ToolbarButton = styled.button`
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
 
   &:hover {
     background: ${(props) => props.theme.ui.hover};
@@ -231,41 +232,68 @@ export const RangeBar = styled.div`
   left: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: ${SPACE.half}px;
   height: ${RANGE_BAR_HEIGHT}px;
-  padding: 0 8px;
+  padding: 0 ${SPACE.sm}px;
   border-top: 1px solid ${(props) => props.theme.ui.separator};
-  font-size: 12px;
+  ${font('small')}
+`
+
+export const RangeSpans = styled.div`
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: ${SPACE.half}px;
+  min-width: 0;
+  height: 22px;
+  overflow: hidden;
 `
 
 export const RangeButton = styled.button`
+  flex: none;
   height: 22px;
-  padding: 0 7px;
-  border-radius: 4px;
+  padding: 0 ${SPACE.sm}px;
+  border-radius: ${RADIUS.sm}px;
   color: ${(props) => props.theme.ui.textMuted};
 
   &:hover {
     background: ${(props) => props.theme.ui.hover};
     color: ${(props) => props.theme.ui.text};
   }
+
+  &[aria-pressed='true'] {
+    background: ${(props) => props.theme.ui.active};
+    color: ${(props) => props.theme.ui.accent};
+  }
+`
+
+export const ScaleToggles = styled.div`
+  display: flex;
+  flex: none;
+  gap: ${SPACE.half}px;
+  margin-left: auto;
 `
 
 export const RangeDivider = styled.div`
+  flex: none;
   width: 1px;
   height: 16px;
-  margin: 0 6px;
+  margin: 0 ${SPACE.xs}px;
   background: ${(props) => props.theme.ui.separator};
 `
 
 export const GoTo = styled.form`
   display: flex;
+  flex: none;
 `
 
 export const GoToField = styled.input`
   height: 22px;
-  padding: 0 6px;
+  padding: 0 ${SPACE.xs}px;
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
   background: transparent;
   color: ${(props) => props.theme.ui.textMuted};
   font: inherit;
@@ -274,23 +302,23 @@ export const GoToField = styled.input`
 
 export const AlertRepeat = styled.select`
   height: 26px;
-  padding: 0 4px;
-  font-size: 12px;
+  padding: 0 ${SPACE.xs}px;
+  ${font('small')}
   color: ${(props) => props.theme.ui.text};
   background: ${(props) => props.theme.ui.panel};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
 `
 
 export const AlertUntil = styled.input`
   width: 122px;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 ${SPACE.xs}px;
   font: inherit;
-  font-size: 12px;
+  ${font('small')}
   color: ${(props) => props.theme.ui.text};
   background: ${(props) => props.theme.ui.panel};
   border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: 4px;
+  border-radius: ${RADIUS.sm}px;
   color-scheme: ${(props) => (props.theme.name === 'light' ? 'light' : 'dark')};
 `
