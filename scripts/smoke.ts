@@ -1579,7 +1579,7 @@ await step('una alerta que se repite salta como mucho una vez al día, caduca tr
   check((await levels()).length === 0, 'la línea de la alerta no se borró')
 })
 
-await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres veces seguidas, el gráfico lo dice y una línea dibujada encima no se mueve al volver Yahoo', async () => {
+await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres veces seguidas, el gráfico y la barra de arriba lo dicen y una línea dibujada encima no se mueve al volver Yahoo', async () => {
   const before = (await savedState()).symbol
   await button('Settings').click()
   const key = page.getByLabel('Twelve Data key')
@@ -1605,6 +1605,7 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
     await fetch(`${url}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...state, symbol: 'CSCO' }) })
     await page.reload()
     await page.getByText('Data from Twelve Data: Yahoo is not answering').waitFor({ timeout: 15_000 })
+    await page.getByText('Yahoo is not answering; using backup data').waitFor({ timeout: 20_000 })
     const { price } = await panes()
     await pickTool('Horizontal line')
     await page.mouse.click(...at(price, 0.4, 0.3))
@@ -1617,6 +1618,7 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
   await page.reload()
   await waitForChart()
   await page.getByText('Data from Twelve Data: Yahoo is not answering').waitFor({ state: 'detached', timeout: 15_000 })
+  await page.getByText('Yahoo is not answering; using backup data').waitFor({ state: 'detached', timeout: 20_000 })
   const kept = (await drawingsOf('CSCO')).find((drawing) => drawing.kind === 'hline')
   const valueOf = (drawing: Drawing | undefined) => (drawing?.kind === 'hline' ? drawing.value : null)
   check(valueOf(kept) === valueOf(drawn), `la línea se movió al volver Yahoo: ${valueOf(drawn)} → ${valueOf(kept)}`)

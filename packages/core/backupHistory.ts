@@ -8,6 +8,7 @@ export type BackupHistory = {
   serve: (symbol: string, primary: () => Promise<History>) => Promise<History>
   // Drops what the sources have said, so that a new key is tried at once.
   forget: () => void
+  failing: () => boolean
 }
 
 type Kept = { until: number; history: History | null }
@@ -118,5 +119,7 @@ export const createBackupHistory = (deps: { sources: HistorySource[]; now: () =>
     pending.clear()
   }
 
-  return { serve, forget }
+  const failing = (): boolean => failures >= FAILURES_BEFORE_BACKUP
+
+  return { serve, forget, failing }
 }

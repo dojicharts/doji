@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { expect, test } from 'vitest'
 import { type AppState, type CompanyProfile, DEFAULT_STATE, type History, type StateProblem } from '../shared/types'
 import { type DataProvider, providerError } from './provider/yahoo'
-import { BACKUP_SOURCES, type BackupSourceId } from '../shared/backupSources'
+import { BACKUP_SOURCES, type BackupSourceId, type YahooStatus } from '../shared/backupSources'
 import { googleError } from './googleAuth'
 import type { GoogleStatus, GoogleSync } from './googleSync'
 import { type ApiResult, createApi, expectsBody, isLocalHost, isOwnRequest, parseRequestUrl } from './routes'
@@ -46,6 +46,7 @@ const backupStatus = (keys: Map<BackupSourceId, string>) => ({
 type Overrides = {
   backup?: { serve: (symbol: string, primary: () => Promise<History>) => Promise<History> }
   testYahoo?: (outage: { down: boolean; quotesDown: boolean }) => void
+  yahoo?: () => Promise<YahooStatus>
   telegram?: Partial<Telegram>
   testPrices?: (prices: Record<string, number>) => Promise<unknown>
   getHistory?: (symbol: string) => Promise<History>
@@ -155,6 +156,7 @@ const makeApi = (over: Overrides = {}) => {
     ...(over.backup ? { backup: over.backup } : {}),
     ...(over.testYahoo ? { testYahoo: over.testYahoo } : {}),
     ...(over.google ? { google: over.google } : {}),
+    ...(over.yahoo ? { yahoo: over.yahoo } : {}),
     backupKeys: {
       status: async () => backupStatus(requested.backupKeys),
       set: async (source, key) => {
@@ -632,6 +634,12 @@ test('Should let the tests take Yahoo down, histories and quotes apart, only whe
     { down: true, quotesDown: false },
     { down: false, quotesDown: true },
   ])
+})
+
+test('Should tell whether Yahoo answers, and have no such answer without a way to know', async () => {
+  expect(await makeApi().call('GET', '/api/yahoo')).toEqual({ status: 404, body: { error: 'not_found' } })
+  const { call } = makeApi({ yahoo: async () => ({ answering: false, backup: true }) })
+  expect(await call('GET', '/api/yahoo')).toEqual({ status: 200, body: { answering: false, backup: true } })
 })
 
 const GOOGLE_STATUS: GoogleStatus = {

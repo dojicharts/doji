@@ -4,6 +4,10 @@ Qué cambia en cada versión, contado para quien usa doji. El detalle de cada fu
 
 Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
+## Sin publicar
+
+- Si Yahoo deja de responder, la barra de arriba lo avisa y dice si doji está usando tus claves de reserva o lo último que tenía guardado; el aviso se quita solo cuando Yahoo vuelve.
+
 ## 0.3.0 (05/12/2026)
 
 - Tu aplicación de IA (Claude, ChatGPT, Copilot…) ya puede conectarse a la app de escritorio, sin Node: en "Settings", "Connect your AI" te da lo que tienes que pegar. Lo que cambia sale en la app en unos segundos y llega a tu Google Drive como cualquier otro cambio; si la app está cerrada, tu IA la abre sin ventana.

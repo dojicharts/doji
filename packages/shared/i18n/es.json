@@ -2,6 +2,8 @@
   "app.loadFailed": "No se ha podido abrir doji. ¿Está el servidor en marcha?",
   "app.retry": "Reintentar",
   "app.fxFailed": "No se ha podido cargar el tipo de cambio del euro, así que el gráfico muestra la moneda del símbolo",
+  "app.yahooDown.backup": "Yahoo no responde; usando el respaldo",
+  "app.yahooDown.saved": "Yahoo no responde; usando lo último guardado",
   "app.secondChartTimeframe": "Temporalidad del segundo gráfico",
   "counts.list.one": "{count} lista",
   "counts.list.other": "{count} listas",

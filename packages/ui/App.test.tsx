@@ -441,6 +441,23 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
     expect(await screen.findByText(`data from ${name}`)).toBeTruthy()
     expect(screen.getByText(`chart of ${symbol} · 0 alerts`)).toBeTruthy()
+    look()
+    expect(await screen.findByText('Yahoo is not answering; using backup data')).toBeTruthy()
+  })
+
+  test('Should say in the top bar that Yahoo is not answering, and stop once it answers', async () => {
+    const symbol = way === OVER_HTTP ? 'HNOTICE' : 'PNOTICE'
+    const test = await prepare(list(symbol))
+    await test.ask('PUT', '/api/test/yahoo', { down: true })
+    test.show()
+    await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
+    await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
+    look()
+    expect(await screen.findByText('Yahoo is not answering; showing the last saved data')).toBeTruthy()
+    await test.ask('PUT', '/api/test/yahoo', { down: false })
+    await test.ask('GET', `/api/history?symbol=${symbol}`)
+    look()
+    await waitFor(() => expect(screen.queryByText('Yahoo is not answering; showing the last saved data')).toBeNull())
   })
 
   test("Should show Finnhub's price in the list while Yahoo's prices do not answer", async () => {

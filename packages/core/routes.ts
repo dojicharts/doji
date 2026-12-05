@@ -1,4 +1,4 @@
-import { isBackupSourceId } from '../shared/backupSources'
+import { type YahooStatus, isBackupSourceId } from '../shared/backupSources'
 import { MAX_CALENDAR_SYMBOLS } from '../shared/earningsCalendarBatches'
 import { MAX_METRICS_SYMBOLS } from '../shared/limits'
 import { normalizeState } from '../shared/normalizeState'
@@ -37,6 +37,7 @@ type ApiDeps = {
   testPrices?: (prices: Record<string, number>) => Promise<unknown>
   backup?: Pick<BackupHistory, 'serve'>
   backupKeys: BackupKeys
+  yahoo?: () => Promise<YahooStatus>
   testYahoo?: (outage: { down: boolean; quotesDown: boolean }) => void
   google?: GoogleSync
 }
@@ -257,6 +258,7 @@ export const createApi = (deps: ApiDeps): Route => {
     'POST /api/google/revoke': () => withGoogle((google) => google.revokeAccess()),
     // A POST because reading it spends it: only one asker is told.
     'POST /api/google/arrival': () => withGoogle(async (google) => ({ email: google.takeArrival() })),
+    'GET /api/yahoo': async () => (deps.yahoo ? ok(await deps.yahoo()) : fail(404, 'not_found')),
     'GET /api/backup': async () => ok(await deps.backupKeys.status()),
     'PUT /api/backup': async ({ body }) => {
       const { source, key } = (body ?? {}) as { source?: unknown; key?: unknown }
