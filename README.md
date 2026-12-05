@@ -93,7 +93,7 @@ El repositorio usa [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspa
 | `packages/mcp/` | Las herramientas de doji para tu IA (MCP), sin Node: las sirven `apps/mcp/` en el doji del repositorio y la ventana de `apps/native/` en la app. |
 | `apps/mcp/` | El servidor MCP del doji del repositorio: lleva por stdio las herramientas de `packages/mcp/` al servidor por HTTP. `mcp/index.ts`, en la raíz, solo lo arranca, para quien ya registró esa ruta en su aplicación de IA. |
 | `apps/native/` | La app de escritorio (Tauri 2): la interfaz y `packages/core/` en una ventana, sin Node ni servidor. Cómo compilarla, en [`apps/native/README.md`](apps/native/README.md). |
-| `scripts/` | La prueba completa en Chrome, la prueba de la app de escritorio (`npm run smoke:native`), las capturas y la comprobación previa de `npm run dev`. |
+| `scripts/` | La prueba completa en Chrome, la prueba de la app de escritorio (`npm run smoke:native`), las capturas, la comprobación previa de `npm run dev` y la orden que abre el pull request de una versión (`npm run release`). |
 | `experimentos/` | Pruebas aisladas que no forman parte de doji, cada una con su `package.json`. Hoy, la de Tauri ([resultados](docs/desktop/prueba-tauri.md)). |
 
 Cada cambio entra por un pull request, nunca directo a `main`:

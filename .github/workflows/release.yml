@@ -2,22 +2,27 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths: [package.json]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref_type == 'tag' && github.ref || github.sha }}
   cancel-in-progress: false
 
 jobs:
   version:
     name: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
-      version: ${{ steps.check.outputs.version }}
-      prerelease: ${{ steps.check.outputs.prerelease }}
+      tag: ${{ steps.check.outputs.tag || steps.main.outputs.tag }}
+      version: ${{ steps.check.outputs.version || steps.main.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease || steps.main.outputs.prerelease }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -26,6 +31,7 @@ jobs:
 
       - name: Check the tag against package.json
         id: check
+        if: github.ref_type == 'tag'
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -41,6 +47,7 @@ jobs:
             echo "::error::The tag $TAG is not the version in package.json ($current)"
             exit 1
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           if [ -n "$suffix" ]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
@@ -48,9 +55,41 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Set up Node.js
+        if: github.ref_type == 'branch'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Tag the commit that raises the version
+        id: main
+        if: github.ref_type == 'branch'
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$BEFORE" =~ ^0+$ ]]; then
+            git fetch --no-tags --depth=1 origin "$BEFORE"
+          fi
+          if ! tag=$(node scripts/releaseTag.ts "$BEFORE" "$GITHUB_SHA" 2> "$RUNNER_TEMP/reason.txt"); then
+            cat "$RUNNER_TEMP/reason.txt" >&2
+            exit 1
+          fi
+          if [ -z "$tag" ]; then
+            echo "::notice::Nothing to publish: $(cat "$RUNNER_TEMP/reason.txt")"
+            exit 0
+          fi
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=false" >> "$GITHUB_OUTPUT"
+
   installer:
     name: installer (${{ matrix.system }})
     needs: version
+    if: needs.version.outputs.tag != ''
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -274,6 +313,7 @@ jobs:
   publish:
     name: publish
     needs: [version, installer]
+    if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -297,7 +337,7 @@ jobs:
 
       - name: Write the release notes
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           base="${VERSION%%-*}"
@@ -324,14 +364,14 @@ jobs:
 
       - name: Write the update manifest
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: node scripts/updateManifest.ts installers "$TAG" "$(jq -r .version package.json)" "$GITHUB_REPOSITORY" > latest.json
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
