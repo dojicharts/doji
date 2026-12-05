@@ -70,11 +70,15 @@ doji se numera `1.2.3`, con una sola versión para todas sus partes y plataforma
 
 Al subir un número, los de su derecha vuelven a 0: con algo nuevo, de `0.1.3` se pasa a `0.2.0`.
 
-Para subirla, en un pull request (`chore: raise the version to 0.2.0`):
+Para publicar una versión nueva:
 
-1. `npm version 0.2.0 --no-git-tag-version` cambia `package.json` y `package-lock.json` sin crear etiqueta.
-2. En [CHANGELOG.md](CHANGELOG.md), `## Sin publicar` pasa a ser `## 0.2.0 (DD/MM/AAAA)`, con la fecha del día.
+1. `npm run release -- 0.4.0` (o `patch`, `minor` o `major`, que suben el número que toca), desde la carpeta de doji, con `git` y `gh` en una cuenta que pueda subir ramas y abrir pull requests en `dojicharts/doji`. Abre el pull request `chore: raise the version to 0.4.0`, con `package.json` y `package-lock.json` subidos y `## Sin publicar` pasado a `## 0.4.0 (DD/MM/AAAA)`, con la fecha del día. Trabaja en una copia aparte, así que tu carpeta y tu rama quedan como estaban. Con `--dry-run` (`npm run release -- 0.4.0 --dry-run`) enseña los cambios sin subir nada. Falla si `## Sin publicar` no está o está vacío, si el número no es mayor que el de `main` o si ya existe la etiqueta o la rama de esa versión.
+2. Cuando ese pull request entra en `main`, GitHub Actions crea la etiqueta `v0.4.0` en su commit y, en la misma ejecución, compila los instaladores de Mac, Windows y Linux y publica la versión en GitHub Releases ([cómo](apps/native/README.md#publicar-una-versión)), con la actualización automática firmada que leen las apps instaladas ([cómo](apps/native/README.md#actualizaciones)). La web enlaza siempre a la última versión publicada, así que la enseña sola. Si un job falla, «Re-run failed jobs» en esa ejecución de Actions.
 
-3. Con ese pull request en `main`, crea la etiqueta en su commit y súbela: `git tag v0.2.0 <commit>` y `git push origin v0.2.0`. GitHub Actions compila los instaladores de Mac, Windows y Linux y publica la versión en GitHub Releases ([cómo](apps/native/README.md#publicar-una-versión)), con la actualización automática firmada que leen las apps instaladas ([cómo](apps/native/README.md#actualizaciones)).
+Cualquier otro cambio en `main` no crea etiqueta ni publica nada: solo lo hace subir el número de `package.json`.
 
-`npm test` falla si los números no coinciden. Hacerlo todo con una sola acción, con las actualizaciones y la web, sigue siendo la incidencia [#68](https://github.com/dojicharts/doji/issues/68).
+`npm test` falla si los números no coinciden.
+
+Para probar la publicación sin publicar de verdad, sube a mano una etiqueta con sufijo (`git tag v0.4.0-prueba <commit>` y `git push origin v0.4.0-prueba`): sale como prerelease, que ni las apps ni la web ven. Bórrala después con `gh release delete v0.4.0-prueba --cleanup-tag --yes`.
+
+Si la ejecución de `main` falló, se arregla con «Re-run failed jobs» (o «Re-run all jobs», que reutiliza la etiqueta ya creada). Subir a mano la etiqueta de una versión (`git tag v0.4.0 <commit>` y `git push origin v0.4.0`) también publica, pero solo si la ejecución de `main` no llegó a crearla: no la subas a mano nada más fusionar, porque esa ejecución ya la crea y publica.
