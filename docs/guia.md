@@ -60,7 +60,7 @@ La interfaz está en inglés y en español, y esta guía está en español: los 
   - `Supr` borra la línea seleccionada; `Esc` cancela una línea a medias o suelta la herramienta.
   - Una línea puede acabar más allá de la última vela. Ese tramo se cuenta en días de bolsa: sin fines de semana y, en acciones de EE. UU., sin los festivos de su bolsa.
 - **Otras herramientas de dibujo**, en la misma barra izquierda. Se seleccionan, mueven, colorean y borran igual que una línea de tendencia.
-  - La barra agrupa las herramientas: líneas (tendencia, horizontal, rayo horizontal y vertical), formas (canal, rectángulo y zona horizontal), texto y posiciones. Cada grupo enseña la herramienta que usaste la última vez o la que está armada; la pequeña esquina de su botón abre el menú con las demás.
+  - La barra agrupa las herramientas: líneas (tendencia, horizontal, rayo horizontal y vertical), formas (canal, rectángulo y zona horizontal), texto y posiciones. Cada grupo enseña la herramienta que usaste la última vez o la que está armada; la pequeña esquina de su botón, que sale al pasar el ratón por él o al llegar con el teclado (en pantallas táctiles se ve siempre), abre el menú con las demás.
   - "Horizontal line": un clic pone un nivel que cruza todo el gráfico, con su precio en el eje. Se arrastra arriba y abajo desde cualquier punto.
   - "Horizontal ray": un clic pone un nivel que empieza en ese día y sigue hacia la derecha. Se arrastra en precio y en fecha, y admite alerta (a partir de su día) y texto.
   - "Vertical line": un clic marca un día de arriba abajo; se arrastra a otro día.
