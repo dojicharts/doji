@@ -2,8 +2,9 @@ import { FORMER_THEMES, normalizeState } from './normalizeState'
 import { STATE_SHAPE, type Shape, VALUE, isRecord } from './stateShape'
 import { type AppState, DEFAULT_STATE } from './types'
 
-// Goes up whenever the saved state gains fields or kinds that an older doji would drop.
-export const STATE_FORMAT = 2
+// Goes up whenever the saved state gains fields or kinds that an older doji would drop, or stops writing a field
+// that an older doji demands in the files of its own format.
+export const STATE_FORMAT = 3
 
 // The settings of a file, apart from what it keeps about itself. `holds` is the newest format whose content they may
 // have, or 0 for a file that does not say. Content newer than this doji is kept as it came.

@@ -66,8 +66,6 @@ type TopBarProps = {
   configNow: ConfigSummary
   shareHoldings?: boolean
   onShareHoldings?: (on: boolean) => void
-  ticker?: boolean
-  onTicker?: (on: boolean) => void
   listHidden?: boolean
   onToggleList?: () => void
   onShowShortcuts?: () => void
@@ -203,8 +201,6 @@ export const TopBar = ({
   configNow,
   shareHoldings = false,
   onShareHoldings,
-  ticker = true,
-  onTicker,
   listHidden = false,
   onToggleList,
   onShowShortcuts,
@@ -570,12 +566,6 @@ export const TopBar = ({
                 <Styles.MenuRow>
                   <input type="checkbox" checked={shareHoldings} onChange={(event) => onShareHoldings(event.target.checked)} />
                   <Styles.RowLabel>{t('topBar.sharePositions')}</Styles.RowLabel>
-                </Styles.MenuRow>
-              )}
-              {onTicker && (
-                <Styles.MenuRow>
-                  <input type="checkbox" checked={ticker} onChange={(event) => onTicker(event.target.checked)} />
-                  <Styles.RowLabel>{t('topBar.marketTicker')}</Styles.RowLabel>
                 </Styles.MenuRow>
               )}
               <StartAtLogin />

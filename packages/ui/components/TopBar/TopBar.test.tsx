@@ -31,7 +31,6 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators, language: Lang
     onImportConfig: vi.fn(),
     onSplit: vi.fn(),
     onShareHoldings: vi.fn(),
-    onTicker: vi.fn(),
     onToggleList: vi.fn(),
     onShowShortcuts: vi.fn(),
   }
@@ -46,7 +45,6 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators, language: Lang
       notice={null}
       split={false}
       shareHoldings={false}
-      ticker={false}
       listHidden={false}
       alerts={<div tabIndex={-1}>Panel de alertas</div>}
       armedAlerts={2}
@@ -488,13 +486,11 @@ test('Should keep the positions away from the AI until the user shares them', as
   expect(handlers.onShareHoldings).toHaveBeenCalledWith(true)
 })
 
-test('Should bring back the hidden market ticker from the settings', async () => {
-  const { handlers, user } = setup()
+test('Should not offer the market ticker in the settings', async () => {
+  const { user } = setup()
   await openConfigMenu(user)
-  const ticker = screen.getByRole('checkbox', { name: 'Market ticker' }) as HTMLInputElement
-  expect(ticker.checked).toBe(false)
-  await user.click(ticker)
-  expect(handlers.onTicker).toHaveBeenCalledWith(true)
+  expect(screen.getByRole('button', { name: 'Export settings' })).toBeTruthy()
+  expect(screen.queryByRole('checkbox', { name: 'Market ticker' })).toBeNull()
 })
 
 test('Should fold the watchlist from its button', async () => {
@@ -1298,8 +1294,8 @@ const inSettings = async (desktop: DesktopApi | undefined) => {
           configNow={summaryOfConfig(DEFAULT_STATE)}
           split={false}
           onSplit={noop}
-          ticker={false}
-          onTicker={noop}
+          shareHoldings={false}
+          onShareHoldings={noop}
         />
       </DojiProvider>
     </ThemeProvider>,
@@ -1307,15 +1303,15 @@ const inSettings = async (desktop: DesktopApi | undefined) => {
   await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 }
 
-test('Should offer to open doji when the computer starts only in the app, right after the market ticker', async () => {
+test('Should offer to open doji when the computer starts only in the app, right after sharing positions with the AI', async () => {
   await inSettings({ startAtLogin: { get: async () => true, set: async (on) => on }, menuTexts: async () => undefined })
   const row = await screen.findByRole('checkbox', { name: 'Open doji when the computer starts' })
-  const ticker = screen.getByRole('checkbox', { name: 'Market ticker' })
-  expect(comesAfter(ticker, row)).toBe(true)
+  const share = screen.getByRole('checkbox', { name: 'Share positions with the AI' })
+  expect(comesAfter(share, row)).toBe(true)
 })
 
 test('Should not offer to open doji when the computer starts outside the app', async () => {
   await inSettings(undefined)
-  expect(screen.getByRole('checkbox', { name: 'Market ticker' })).toBeTruthy()
+  expect(screen.getByRole('checkbox', { name: 'Share positions with the AI' })).toBeTruthy()
   expect(screen.queryByRole('checkbox', { name: 'Open doji when the computer starts' })).toBeNull()
 })

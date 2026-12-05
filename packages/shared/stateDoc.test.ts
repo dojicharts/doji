@@ -23,11 +23,11 @@ test('Should bump STATE_FORMAT when the saved state gains fields', () => {
     'The saved state changed: bump STATE_FORMAT in packages/shared/stateDoc.ts, describe the new parts in packages/shared/stateShape.ts and update this list. ' +
     'A field added inside any of these counts too: a file stamped with this format is damaged by one doji does not read'
   expect({ format: STATE_FORMAT, fields: Object.keys(DEFAULT_STATE), indicators: Object.keys(DEFAULT_STATE.indicators), chart: Object.keys(DEFAULT_STATE.chart) }, instruction).toEqual({
-    format: 2,
+    format: 3,
     fields: [
       'version', 'rev', 'theme', 'language', 'symbol', 'timeframe', 'watchlists', 'activeWatchlistId', 'indicators', 'chart', 'listWidth',
       'lines', 'notes', 'secondChart', 'watchlistSort', 'watchlistColumns', 'flags', 'onlyFlagged', 'filters', 'activeFilterId',
-      'holdings', 'shareHoldings', 'indicatorAlerts', 'drawingsHidden', 'drawingsLocked', 'lineLooks', 'earningsBadge', 'ticker',
+      'holdings', 'shareHoldings', 'indicatorAlerts', 'drawingsHidden', 'drawingsLocked', 'lineLooks', 'earningsBadge',
       'alertHistory', 'listHidden',
     ],
     indicators: ['volume', 'volumeMa', 'rsi', 'sma', 'bollinger', 'macd', 'volumeProfile', 'levels', 'marks', 'patterns', 'gaps', 'divergences'],
@@ -53,6 +53,12 @@ test.each([
 test('Should read in full a file an earlier format signed, which has no language', () => {
   const { language: _language, ...earlier } = written(richState())
   expect(isWhole({ ...earlier, doji: { holds: STATE_FORMAT - 1 } })).toBe(true)
+})
+
+test.each([STATE_FORMAT - 1, STATE_FORMAT])('Should read in full a file signed with format %i that still holds the market ticker', (holds) => {
+  const file = { ...written(richState()), ticker: { visible: true, items: [{ symbol: '^GSPC', name: 'S&P 500' }] }, doji: { holds } }
+  expect(unreadFields(file)).toEqual([])
+  expect(isWhole(file)).toBe(true)
 })
 
 test('Should read in full the files doji wrote before it signed them', () => {
@@ -293,7 +299,6 @@ test.each([null, [], 'text', 5])('Should name nothing in %j, which holds no sett
 })
 
 const listItem = (file: Fields) => (firstList(file).items as Fields[])[0]
-const tickerItem = (file: Fields) => (file.ticker as { items: Fields[] }).items[0]
 const firstFilter = (file: Fields) => (file.filters as Fields[])[0]
 
 // What doji writes in every entry: a signed file without one of these was changed by hand, and reading it would put the
@@ -313,7 +318,6 @@ test.each<[string, (file: Fields) => unknown, string]>([
   ['the width of an average', average, 'width'],
   ['which symbols a filter looks at', firstFilter, 'scope'],
   ['whether an indicator alert is on', indicatorAlert, 'armed'],
-  ['the name of a symbol of the tape', tickerItem, 'name'],
   ['the text of an alert in the history', firstEvent, 'text'],
 ])('Should tell that a signed file lacks %s, which an unsigned one may', (_name, record, field) => {
   const file = rich()
@@ -348,7 +352,6 @@ test('Should bump STATE_FORMAT when an entry gains a field that is always writte
     holdings: { KO: { quantity: 1, price: 1 } },
     indicatorAlerts: { KO: [{ id: 'i', kind: 'rsi', value: 1 }] },
     lineLooks: { hline: { color: '#FFFFFF', width: 1 } },
-    ticker: { items: [{ symbol: 'KO' }] },
     alertHistory: [{ id: 'e', symbol: 'KO', level: 1, price: 1, direction: 'up', at: '2026-11-27T10:00:00.000Z' }],
     watchlistSort: { column: 'rsi', direction: 'asc' },
   })
@@ -367,7 +370,6 @@ test('Should bump STATE_FORMAT when an entry gains a field that is always writte
       holding: fields(least.holdings.KO),
       indicatorAlert: fields(least.indicatorAlerts.KO[0]),
       look: fields(least.lineLooks.hline as object),
-      tickerItem: fields(least.ticker.items[0]),
       event: fields(least.alertHistory[0]),
       sort: fields(least.watchlistSort as object),
     },
@@ -390,7 +392,6 @@ test('Should bump STATE_FORMAT when an entry gains a field that is always writte
     holding: 'price quantity',
     indicatorAlert: 'armed id kind value',
     look: 'color width',
-    tickerItem: 'name symbol',
     event: 'at direction id level price symbol text',
     sort: 'column direction',
   })
