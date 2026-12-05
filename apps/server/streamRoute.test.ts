@@ -145,7 +145,7 @@ test('Should refuse a new stream when sixteen are already open', async () => {
   expect(joined).toEqual([])
 })
 
-test('Should follow at most two hundred and twenty symbols per stream, those of a list and of the ticker', async () => {
+test('Should follow at most two hundred and twenty symbols per stream', async () => {
   const { hub, joined } = fakeHub()
   const symbols = Array.from({ length: 230 }, (_, index) => `S${index}`).join(',')
   await open(`${await start(hub)}/api/stream?symbols=${symbols}`)

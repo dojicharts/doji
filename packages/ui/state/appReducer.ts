@@ -5,7 +5,6 @@ import { isSection } from '../../shared/listItems'
 import { clampListWidth } from '../../shared/listWidth'
 import { isWatchColumn, toWatchColumns } from '../../shared/watchColumns'
 import { isHolding } from '../../shared/holdings'
-import { addToTicker, removeFromTicker } from '../../shared/ticker'
 import { sameLook } from '../domain/lineLooks'
 import type {
   AppState,
@@ -71,9 +70,6 @@ export type Action =
   | { type: 'createWatchlistWith'; id: string; name: string; items: ListItem[] }
   | { type: 'rememberLook'; kind: DrawingKind; look: LineLook }
   | { type: 'setEarningsBadge'; on: boolean }
-  | { type: 'setTickerVisible'; on: boolean }
-  | { type: 'addToTicker'; symbol: string }
-  | { type: 'removeFromTicker'; symbol: string }
   | { type: 'clearAlertHistory' }
   | { type: 'setListHidden'; on: boolean }
 
@@ -343,10 +339,5 @@ export const appReducer = (state: AppState, action: Action): AppState => {
   if (action.type === 'setEarningsBadge') return state.earningsBadge === action.on ? state : { ...state, earningsBadge: action.on }
   if (action.type === 'setListHidden') return state.listHidden === action.on ? state : { ...state, listHidden: action.on }
   if (action.type === 'clearAlertHistory') return state.alertHistory.length === 0 ? state : { ...state, alertHistory: [] }
-  if (action.type === 'setTickerVisible') return state.ticker.visible === action.on ? state : { ...state, ticker: { ...state.ticker, visible: action.on } }
-  if (action.type === 'addToTicker' || action.type === 'removeFromTicker') {
-    const ticker = action.type === 'addToTicker' ? addToTicker(state.ticker, action.symbol) : removeFromTicker(state.ticker, action.symbol)
-    return ticker === state.ticker ? state : { ...state, ticker }
-  }
   return setLines(state, action.symbol, action.lines)
 }

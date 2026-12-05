@@ -7,6 +7,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 ## Sin publicar
 
 - Si Yahoo deja de responder, la barra de arriba lo avisa y dice si doji está usando tus claves de reserva o lo último que tenía guardado; el aviso se quita solo cuando Yahoo vuelve.
+- La cinta de mercados que había bajo la barra de arriba ya no está y el gráfico ocupa su sitio. Una configuración guardada, exportada o en Google Drive que aún la tenga se abre igual, sin avisos.
 - En la barra de la izquierda, la pequeña esquina que abre el menú de cada grupo de herramientas ya solo sale al pasar el ratón por su botón o al llegar con el teclado, y la barra queda más limpia; en pantallas táctiles se sigue viendo siempre.
 
 ## 0.3.0 (05/12/2026)
