@@ -521,12 +521,19 @@ test('Should keep the fields it does not know through a save and a copy brought 
   await store.save(showing('KO'), 1)
   await editByHand(file, (raw) => ({ ...raw, future: { a: 1 } }))
   await store.save(showing('MSFT'), 2)
-  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', future: { a: 1 }, doji: { holds: 3 } })
+  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', future: { a: 1 }, doji: { holds: 4 } })
   const rev = await replaced(showing('NVDA'), 3)
   expect(await fileIn(file)).toMatchObject({ symbol: 'NVDA', future: { a: 1 } })
   await store.replace(docOf({ ...showing('TSLA'), other: 2 }), rev)
   expect(await fileIn(file)).toMatchObject({ symbol: 'TSLA', future: { a: 1 }, other: 2 })
   expect(await store.read()).not.toHaveProperty('future')
+})
+
+test.each(['dracula', 'catppuccin', 'oneDarkPro', 'tokyoNight', 'gruvbox', 'nord', 'solarized'] as const)('Should save the %s theme and read it back', async (theme) => {
+  const { store, file } = await makeStore()
+  await store.save({ ...showing('KO'), theme }, 1)
+  expect((await fileIn(file)).theme).toBe(theme)
+  expect((await store.read()).theme).toBe(theme)
 })
 
 test('Should open a state.json of an earlier doji that still holds the market ticker, and keep it in the file', async () => {
@@ -538,18 +545,18 @@ test('Should open a state.json of an earlier doji that still holds the market ti
   expect(read.symbol).toBe('KO')
   expect(read).not.toHaveProperty('ticker')
   await store.save(showing('MSFT'), read.rev)
-  expect(await fileIn(file)).toMatchObject({ ticker, doji: { holds: 3 } })
+  expect(await fileIn(file)).toMatchObject({ ticker, doji: { holds: 4 } })
 })
 
 test('Should keep newer content through an edit of this doji', async () => {
   const { store, file } = await makeStore()
   const line = { id: 'a', kind: 'hline', pane: 'price', timeframe: 'D', value: 1, color: '#FFFFFF', width: 2, pricedAt: '2026-11-01' }
   const spiral = { id: 'z', kind: 'spiral', pane: 'price' }
-  await store.replace({ holds: 4, fields: { ...showing('KO'), theme: 'neon', lines: { KO: [{ ...line, shadow: 3 }, spiral] } } }, 1)
+  await store.replace({ holds: 5, fields: { ...showing('KO'), theme: 'neon', lines: { KO: [{ ...line, shadow: 3 }, spiral] } } }, 1)
   const read = await store.read()
   expect(read).toMatchObject({ theme: 'doji', lines: { KO: [{ id: 'a' }] } })
   await store.save({ ...read, symbol: 'MSFT' }, read.rev)
-  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', theme: 'neon', lines: { KO: [{ ...line, shadow: 3 }, spiral] }, doji: { holds: 4 } })
+  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', theme: 'neon', lines: { KO: [{ ...line, shadow: 3 }, spiral] }, doji: { holds: 5 } })
   const next = await store.read()
   await store.save({ ...next, theme: 'light', lines: {} }, next.rev)
   expect(await fileIn(file)).toMatchObject({ theme: 'light', lines: { KO: [spiral] } })
@@ -557,10 +564,10 @@ test('Should keep newer content through an edit of this doji', async () => {
 
 test('Should go on saying that a file may hold newer content when a copy with none is brought over it', async () => {
   const { store, file } = await makeStore()
-  await store.replace({ holds: 4, fields: { ...showing('KO'), future: 1 } }, 1)
+  await store.replace({ holds: 5, fields: { ...showing('KO'), future: 1 } }, 1)
   const read = await store.read()
   await store.replace(docOf(showing('MSFT')), read.rev)
-  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', future: 1, doji: { holds: 4 } })
+  expect(await fileIn(file)).toMatchObject({ symbol: 'MSFT', future: 1, doji: { holds: 5 } })
 })
 
 test('Should say what the file states, apart from what it reads', async () => {

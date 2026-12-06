@@ -297,7 +297,7 @@ export const GoToField = styled.input`
   background: transparent;
   color: ${(props) => props.theme.ui.textMuted};
   font: inherit;
-  color-scheme: ${(props) => (props.theme.name === 'light' ? 'light' : 'dark')};
+  color-scheme: ${(props) => props.theme.ui.scheme};
 `
 
 export const AlertRepeat = styled.select`
@@ -320,5 +320,5 @@ export const AlertUntil = styled.input`
   background: ${(props) => props.theme.ui.panel};
   border: 1px solid ${(props) => props.theme.ui.border};
   border-radius: ${RADIUS.sm}px;
-  color-scheme: ${(props) => (props.theme.name === 'light' ? 'light' : 'dark')};
+  color-scheme: ${(props) => props.theme.ui.scheme};
 `

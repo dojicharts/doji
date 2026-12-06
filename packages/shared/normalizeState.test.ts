@@ -410,6 +410,7 @@ test('Should keep each known theme and open new configurations with the doji the
   expect(normalizeState({ theme: 'doji' }).theme).toBe('doji')
   expect(normalizeState({ theme: 'midnight' }).theme).toBe('midnight')
   expect(normalizeState({ theme: 'light' }).theme).toBe('light')
+  ;(['dracula', 'catppuccin', 'oneDarkPro', 'tokyoNight', 'gruvbox', 'nord', 'solarized'] as const).forEach((theme) => expect(normalizeState({ theme }).theme).toBe(theme))
   expect(normalizeState({}).theme).toBe('doji')
   expect(normalizeState({ theme: 'sepia' }).theme).toBe('doji')
 })

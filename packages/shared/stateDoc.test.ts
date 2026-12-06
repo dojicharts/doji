@@ -23,7 +23,7 @@ test('Should bump STATE_FORMAT when the saved state gains fields', () => {
     'The saved state changed: bump STATE_FORMAT in packages/shared/stateDoc.ts, describe the new parts in packages/shared/stateShape.ts and update this list. ' +
     'A field added inside any of these counts too: a file stamped with this format is damaged by one doji does not read'
   expect({ format: STATE_FORMAT, fields: Object.keys(DEFAULT_STATE), indicators: Object.keys(DEFAULT_STATE.indicators), chart: Object.keys(DEFAULT_STATE.chart) }, instruction).toEqual({
-    format: 3,
+    format: 4,
     fields: [
       'version', 'rev', 'theme', 'language', 'symbol', 'timeframe', 'watchlists', 'activeWatchlistId', 'indicators', 'chart', 'listWidth',
       'lines', 'notes', 'secondChart', 'watchlistSort', 'watchlistColumns', 'flags', 'onlyFlagged', 'filters', 'activeFilterId',
@@ -53,6 +53,14 @@ test.each([
 test('Should read in full a file an earlier format signed, which has no language', () => {
   const { language: _language, ...earlier } = written(richState())
   expect(isWhole({ ...earlier, doji: { holds: STATE_FORMAT - 1 } })).toBe(true)
+})
+
+test.each(['dracula', 'catppuccin', 'oneDarkPro', 'tokyoNight', 'gruvbox', 'nord', 'solarized'])('Should read in full what doji writes with the %s theme', (theme) => {
+  expect(isWhole(written({ theme }))).toBe(true)
+})
+
+test('Should read in full a file of the previous format with one of the first three themes', () => {
+  expect(isWhole({ ...written({ theme: 'light' }), doji: { holds: STATE_FORMAT - 1 } })).toBe(true)
 })
 
 test.each([STATE_FORMAT - 1, STATE_FORMAT])('Should read in full a file signed with format %i that still holds the market ticker', (holds) => {
