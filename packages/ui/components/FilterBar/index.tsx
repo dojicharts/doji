@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { SavedFilter } from '../../../shared/types'
 import { describeConditions } from '../../domain/filters'
 import { useT } from '../../i18n/LanguageContext'
+import { moveInMenu, stopsOf } from '../TopBar/menuKeys'
 import * as Styles from './styles'
 
 type FilterBarProps = {
@@ -16,23 +17,38 @@ type FilterBarProps = {
 }
 
 const FunnelIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-    <path d="M1 1.5h10L7 6.5V10L5 11V6.5z" strokeLinejoin="round" />
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2.5 3h11L9.5 8.2V12.5l-3 1.5V8.2z" />
   </svg>
 )
 
 export const FilterBar = ({ filters, active, shown, total, onApply, onNew, onEdit, onSaveAsList }: FilterBarProps) => {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const barRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const focusAt = useRef<'first' | 'last'>('first')
+
+  const summary = active ? `${active.name} · ${t('filter.count', { shown, total })}` : t('filter.label')
+
+  const focusIn = (where: 'first' | 'last') => {
+    const stops = menuRef.current ? stopsOf(menuRef.current) : []
+    ;(where === 'first' ? stops[0] : stops.at(-1))?.focus()
+  }
 
   useEffect(() => {
     if (!open) return undefined
+    const where = focusAt.current
+    focusAt.current = 'first'
+    focusIn(where)
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key !== 'Escape') return
+      if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus()
+      setOpen(false)
     }
     const handleDown = (event: PointerEvent) => {
-      if (!barRef.current?.contains(event.target as Node)) setOpen(false)
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
     window.addEventListener('keydown', handleKey)
     window.addEventListener('pointerdown', handleDown)
@@ -44,47 +60,51 @@ export const FilterBar = ({ filters, active, shown, total, onApply, onNew, onEdi
 
   const choose = (action: () => void) => {
     setOpen(false)
+    triggerRef.current?.focus()
     action()
   }
 
+  const handleTriggerKey = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const where = event.key === 'ArrowUp' ? 'last' : 'first'
+    if (open) return focusIn(where)
+    focusAt.current = where
+    setOpen(true)
+  }
+
   return (
-    <Styles.Bar ref={barRef}>
+    <Styles.Root ref={rootRef}>
       <Styles.Trigger
+        ref={triggerRef}
         type="button"
         aria-label={t('filter.label')}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={active ? describeConditions(active.conditions, t) : t('filter.hint')}
+        title={summary}
         $active={active !== null}
         onClick={() => setOpen((current) => !current)}
+        onKeyDown={handleTriggerKey}
       >
         <FunnelIcon />
-        <Styles.Name>{active ? active.name : t('filter.label')}</Styles.Name>
+        {active && <Styles.ActiveDot aria-hidden="true" />}
       </Styles.Trigger>
-      {active && <Styles.Count>{t('filter.count', { shown, total })}</Styles.Count>}
-      <Styles.Spacer />
-      {active && (
-        <>
-          <Styles.Action type="button" onClick={onEdit}>
-            {t('filter.edit')}
-          </Styles.Action>
-          <Styles.Action type="button" disabled={shown === 0} onClick={onSaveAsList}>
-            {t('filter.saveAsList')}
-          </Styles.Action>
-          <Styles.Action type="button" aria-label={t('filter.clear')} title={t('filter.clear')} onClick={() => onApply(null)}>
-            ×
-          </Styles.Action>
-        </>
-      )}
       {open && (
-        <Styles.Menu role="menu" aria-label={t('filter.saved')}>
+        <Styles.Menu
+          ref={menuRef}
+          role="menu"
+          aria-label={t('filter.saved')}
+          onKeyDown={(event) => moveInMenu(event, event.currentTarget)}
+        >
           {filters.map((filter) => (
             <Styles.Item
               key={filter.id}
               type="button"
-              role="menuitem"
+              role="menuitemradio"
+              aria-checked={filter.id === active?.id}
               aria-label={filter.scope === 'all' ? `${filter.name} · ${t('filter.allLists')}` : filter.name}
               title={describeConditions(filter.conditions, t)}
+              $active={filter.id === active?.id}
               onClick={() => choose(() => onApply(filter.id))}
             >
               {filter.name}
@@ -95,8 +115,23 @@ export const FilterBar = ({ filters, active, shown, total, onApply, onNew, onEdi
           <Styles.Item type="button" role="menuitem" onClick={() => choose(onNew)}>
             {t('filter.new')}
           </Styles.Item>
+          {active && (
+            <>
+              <Styles.Divider />
+              <Styles.Caption aria-hidden="true">{summary}</Styles.Caption>
+              <Styles.Item type="button" role="menuitem" onClick={() => choose(onEdit)}>
+                {t('filter.edit')}
+              </Styles.Item>
+              <Styles.Item type="button" role="menuitem" disabled={shown === 0} onClick={() => choose(onSaveAsList)}>
+                {t('filter.saveAsList')}
+              </Styles.Item>
+              <Styles.Item type="button" role="menuitem" onClick={() => choose(() => onApply(null))}>
+                {t('filter.clear')}
+              </Styles.Item>
+            </>
+          )}
         </Styles.Menu>
       )}
-    </Styles.Bar>
+    </Styles.Root>
   )
 }

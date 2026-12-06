@@ -385,7 +385,6 @@
   "listImport.defaultName": "Imported list",
   "listImport.defaultSection": "Section",
   "filter.label": "Filter",
-  "filter.hint": "Filter the watchlist",
   "filter.and": " and ",
   "filter.count": "{shown} of {total}",
   "filter.edit": "Edit filter",

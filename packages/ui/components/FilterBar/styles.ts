@@ -1,70 +1,51 @@
 import styled from 'styled-components'
 
-export const Bar = styled.div`
+export const Root = styled.div`
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 0 8px 6px 14px;
-  font-size: 12px;
+`
+
+export const ActiveDot = styled.span`
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: ${(props) => props.theme.ui.accent};
+  box-shadow: 0 0 0 1.5px ${(props) => props.theme.ui.panel};
 `
 
 export const Trigger = styled.button<{ $active: boolean }>`
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid ${(props) => (props.$active ? props.theme.ui.accent : props.theme.ui.border)};
-  border-radius: 12px;
-  color: ${(props) => (props.$active ? props.theme.ui.text : props.theme.ui.textMuted)};
-
-  &:hover {
-    background: ${(props) => props.theme.ui.hover};
-    color: ${(props) => props.theme.ui.text};
-  }
-`
-
-export const Name = styled.span`
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`
-
-export const Count = styled.span`
-  flex-shrink: 0;
-  color: ${(props) => props.theme.ui.textMuted};
-  font-variant-numeric: tabular-nums;
-`
-
-export const Spacer = styled.div`
-  flex: 1;
-`
-
-export const Action = styled.button`
-  flex-shrink: 0;
-  height: 24px;
-  padding: 0 6px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   border-radius: 4px;
-  color: ${(props) => props.theme.ui.textMuted};
-  white-space: nowrap;
+  color: ${(props) => (props.$active ? props.theme.ui.accent : 'inherit')};
 
   &:hover {
     background: ${(props) => props.theme.ui.hover};
-    color: ${(props) => props.theme.ui.text};
+  }
+
+  &:hover ${ActiveDot} {
+    box-shadow: 0 0 0 1.5px ${(props) => props.theme.ui.hover};
   }
 `
 
 export const Menu = styled.div`
   position: absolute;
-  top: 28px;
-  left: 14px;
+  top: 32px;
+  right: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
+  width: max-content;
   min-width: 220px;
+  max-height: calc(100vh - 96px);
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 6px;
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
@@ -72,15 +53,23 @@ export const Menu = styled.div`
   box-shadow: 0 2px 8px ${(props) => props.theme.ui.shadow};
 `
 
-export const Item = styled.button`
+export const Item = styled.button<{ $active?: boolean }>`
+  flex-shrink: 0;
   height: 30px;
   padding: 0 8px;
   border-radius: 4px;
+  color: ${(props) => (props.$active ? props.theme.ui.accent : 'inherit')};
   text-align: left;
   white-space: nowrap;
 
   &:hover {
     background: ${(props) => props.theme.ui.hover};
+  }
+
+  &:disabled {
+    color: ${(props) => props.theme.ui.textMuted};
+    cursor: default;
+    background: none;
   }
 `
 
@@ -89,7 +78,18 @@ export const Scope = styled.span`
 `
 
 export const Divider = styled.div`
+  flex-shrink: 0;
   height: 1px;
   margin: 4px 0;
   background: ${(props) => props.theme.ui.separator};
+`
+
+export const Caption = styled.div`
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 4px 8px 6px;
+  color: ${(props) => props.theme.ui.textMuted};
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `
