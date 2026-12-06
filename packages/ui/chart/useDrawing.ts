@@ -1,5 +1,5 @@
 import type { Logical } from 'lightweight-charts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Translate } from '../../shared/i18n/translate'
 import type { Drawing, DrawingKind, LineLook, PaneId, Timeframe } from '../../shared/types'
 import { kindOf, withLook } from '../domain/lineLooks'
@@ -18,6 +18,8 @@ import { type DrawingsPrimitive, type MeasureView, createDrawingsPrimitive } fro
 import { type Measure, measureLines, readMeasure } from './measure'
 import { createPaneGeometry } from './paneGeometry'
 import { type PaneBox, createPointerSession } from './pointerSession'
+import { createSelectionStore } from './selectionBox'
+import { type Box, clipTo } from './toolbarSpot'
 import type { ChartHandles } from './useChart'
 
 type UseDrawingArgs = {
@@ -47,6 +49,21 @@ const DEFAULT_WIDTH = 2
 
 const notNull = <T>(value: T | null): value is T => value !== null
 
+// The box that holds a drawing, from its handles or, if it has none, from its segments.
+const boxOf = (view: ShapeView, pane: Box): Box | null => {
+  const points = view.handles.length > 0 ? view.handles.map((handle) => handle.at) : view.segments.flat()
+  if (points.length === 0) return null
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y + pane.top)
+  const box = {
+    left: Math.round(Math.min(...xs)),
+    top: Math.round(Math.min(...ys)),
+    right: Math.round(Math.max(...xs)),
+    bottom: Math.round(Math.max(...ys)),
+  }
+  return clipTo(box, pane)
+}
+
 export const useDrawing = (args: UseDrawingArgs) => {
   const { handles, symbol, lines, timeframe, rsiVisible, tool, onLinesChange, handleFill, locked, t } = args
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -54,6 +71,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
   const draftRef = useRef<Draft | null>(null)
   const measureRef = useRef<Measure | null>(null)
   const selectedRef = useRef<string | null>(null)
+  const [selection] = useState(createSelectionStore)
   const primitivesRef = useRef<DrawingsPrimitive[]>([])
   const container = handles?.container ?? null
   const main = handles?.main ?? null
@@ -81,6 +99,15 @@ export const useDrawing = (args: UseDrawingArgs) => {
       })
     }
 
+    // Where a pane is on the chart: the part of a drawing outside it is out of sight.
+    const paneBox = (pane: PaneId): Box => {
+      const current = latest.current.handles
+      const rect = current?.chart.panes()[PANES.indexOf(pane)]?.getHTMLElement()?.getBoundingClientRect()
+      if (!current || !rect) return { left: 0, top: 0, right: Infinity, bottom: Infinity }
+      const top = pane === 'price' ? 0 : rect.top - current.container.getBoundingClientRect().top
+      return { left: 0, top, right: current.chart.timeScale().width(), bottom: top + rect.height }
+    }
+
     const viewsFor = (pane: PaneId): ShapeView[] => {
       const geometry = geometryFor(pane)
       if (!geometry) return []
@@ -91,11 +118,16 @@ export const useDrawing = (args: UseDrawingArgs) => {
       )
       const style = { timeframe: current.timeframe, color: current.defaultColor, width: DEFAULT_WIDTH, pricedAt: current.priceBasis }
       const drafted = draft && draft.pane === pane ? [draftDrawing(draft, style)].map((shape) => withLook(shape, lookFor(kindOf(shape)))) : []
-      return [...saved, ...drafted]
-        .map((drawing) =>
-          viewOf(drawing, geometry, drawing.id === selectedRef.current || drawing.id === DRAFT_ID, current.t, current.symbol, current.tones),
-        )
-        .filter(notNull)
+      const views = [...saved, ...drafted].map((drawing) => ({
+        id: drawing.id,
+        view: viewOf(drawing, geometry, drawing.id === selectedRef.current || drawing.id === DRAFT_ID, current.t, current.symbol, current.tones),
+      }))
+      // Only the pane that holds the selected line says where it is; the other leaves it as it is.
+      if (saved.some((line) => line.id === selectedRef.current)) {
+        const picked = views.find((entry) => entry.id === selectedRef.current)?.view ?? null
+        selection.set(picked ? boxOf(picked, paneBox(pane)) : null)
+      }
+      return views.map((entry) => entry.view).filter(notNull)
     }
 
     const measureFor = (pane: PaneId): MeasureView | null => {
@@ -132,6 +164,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
       },
       onSelect: (id) => {
         selectedRef.current = id
+        selection.set(null)
         setSelectedId(id)
         redraw()
       },
@@ -261,5 +294,7 @@ export const useDrawing = (args: UseDrawingArgs) => {
 
   const deleteSelected = useCallback(() => tools.controller.key('Delete'), [tools])
 
-  return { selectedLine, updateLine, deleteSelected }
+  const selectedBox = useSyncExternalStore(selection.subscribe, selection.get)
+
+  return { selectedLine, selectedBox: selectedLine ? selectedBox : null, updateLine, deleteSelected }
 }

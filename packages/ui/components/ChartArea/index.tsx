@@ -32,6 +32,7 @@ type ChartAreaProps = {
   currency?: string
   inEuros?: boolean
   locked?: boolean
+  onIndicators?: (indicators: Indicators) => void
 }
 
 const NO_LINES: Drawing[] = []
@@ -65,6 +66,7 @@ export const ChartArea = ({
   currency,
   inEuros = false,
   locked = false,
+  onIndicators,
 }: ChartAreaProps) => {
   const t = useT()
   const [lastShown, setLastShown] = useState<History | null>(hasBars(history) ? history : null)
@@ -113,6 +115,7 @@ export const ChartArea = ({
         currency={currency}
         inEuros={inEuros}
         locked={locked}
+        onIndicators={onIndicators}
       />
       {loading && <Styles.Veil role="status">{t('chart.loadingSymbol', { symbol: displaySymbol(symbol) })}</Styles.Veil>}
     </>

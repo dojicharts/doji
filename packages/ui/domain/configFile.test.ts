@@ -20,8 +20,8 @@ const state: AppState = {
   activeWatchlistId: 'b',
   indicators: {
     ...DEFAULT_STATE.indicators,
-    volume: { visible: false },
-    rsi: { visible: true, length: 21, showMa: false },
+    volume: { visible: false, hidden: false },
+    rsi: { visible: true, hidden: false, length: 21, showMa: false },
     sma: [{ id: 's1', length: 50, color: '#FF9800', width: 2 }],
   },
   chart: { type: 'line', scale: 'log', invert: true, cursor: 'magnet', currency: 'original' },

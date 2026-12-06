@@ -105,8 +105,8 @@ test('Should fill in missing indicator settings one by one', () => {
   const out = normalizeState({ indicators: { rsi: { length: 21, visible: 'yes' }, volume: { visible: false } } })
   expect(out.indicators).toEqual({
     ...DEFAULT_STATE.indicators,
-    volume: { visible: false },
-    rsi: { visible: true, length: 21, showMa: true },
+    volume: { visible: false, hidden: false },
+    rsi: { visible: true, hidden: false, length: 21, showMa: true },
   })
 })
 
@@ -342,8 +342,8 @@ test('Should keep the notes of each symbol and drop what is not a note', () => {
 test('Should give an older state the new indicators switched off with their usual settings', () => {
   const out = normalizeState({ indicators: { volume: { visible: true } } })
   expect(out.indicators.volumeMa).toEqual({ visible: false, length: 20 })
-  expect(out.indicators.bollinger).toEqual({ visible: false, length: 20, multiplier: 2 })
-  expect(out.indicators.macd).toEqual({ visible: false, fast: 12, slow: 26, signal: 9 })
+  expect(out.indicators.bollinger).toEqual({ visible: false, hidden: false, length: 20, multiplier: 2 })
+  expect(out.indicators.macd).toEqual({ visible: false, hidden: false, fast: 12, slow: 26, signal: 9 })
 })
 
 test('Should keep the settings of the new indicators and repair them one by one', () => {
@@ -355,9 +355,27 @@ test('Should keep the settings of the new indicators and repair them one by one'
     },
   })
   expect(out.indicators.volumeMa).toEqual({ visible: true, length: 50 })
-  expect(out.indicators.bollinger).toEqual({ visible: true, length: 20, multiplier: 2.5 })
-  expect(out.indicators.macd).toEqual({ visible: true, fast: 12, slow: 30, signal: 9 })
+  expect(out.indicators.bollinger).toEqual({ visible: true, hidden: false, length: 20, multiplier: 2.5 })
+  expect(out.indicators.macd).toEqual({ visible: true, hidden: false, fast: 12, slow: 30, signal: 9 })
   expect(normalizeState({ indicators: { bollinger: { multiplier: 40 } } }).indicators.bollinger.multiplier).toBe(2)
+})
+
+test('Should show every indicator of an older state that knows nothing of hiding', () => {
+  const out = normalizeState({ indicators: { volume: { visible: true }, rsi: { visible: true, length: 14, showMa: true }, bollinger: { visible: true }, macd: { visible: true }, sma: [{ id: 'a', length: 20, color: '#FF9800', width: 1 }] } })
+  expect([out.indicators.volume, out.indicators.rsi, out.indicators.bollinger, out.indicators.macd].map((item) => item.hidden)).toEqual([false, false, false, false])
+  expect(out.indicators.sma[0]).not.toHaveProperty('hidden')
+})
+
+test('Should keep an indicator hidden', () => {
+  const out = normalizeState({ indicators: { volume: { visible: true, hidden: true }, rsi: { visible: true, hidden: true }, bollinger: { visible: true, hidden: true }, macd: { visible: true, hidden: true } } })
+  expect([out.indicators.volume, out.indicators.rsi, out.indicators.bollinger, out.indicators.macd].map((item) => item.hidden)).toEqual([true, true, true, true])
+  expect(normalizeState({ indicators: { rsi: { hidden: 'yes' } } }).indicators.rsi.hidden).toBe(false)
+})
+
+test('Should keep a hidden average and drop a hidden that is not true', () => {
+  const average = { id: 'a', length: 20, color: '#FF9800', width: 1 }
+  const out = normalizeState({ indicators: { sma: [{ ...average, hidden: true }, { ...average, id: 'b', hidden: false }, { ...average, id: 'c', hidden: 'yes' }] } }).indicators.sma
+  expect(out).toEqual([{ ...average, hidden: true }, { ...average, id: 'b' }, { ...average, id: 'c' }])
 })
 
 test('Should tell an exponential moving average from a simple one', () => {

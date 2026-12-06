@@ -24,8 +24,9 @@ const attach = (
   pane: Pane,
   latest: { current: { divergences: Divergence[]; colors: { up: string; down: string } } },
 ): { detach: () => void; redraw: () => void } => {
-  const segments = (): PaintedSegment[] =>
-    latest.current.divergences.flatMap((divergence) => {
+  const segments = (): PaintedSegment[] => {
+    if (series.options().visible === false) return []
+    return latest.current.divergences.flatMap((divergence) => {
       const scale = chart.timeScale()
       const fromX = scale.logicalToCoordinate(divergence.from as Logical)
       const toX = scale.logicalToCoordinate(divergence.to as Logical)
@@ -35,6 +36,7 @@ const attach = (
       const color = divergence.kind === 'bullish' ? latest.current.colors.up : latest.current.colors.down
       return [{ from: { x: fromX, y: fromY }, to: { x: toX, y: toY }, color }]
     })
+  }
   const primitive: SegmentsPrimitive = createSegmentsPrimitive({ segments })
   const redraw = () => primitive.redraw()
   series.attachPrimitive(primitive)

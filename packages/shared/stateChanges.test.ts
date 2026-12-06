@@ -62,7 +62,7 @@ test('Should rebuild the current state from the saved one and its changes', () =
     timeframe: 'W',
     activeWatchlistId: 'otra',
     watchlists: [...saved.watchlists, { id: 'otra', name: 'Otra', items: [] }],
-    indicators: { ...saved.indicators, volume: { visible: false } },
+    indicators: { ...saved.indicators, volume: { visible: false, hidden: false } },
     chart: { ...saved.chart, invert: true },
     lines: { AAPL: [line('a'), line('b')], MSFT: [line('m')] },
   }
@@ -158,7 +158,7 @@ const everything: AppState = {
   timeframe: 'W',
   watchlists: [{ id: 'banks', name: 'Banks', items: [] }],
   activeWatchlistId: 'banks',
-  indicators: { ...untouched.indicators, volume: { visible: false } },
+  indicators: { ...untouched.indicators, volume: { visible: false, hidden: false } },
   chart: { ...untouched.chart, invert: true },
   listWidth: untouched.listWidth + 10,
   lines: { AAPL: [line('a')] },

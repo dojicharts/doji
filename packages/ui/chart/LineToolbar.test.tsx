@@ -458,3 +458,42 @@ test('Should line the colour palette up with the left edge of its button and not
   const style = screen.getByRole('group', { name: 'Line style' })
   expect([declared(style, 'left'), declared(style, 'transform')]).toEqual(['50%', 'translateX(-50%)'])
 })
+
+test('Should name each width and each stroke in a tooltip', async () => {
+  const { user } = setup()
+  await openStyle(user)
+  expect([1, 2, 3, 4].map((width) => screen.getByRole('button', { name: `Width ${width}` }).getAttribute('title'))).toEqual([
+    'Width 1',
+    'Width 2',
+    'Width 3',
+    'Width 4',
+  ])
+  expect(['Solid line', 'Dashed line', 'Dotted line'].map((name) => screen.getByRole('button', { name }).getAttribute('title'))).toEqual([
+    'Solid line',
+    'Dashed line',
+    'Dotted line',
+  ])
+})
+
+test('Should place itself where it is told and open its panels upwards when asked', async () => {
+  const handlers = { onChange: vi.fn(), onDelete: vi.fn() }
+  renderWithTheme(<LineToolbar line={line} {...handlers} spot={{ left: 120, top: 48 }} up />)
+  const toolbar = screen.getByRole('toolbar', { name: 'Selected line' })
+  expect(toolbar.style.left).toBe('120px')
+  expect(toolbar.style.top).toBe('48px')
+  const user = userEvent.setup()
+  await openStyle(user)
+  expect(declared(screen.getByRole('group', { name: 'Line style' }), 'bottom')).toBe('calc(100% + 8px)')
+  expect(declared(screen.getByRole('group', { name: 'Line style' }), 'top')).toBeUndefined()
+})
+
+test('Should open its panels downwards by default', async () => {
+  const { user } = setup()
+  await openStyle(user)
+  expect(declared(screen.getByRole('group', { name: 'Line style' }), 'top')).toBe('calc(100% + 8px)')
+})
+
+test('Should stay out of sight until the chart has measured where it goes', () => {
+  renderWithTheme(<LineToolbar line={line} onChange={vi.fn()} onDelete={vi.fn()} spot={null} />)
+  expect(screen.getByRole('toolbar', { hidden: true }).style.visibility).toBe('hidden')
+})

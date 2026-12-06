@@ -4,7 +4,7 @@ import { todayIso } from '../shared/dates'
 import { type Language, pickLanguage, resolveLanguage } from '../shared/i18n/languages'
 import { translator } from '../shared/i18n/translate'
 import { symbolsOf } from '../shared/listItems'
-import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, LineLook, SavedFilter, ScaleMode, SymbolInfo } from '../shared/types'
+import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, Indicators, LineLook, SavedFilter, ScaleMode, SymbolInfo } from '../shared/types'
 import type { GoogleStatus } from './api/client'
 import { useDoji } from './api/DojiContext'
 import { ChartArea } from './components/ChartArea'
@@ -259,6 +259,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
     currency: quotes[state.symbol]?.currency,
     inEuros,
     locked: state.drawingsLocked,
+    onIndicators: (indicators: Indicators) => dispatch({ type: 'setIndicators', indicators }),
   }
 
   const configNow = useMemo(() => summaryOfConfig(state), [state])

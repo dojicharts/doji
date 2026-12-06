@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
 import type { ChartSettings, Dividend, Drawing, DrawingKind, History, Holding, Indicators, LineLook, ScaleMode, Timeframe } from '../../shared/types'
 import { changedLook, kindOf } from '../domain/lineLooks'
@@ -12,6 +12,7 @@ import { dateFormat } from '../i18n/formats'
 import { useLanguage, useT } from '../i18n/LanguageContext'
 import type { Tool } from '../state/appReducer'
 import { LineToolbar } from './LineToolbar'
+import { type Spot, toolbarSpot } from './toolbarSpot'
 import { RangeBar } from './RangeBar'
 import { type RangeKey, centerOn, rangeOf } from './rangeButtons'
 import { todayIso } from '../../shared/dates'
@@ -19,6 +20,7 @@ import { LiveLegend } from './LiveLegend'
 import { nextEarningsLabel } from './earningsMarks'
 import { imageName, saveChartImage } from './screenshot'
 import * as Styles from './styles'
+import { RANGE_BAR_HEIGHT } from './styles'
 import { type ViewStore, sharedViewStore } from './savedViews'
 import { useAutoFit } from './useAutoFit'
 import { useBackToPresent } from './useBackToPresent'
@@ -55,6 +57,7 @@ type ChartViewProps = {
   currency?: string
   inEuros?: boolean
   locked?: boolean
+  onIndicators?: (indicators: Indicators) => void
 }
 
 const NO_LOOKS: Partial<Record<DrawingKind, LineLook>> = {}
@@ -88,6 +91,7 @@ export const ChartView = ({
   currency,
   inEuros = false,
   locked = false,
+  onIndicators,
 }: ChartViewProps) => {
   const theme = useTheme()
   const t = useT()
@@ -106,7 +110,7 @@ export const ChartView = ({
   })
   const { manual, release, fit } = useAutoFit(handles, history.info.symbol)
   const levels = useLevels({ handles, history, settings: indicators.levels, lines, color: theme.chart.levels })
-  const { selectedLine, updateLine, deleteSelected } = useDrawing({
+  const { selectedLine, selectedBox, updateLine, deleteSelected } = useDrawing({
     handles,
     symbol: history.info.symbol,
     lines,
@@ -205,6 +209,69 @@ export const ChartView = ({
 
   const { saveBlob } = useSaveFile()
 
+  // The bar of the selected line goes by the drawing, out of the way of the legend: measured once it is on the page.
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const [spot, setSpot] = useState<Spot | null>(null)
+  const [room, setRoom] = useState({ width: 0, height: 0 })
+  const placed = selectedLine !== null
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current
+    if (!wrapper || typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(() => setRoom({ width: wrapper.clientWidth, height: wrapper.clientHeight }))
+    watch.observe(wrapper)
+    return () => watch.disconnect()
+  }, [])
+
+  // The rows of the legend change size with the values under the pointer, and the bar goes by where they are.
+  const [legendTick, setLegendTick] = useState(0)
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current
+    if (!placed || !wrapper || typeof ResizeObserver === 'undefined') return undefined
+    const resized = new ResizeObserver(() => setLegendTick((tick) => tick + 1))
+    const watchRows = () => {
+      resized.disconnect()
+      wrapper.querySelectorAll('[data-legend-row]').forEach((row) => resized.observe(row))
+    }
+    watchRows()
+    const changed = new MutationObserver(() => {
+      watchRows()
+      setLegendTick((tick) => tick + 1)
+    })
+    changed.observe(wrapper, { childList: true, subtree: true })
+    return () => {
+      resized.disconnect()
+      changed.disconnect()
+    }
+  }, [placed])
+
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current
+    const toolbar = toolbarRef.current
+    if (!placed || !wrapper || !toolbar) {
+      setSpot(null)
+      return
+    }
+    const origin = wrapper.getBoundingClientRect()
+    // Each row counts with its buttons, which stand out of it, to the right.
+    const avoid = [...wrapper.querySelectorAll<HTMLElement>('[data-legend-row]')].map((row) => {
+      const rect = row.getBoundingClientRect()
+      const actions = row.querySelector('[data-legend-actions]')?.getBoundingClientRect()
+      return { left: rect.left - origin.left, top: rect.top - origin.top, right: Math.max(rect.right, actions?.right ?? 0) - origin.left, bottom: rect.bottom - origin.top }
+    })
+    const priceAxis = handles?.chart.priceScale('right').width() ?? 0
+    const timeAxis = handles?.chart.timeScale().height() ?? 0
+    const next = toolbarSpot({
+      shape: selectedBox,
+      area: { width: origin.width - priceAxis, height: origin.height - RANGE_BAR_HEIGHT - timeAxis },
+      toolbar: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
+      avoid,
+    })
+    setSpot((current) => (current && current.left === next.left && current.top === next.top && current.up === next.up ? current : next))
+  }, [placed, handles, selectedBox, selectedLine, room, legendTick, indicators, rsiPaneTop, macdPaneTop])
+
   useEffect(() => {
     if (!screenshotRef) return undefined
     screenshotRef.current = handles ? () => saveChartImage(handles.chart, imageName(symbol, timeframe, new Date()), saveBlob) : null
@@ -214,7 +281,7 @@ export const ChartView = ({
   }, [screenshotRef, handles, symbol, timeframe, saveBlob])
 
   return (
-    <Styles.Wrapper>
+    <Styles.Wrapper ref={wrapperRef}>
       <Styles.Canvas ref={containerRef} />
       <LiveLegend
         hover={hover}
@@ -228,9 +295,20 @@ export const ChartView = ({
         dividends={dividends}
         reports={earnings}
         inEuros={inEuros}
+        onIndicators={onIndicators}
       />
       <RangeBar onRange={showRange} onGoTo={goTo} scale={settings.scale} onScale={onScale} />
-      {selectedLine && <LineToolbar line={selectedLine} onChange={changeLine} onDelete={deleteSelected} onArm={askToNotify} />}
+      {selectedLine && (
+        <LineToolbar
+          line={selectedLine}
+          onChange={changeLine}
+          onDelete={deleteSelected}
+          onArm={askToNotify}
+          spot={spot}
+          up={spot?.up}
+          toolbarRef={toolbarRef}
+        />
+      )}
       {manual && (
         <Styles.AutoFit type="button" title={t('chart.autoFit.title')} onClick={fit}>
           {t('chart.autoFit')}

@@ -42,10 +42,13 @@ const fakeChart = () => {
   }
   paneAt(0)
   const scale = { applyOptions: () => undefined, options: () => ({ autoScale: true }), getVisibleRange: () => null, setVisibleRange: () => undefined }
-  const addSeries = (_kind: unknown, _options: unknown, pane = 0) => {
+  const created: { options: unknown; pane: number; applyOptions: ReturnType<typeof vi.fn> }[] = []
+  const addSeries = (_kind: unknown, options: unknown, pane = 0) => {
     const own = paneAt(pane)
+    const applyOptions = vi.fn()
+    created.push({ options, pane, applyOptions })
     return {
-      applyOptions: () => undefined,
+      applyOptions,
       setData: () => undefined,
       update: () => undefined,
       createPriceLine: () => undefined,
@@ -77,6 +80,7 @@ const fakeChart = () => {
   return {
     chart: chart as unknown as IChartApi,
     applied,
+    created,
     move: () => moved({}),
     draw: () => {
       drawn = panes.length
@@ -220,4 +224,59 @@ test('Should give the time axis the locale of the language and change it with th
   language = 'es'
   rerender()
   expect(locales().at(-1)).toBe('es-ES')
+})
+
+const hook = (given: typeof indicators) => {
+  const rig = fakeChart()
+  fake.create = () => rig.chart
+  const container = document.createElement('div')
+  const views = createViewStore(null)
+  renderHook(() => {
+    const value = useChart({ history, timeframe: 'D', theme: themes.midnight, settings: DEFAULT_STATE.chart, indicators: given, views })
+    value.containerRef.current = container
+    return value
+  })
+  return rig
+}
+
+const lastVisible = (series: { applyOptions: ReturnType<typeof vi.fn> }): boolean | undefined =>
+  series.applyOptions.mock.calls
+    .map(([options]) => (options as { visible?: boolean }).visible)
+    .filter((visible) => visible !== undefined)
+    .at(-1)
+
+test('Should hide a hidden average and the RSI series while keeping the RSI pane', () => {
+  const average = { id: 'a', length: 20, color: '#FF9800', width: 1, hidden: true as const }
+  const shown = { id: 'b', length: 50, color: '#2962FF', width: 1 }
+  const { chart, created } = hook({
+    ...indicators,
+    sma: [average, shown],
+    rsi: { ...indicators.rsi, hidden: true },
+    macd: { ...indicators.macd, visible: false },
+  })
+  expect(chart.panes()).toHaveLength(2)
+  const lines = created.filter(({ pane }) => pane === 0)
+  const bySize = (hidden: boolean) =>
+    lines.filter((series) => (series.options as { visible?: boolean }).visible === !hidden && 'lineWidth' in (series.options as object))
+  expect(bySize(true)).toHaveLength(1)
+  expect(bySize(false)).toHaveLength(1)
+  const inRsiPane = created.filter(({ pane }) => pane === 1)
+  expect(inRsiPane.length).toBeGreaterThanOrEqual(2)
+  inRsiPane.forEach((series) => expect(lastVisible(series)).toBe(false))
+})
+
+test('Should show again what is no longer hidden and hide the volume, the bands and the MACD each on its own', () => {
+  const all = {
+    ...indicators,
+    volume: { ...indicators.volume, hidden: true },
+    bollinger: { ...indicators.bollinger, visible: true, hidden: true },
+    macd: { ...indicators.macd, visible: true, hidden: false },
+  }
+  const { created } = hook(all)
+  const hidden = created.filter((series) => lastVisible(series) === false)
+  const visible = created.filter((series) => lastVisible(series) === true)
+  // The volume, its average is off; the three bands.
+  expect(hidden).toHaveLength(4)
+  // The RSI and its average and the three of the MACD.
+  expect(visible.length).toBeGreaterThanOrEqual(5)
 })

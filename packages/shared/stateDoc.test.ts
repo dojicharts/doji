@@ -23,7 +23,7 @@ test('Should bump STATE_FORMAT when the saved state gains fields', () => {
     'The saved state changed: bump STATE_FORMAT in packages/shared/stateDoc.ts, describe the new parts in packages/shared/stateShape.ts and update this list. ' +
     'A field added inside any of these counts too: a file stamped with this format is damaged by one doji does not read'
   expect({ format: STATE_FORMAT, fields: Object.keys(DEFAULT_STATE), indicators: Object.keys(DEFAULT_STATE.indicators), chart: Object.keys(DEFAULT_STATE.chart) }, instruction).toEqual({
-    format: 4,
+    format: 5,
     fields: [
       'version', 'rev', 'theme', 'language', 'symbol', 'timeframe', 'watchlists', 'activeWatchlistId', 'indicators', 'chart', 'listWidth',
       'lines', 'notes', 'secondChart', 'watchlistSort', 'watchlistColumns', 'flags', 'onlyFlagged', 'filters', 'activeFilterId',
@@ -67,6 +67,36 @@ test.each([STATE_FORMAT - 1, STATE_FORMAT])('Should read in full a file signed w
   const file = { ...written(richState()), ticker: { visible: true, items: [{ symbol: '^GSPC', name: 'S&P 500' }] }, doji: { holds } }
   expect(unreadFields(file)).toEqual([])
   expect(isWhole(file)).toBe(true)
+})
+
+// The indicators of a file of the previous format, which knows nothing of hiding.
+const withoutHiding = (raw: Record<string, unknown>): Record<string, unknown> => {
+  const indicators = { ...(raw.indicators as Record<string, Record<string, unknown>>) }
+  ;(['volume', 'rsi', 'bollinger', 'macd'] as const).forEach((name) => {
+    const { hidden: _hidden, ...rest } = indicators[name]
+    indicators[name] = rest
+  })
+  return { ...raw, indicators }
+}
+
+test('Should read in full a file of the previous format, which has no hidden indicators', () => {
+  const earlier = withoutHiding(written(richState()))
+  expect(isWhole({ ...earlier, doji: { holds: STATE_FORMAT - 1 } })).toBe(true)
+})
+
+test('Should read in full what doji writes with a hidden indicator and a hidden average', () => {
+  const state = richState()
+  const hiding = {
+    ...state,
+    indicators: {
+      ...state.indicators,
+      rsi: { ...state.indicators.rsi, hidden: true },
+      bollinger: { ...state.indicators.bollinger, hidden: true },
+      sma: [{ id: 'a', length: 20, color: '#FF9800', width: 1, hidden: true as const }],
+    },
+  }
+  expect(isWhole(written(hiding))).toBe(true)
+  expect(isWhole(written(written(hiding)))).toBe(true)
 })
 
 test('Should read in full the files doji wrote before it signed them', () => {
