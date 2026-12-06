@@ -13,14 +13,9 @@ import type { GoogleStatus } from '../../api/client'
 import { SPACE, THEME_OPTIONS, themes } from '../../theme/tokens'
 import { ColorPalette } from '../ColorPalette'
 import { Logo } from '../Logo'
+import { SettingsDialog } from '../SettingsDialog'
 import { AccountControl } from './AccountControl'
-import { AiPanel } from './AiPanel'
-import { ConfigPanel } from './ConfigPanel'
-import { BackupPanel } from './BackupPanel'
 import { GooglePanel } from './GooglePanel'
-import { LanguagePanel } from './LanguagePanel'
-import { TelegramPanel } from './TelegramPanel'
-import { StartAtLogin } from './StartAtLogin'
 import { StudiesPanel } from './StudiesPanel'
 import { NumberField } from './NumberField'
 import { ChartMenu } from './ChartMenu'
@@ -86,13 +81,13 @@ const CHART_TYPES: [ChartType, MessageKey, () => ReactNode][] = [
   ['baseline', 'topBar.type.baseline', BaselineIcon],
 ]
 
-type MenuName = 'type' | 'indicators' | 'chart' | 'config' | 'theme' | 'alerts' | 'account'
+type MenuName = 'type' | 'indicators' | 'chart' | 'theme' | 'alerts' | 'account'
 
 type Popup = 'dialog' | 'menu'
 
-const KEYBOARD_MENUS: MenuName[] = ['type', 'theme', 'indicators', 'chart', 'config']
+const KEYBOARD_MENUS: MenuName[] = ['type', 'theme', 'indicators', 'chart']
 
-const LEFT_ANCHORED: MenuName[] = ['type', 'indicators', 'chart', 'config']
+const LEFT_ANCHORED: MenuName[] = ['type', 'indicators', 'chart']
 
 const CameraIcon = () => (
   <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -188,6 +183,8 @@ export const TopBar = ({
 }: TopBarProps) => {
   const t = useT()
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settingsRef = useRef<HTMLButtonElement>(null)
   const [styleOpenId, setStyleOpenId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const themeRef = useRef<HTMLDivElement>(null)
@@ -201,7 +198,6 @@ export const TopBar = ({
     theme: useRef<HTMLButtonElement>(null),
     indicators: useRef<HTMLButtonElement>(null),
     chart: useRef<HTMLButtonElement>(null),
-    config: useRef<HTMLButtonElement>(null),
     alerts: useRef<HTMLButtonElement>(null),
     account: useRef<HTMLButtonElement>(null),
   }
@@ -216,8 +212,6 @@ export const TopBar = ({
     shownNews.current = rev
   }, [])
 
-  // News shown by the menu of the account are seen once it closes: opening it is not enough, as a redraw could take
-  // them unread. Settings shows them at its end, often out of sight, so closing it says nothing about them.
   useEffect(() => {
     const was = lastMenu.current
     lastMenu.current = openMenu
@@ -328,7 +322,17 @@ export const TopBar = ({
   const hideFromMenu = (on: boolean) => {
     setOpenMenu(null)
     onAccountHidden?.(on)
-    triggerRefs.config.current?.focus()
+    settingsRef.current?.focus()
+  }
+
+  const openSettings = () => {
+    setOpenMenu(null)
+    setSettingsOpen(true)
+  }
+
+  const closeSettings = () => {
+    setSettingsOpen(false)
+    settingsRef.current?.focus()
   }
 
   // Of Google Drive, the same in the menu of the account and in Settings.
@@ -545,45 +549,23 @@ export const TopBar = ({
           )}
         </Styles.MenuAnchor>
         <Styles.MenuAnchor>
-          <Styles.Button {...triggerProps('config', 'dialog')}>
+          <Styles.Button
+            ref={settingsRef}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            onClick={openSettings}
+            onKeyDown={(event: ReactKeyboardEvent) => {
+              if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+              event.preventDefault()
+              openSettings()
+            }}
+          >
             {t('topBar.settings')}
             <Styles.Caret>
               <CaretIcon />
             </Styles.Caret>
           </Styles.Button>
-          {openMenu === 'config' && (
-            <Styles.Menu {...panelProps(t('topBar.settings'))}>
-              <ConfigPanel onExport={onExportConfig} onImport={onImportConfig} now={configNow} />
-              {onShareHoldings && (
-                <Styles.MenuRow>
-                  <input type="checkbox" checked={shareHoldings} onChange={(event) => onShareHoldings(event.target.checked)} />
-                  <Styles.RowLabel>{t('topBar.sharePositions')}</Styles.RowLabel>
-                </Styles.MenuRow>
-              )}
-              <StartAtLogin />
-              {onShowShortcuts && (
-                <Styles.MenuAction
-                  type="button"
-                  onClick={() => {
-                    setOpenMenu(null)
-                    onShowShortcuts()
-                  }}
-                >
-                  {t('topBar.shortcuts')}
-                </Styles.MenuAction>
-              )}
-              <LanguagePanel choice={language} onChoose={onLanguage} />
-              <TelegramPanel />
-              <BackupPanel />
-              <AiPanel />
-              <GooglePanel
-                {...driveProps}
-                hidden={accountHidden}
-                onHide={onAccountHidden && (() => onAccountHidden(true))}
-                onShow={onAccountHidden && (() => onAccountHidden(false))}
-              />
-            </Styles.Menu>
-          )}
         </Styles.MenuAnchor>
         </Styles.Menus>
         <Styles.Spacer />
@@ -708,6 +690,33 @@ export const TopBar = ({
             )}
           </Styles.MenuAnchor>
         </Styles.Pin>
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          theme={theme}
+          onTheme={onTheme}
+          language={language}
+          onLanguage={onLanguage}
+          onExport={onExportConfig}
+          onImport={onImportConfig}
+          configNow={configNow}
+          shareHoldings={shareHoldings}
+          onShareHoldings={onShareHoldings}
+          onShowShortcuts={
+            onShowShortcuts &&
+            (() => {
+              closeSettings()
+              onShowShortcuts()
+            })
+          }
+          drive={{
+            ...driveProps,
+            hidden: accountHidden,
+            onHide: onAccountHidden && (() => onAccountHidden(true)),
+            onShow: onAccountHidden && (() => onAccountHidden(false)),
+          }}
+          onClose={closeSettings}
+        />
       )}
     </Styles.Bar>
   )

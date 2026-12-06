@@ -5,6 +5,7 @@ import { type BackupApi, isApiError } from '../../api/client'
 import { useDoji } from '../../api/DojiContext'
 import { useT } from '../../i18n/LanguageContext'
 import { ActionButton } from '../../styles'
+import { SettingRow } from '../SettingsDialog/SettingRow'
 import * as Styles from './styles'
 import { useKeyboardHome } from './useKeyboardHome'
 
@@ -53,18 +54,21 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
   }
 
   return (
-    <Styles.PanelPart ref={part}>
+    <SettingRow
+      ref={part}
+      name={name}
+      status={configured ? t('settings.status.keySaved') : t('settings.status.notSet')}
+      on={configured}
+      help={t(configured ? TEXTS[id].set : TEXTS[id].offer)}
+    >
       {configured ? (
-        // Laid out as the offer is, so that the texts of both line up.
-        <Styles.TelegramForm as="div">
-          <Styles.MenuNote>{t(TEXTS[id].set)}</Styles.MenuNote>
-          <Styles.LineButton ref={asHome} type="button" $danger aria-disabled={busy} onClick={() => !busy && run(() => api.remove(id))}>
-            {t('backup.remove', { name })}
-          </Styles.LineButton>
-        </Styles.TelegramForm>
+        <Styles.RowActions>
+          <Styles.TextButton ref={asHome} type="button" $danger aria-label={t('backup.remove', { name })} aria-disabled={busy} onClick={() => !busy && run(() => api.remove(id))}>
+            {t('settings.remove')}
+          </Styles.TextButton>
+        </Styles.RowActions>
       ) : (
-        <Styles.TelegramForm onSubmit={handleSave}>
-          <Styles.MenuNote>{t(TEXTS[id].offer)}</Styles.MenuNote>
+        <Styles.RowForm onSubmit={handleSave}>
           <Styles.TokenInput
             ref={asHome}
             type="password"
@@ -74,17 +78,17 @@ const BackupSourceForm = ({ api, source: { id, name, configured: saved } }: Sour
             value={key}
             onChange={(event) => setKey(event.target.value)}
           />
-          <ActionButton $compact type="submit" disabled={key.trim() === ''} aria-disabled={busy}>
-            {t('backup.save', { name })}
+          <ActionButton $compact type="submit" aria-label={t('backup.save', { name })} disabled={key.trim() === ''} aria-disabled={busy}>
+            {t('settings.save')}
           </ActionButton>
-        </Styles.TelegramForm>
+        </Styles.RowForm>
       )}
       {problem && (
         <Styles.MenuNote role="alert" $danger>
           {t(problem)}
         </Styles.MenuNote>
       )}
-    </Styles.PanelPart>
+    </SettingRow>
   )
 }
 

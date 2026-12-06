@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import type { Language } from '../../../shared/i18n/languages'
 import { repoStateText } from '../../../shared/stateSamples'
 import { DEFAULT_STATE, type Indicators } from '../../../shared/types'
@@ -10,6 +10,7 @@ import type { DesktopApi, GoogleStatus } from '../../api/client'
 import { DojiProvider } from '../../api/DojiContext'
 import { createHttpClient } from '../../api/httpClient'
 import { summaryOfConfig } from '../../domain/configFile'
+import type { SettingsSection } from '../../domain/settingsSections'
 import type { DriveNews } from '../../domain/driveLook'
 import { renderWithTheme } from '../../test/render'
 import { declared } from '../../test/styleRules'
@@ -56,6 +57,23 @@ const setup = (indicators: Indicators = DEFAULT_STATE.indicators, language: Lang
   return { handlers, user: userEvent.setup() }
 }
 
+beforeEach(() => {
+  localStorage.clear()
+})
+
+const SECTION_TABS: Record<SettingsSection, string> = {
+  general: 'General',
+  data: 'Data',
+  alerts: 'Alerts',
+  accounts: 'Accounts',
+  config: 'Configuration',
+}
+
+const openSettings = async (user: ReturnType<typeof userEvent.setup>, section: SettingsSection = 'general') => {
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  if (section !== 'general') await user.click(screen.getByRole('tab', { name: SECTION_TABS[section] }))
+}
+
 test('Should open the symbol search from the symbol button', async () => {
   const { handlers, user } = setup()
   await user.click(screen.getByRole('button', { name: 'AAPL' }))
@@ -78,9 +96,14 @@ test('Should show the bar and its menus in Spanish', async () => {
   await user.click(screen.getByRole('button', { name: 'Tipo de gráfico' }))
   expect(screen.getByRole('menuitemradio', { name: 'Velas' })).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Ajustes' }))
-  expect(screen.getByRole('button', { name: 'Exportar ajustes' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Ajustes' })).toBeTruthy()
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['General', 'Datos', 'Alertas', 'Cuentas', 'Configuración'])
   expect(screen.getByRole('button', { name: 'Atajos de teclado' })).toBeTruthy()
   expect(screen.getByText('Idioma')).toBeTruthy()
+  expect(screen.getByRole('radiogroup', { name: 'Tema' })).toBeTruthy()
+  await user.click(screen.getByRole('tab', { name: 'Configuración' }))
+  expect(screen.getByRole('button', { name: 'Exportar ajustes' })).toBeTruthy()
+  await user.keyboard('{Escape}')
   await user.click(screen.getByRole('button', { name: 'Tema' }))
   expect(screen.getByRole('menuitemradio', { name: 'Medianoche' })).toBeTruthy()
   expect(handlers.onOpenSearch).not.toHaveBeenCalled()
@@ -441,7 +464,7 @@ test('Should tell what Settings learns of Google Drive, and look again when a qu
     </ThemeProvider>
   )
   const view = render(bar(false), { wrapper: ({ children }) => <DojiProvider value={doji}>{children}</DojiProvider> })
-  await openConfigMenu(userEvent.setup())
+  await openSettings(userEvent.setup(), 'accounts')
   await waitFor(() => expect(told).toHaveBeenCalledWith({ configured: false }))
   view.rerender(bar(true))
   await waitFor(() => expect(status).toHaveBeenCalledTimes(2))
@@ -491,7 +514,7 @@ test('Should keep Settings open and give the keyboard back when the backdrop of 
     { wrapper: ({ children }) => <DojiProvider value={doji}>{children}</DojiProvider> },
   )
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  await openSettings(user, 'accounts')
   await user.click(await screen.findByRole('button', { name: 'Revoke access…' }))
   const backdrop = screen.getByRole('dialog', { name: 'Revoke access?' }).parentElement as HTMLElement
   await user.click(screen.getByText('Revoke access?'))
@@ -505,12 +528,12 @@ test('Should keep Settings open and give the keyboard back when the backdrop of 
 const configFile = (content: unknown, name = 'mi-config.json'): File =>
   new File([typeof content === 'string' ? content : JSON.stringify(content)], name, { type: 'application/json' })
 
-const openConfigMenu = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: 'Settings' }))
+const openConfigMenu = (user: ReturnType<typeof userEvent.setup>) => openSettings(user, 'config')
 
 test('Should keep the configuration menu closed until asked', async () => {
   const { user } = setup()
   expect(screen.queryByRole('button', { name: 'Export settings' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
   await openConfigMenu(user)
   expect(screen.getByRole('button', { name: 'Export settings' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Import settings…' })).toBeTruthy()
@@ -518,7 +541,7 @@ test('Should keep the configuration menu closed until asked', async () => {
 
 test('Should keep the positions away from the AI until the user shares them', async () => {
   const { handlers, user } = setup()
-  await openConfigMenu(user)
+  await openSettings(user, 'accounts')
   const share = screen.getByRole('checkbox', { name: 'Share positions with the AI' }) as HTMLInputElement
   expect(share.checked).toBe(false)
   await user.click(share)
@@ -540,10 +563,38 @@ test('Should fold the watchlist from its button', async () => {
 
 test('Should open the list of shortcuts from the settings', async () => {
   const { handlers, user } = setup()
-  await openConfigMenu(user)
+  await openSettings(user)
   await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
   expect(handlers.onShowShortcuts).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole('button', { name: 'Keyboard shortcuts' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+})
+
+test('Should give the focus back to Settings after the shortcuts are opened from it', async () => {
+  const { user } = setup()
+  await openSettings(user)
+  await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
+})
+
+test('Should close another menu when Settings opens', async () => {
+  const { user } = setup()
+  await user.click(screen.getByRole('button', { name: 'Indicators' }))
+  expect(screen.getByRole('checkbox', { name: 'RSI' })).toBeTruthy()
+  await openSettings(user)
+  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Indicators' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('Should open Settings with the down and up arrows of its button', async () => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Settings' })
+  trigger.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+  await user.keyboard('{ArrowUp}')
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
 })
 
 test('Should ask for the configuration to be exported', async () => {
@@ -574,6 +625,16 @@ test('Should leave the configuration alone when the import is cancelled', async 
   await user.click(await screen.findByRole('button', { name: 'Cancel' }))
   expect(handlers.onImportConfig).not.toHaveBeenCalled()
   expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull()
+})
+
+test.each([['Cancel'], ['Replace']])('Should keep the keyboard on Import settings after %s of an import', async (answer) => {
+  const { user } = setup()
+  await openConfigMenu(user)
+  await user.upload(screen.getByLabelText('Settings file'), configFile(DEFAULT_STATE))
+  await user.click(await screen.findByRole('button', { name: answer }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Import settings…' }))
+  await user.tab()
+  expect(screen.getByRole('dialog', { name: 'Settings' }).contains(document.activeElement)).toBe(true)
 })
 
 test('Should refuse a file that is not a configuration', async () => {
@@ -892,7 +953,7 @@ test('Should close the list of themes with Escape or a click elsewhere', async (
 })
 
 test.each([
-  ['Settings', 'Settings', () => screen.getByRole('button', { name: 'Export settings' })],
+  ['Settings', 'Settings', () => screen.getByRole('tab', { name: 'General' })],
   ['Indicators', 'Indicators', () => screen.getByRole('checkbox', { name: 'RSI' })],
   ['Chart', 'Chart', () => screen.getByRole('radio', { name: 'Normal' })],
   ['Alerts', 'Alerts, 2 armed', () => screen.getByText('Panel de alertas')],
@@ -911,11 +972,11 @@ test.each([
 
 test('Should leave the focus alone when Escape closes a menu the focus is not in', async () => {
   const { user } = setup()
-  await openConfigMenu(user)
+  await user.click(screen.getByRole('button', { name: 'Indicators' }))
   const save = screen.getByRole('button', { name: 'Save image' })
   save.focus()
   await user.keyboard('{Escape}')
-  expect(screen.queryByRole('button', { name: 'Export settings' })).toBeNull()
+  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
   expect(document.activeElement).toBe(save)
 })
 
@@ -1179,7 +1240,7 @@ test('Should leave a hidden account out of the bar, with Settings to show it aga
   const { user, onAccountHidden } = withAccount({ status: { ...SYNCED, sync: 'offline' }, hidden: true })
   expect(screen.getByRole('banner').querySelector('[data-account-control]')).toBeNull()
   expect(word()).toBeNull()
-  await user.click(named('Settings'))
+  await openSettings(user, 'accounts')
   await user.click(await screen.findByRole('button', { name: 'Show in the bar' }))
   expect(onAccountHidden.mock.calls).toEqual([[false]])
   expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('true')
@@ -1198,14 +1259,13 @@ test('Should take the news as seen once the menu of the account that showed them
   expect(onSeen).toHaveBeenCalledTimes(1)
 })
 
-// Google Drive is at the end of a long menu, out of sight unless scrolled to.
-test('Should not take as seen news that Settings holds out of sight', async () => {
+test('Should not take as seen news that Settings has not shown', async () => {
   const { user, onSeen } = withAccount({ status: SYNCED, news: NEWS })
-  await user.click(named('Settings'))
+  await openSettings(user, 'accounts')
   await screen.findByRole('button', { name: 'OK' })
   await user.keyboard('{Escape}')
   expect(onSeen).not.toHaveBeenCalled()
-  await user.click(named('Settings'))
+  await openSettings(user, 'accounts')
   await user.click(await screen.findByRole('button', { name: 'OK' }))
   expect(onSeen).toHaveBeenCalledTimes(1)
 })
@@ -1361,17 +1421,19 @@ const inSettings = async (desktop: DesktopApi | undefined) => {
   await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 }
 
-test('Should offer to open doji when the computer starts only in the app, right after sharing positions with the AI', async () => {
+test('Should offer to open doji when the computer starts only in the app, in General', async () => {
   await inSettings({ startAtLogin: { get: async () => true, set: async (on) => on }, menuTexts: async () => undefined })
   const row = await screen.findByRole('checkbox', { name: 'Open doji when the computer starts' })
-  const share = screen.getByRole('checkbox', { name: 'Share positions with the AI' })
-  expect(comesAfter(share, row)).toBe(true)
+  expect(within(screen.getByRole('tabpanel', { name: 'General' })).getByRole('checkbox', { name: 'Open doji when the computer starts' })).toBe(row)
+  expect(comesAfter(screen.getByRole('radiogroup', { name: 'Theme' }), row)).toBe(true)
 })
 
 test('Should not offer to open doji when the computer starts outside the app', async () => {
   await inSettings(undefined)
-  expect(screen.getByRole('checkbox', { name: 'Share positions with the AI' })).toBeTruthy()
+  expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeTruthy()
   expect(screen.queryByRole('checkbox', { name: 'Open doji when the computer starts' })).toBeNull()
+  await userEvent.click(screen.getByRole('tab', { name: 'Accounts' }))
+  expect(screen.getByRole('checkbox', { name: 'Share positions with the AI' })).toBeTruthy()
 })
 
 const POPUPS = [
@@ -1464,7 +1526,6 @@ test('Should keep the width of each menu fixed', async () => {
     ['Chart type', 'menu', '200px'],
     ['Indicators', 'dialog', '280px'],
     ['Chart', 'dialog', '280px'],
-    ['Settings', 'dialog', '280px'],
     ['Theme', 'menu', '200px'],
   ]
   for (const [name, role, width] of widths) {
@@ -1474,6 +1535,15 @@ test('Should keep the width of each menu fixed', async () => {
     expect(declared(panel, 'min-width')).toBeUndefined()
     await user.keyboard('{Escape}')
   }
+})
+
+test('Should give Settings a window of its own width, which does not depend on the bar', async () => {
+  const { user } = setup()
+  await openSettings(user)
+  const dialog = screen.getByRole('dialog', { name: 'Settings' })
+  expect(declared(dialog, 'width')).toBe('720px')
+  expect(declared(dialog, 'position')).toBeUndefined()
+  expect(declared(dialog.parentElement as HTMLElement, 'position')).toBe('fixed')
 })
 
 test('Should choose the price scale, the cursor and the currency with segmented buttons', async () => {
@@ -1497,8 +1567,8 @@ test('Should pull a menu back inside the screen when it would run past its right
   const { user } = setup()
   const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(640)
   const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ right: 700 } as DOMRect)
-  await user.click(screen.getByRole('button', { name: 'Settings' }))
-  expect(screen.getByRole('dialog', { name: 'Settings' }).style.left).toBe('-68px')
+  await user.click(screen.getByRole('button', { name: 'Chart' }))
+  expect(screen.getByRole('dialog', { name: 'Chart' }).style.left).toBe('-68px')
   rect.mockRestore()
   width.mockRestore()
 })

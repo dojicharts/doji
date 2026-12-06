@@ -74,6 +74,11 @@ const bytesAt = async (address: string): Promise<number[]> => {
   return [...new Uint8Array(await answer.arrayBuffer())]
 }
 
+const openSettingsOn = async (user: ReturnType<typeof userEvent.setup>, tab: string) => {
+  await user.click(await screen.findByRole('button', { name: 'Settings' }))
+  await user.click(screen.getByRole('tab', { name: tab }))
+}
+
 // The part of Google Drive in Settings, whose buttons the account in the bar has namesakes of.
 const driveSettings = async () => within((await screen.findByText('Google Drive')).parentElement as HTMLElement)
 
@@ -227,7 +232,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
   test('Should set up Telegram, the backup data and Google Drive from the settings', async () => {
     const { user, client } = await setup()
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
-    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await openSettingsOn(user, 'Alerts')
 
     await user.type(await screen.findByLabelText('Bot token'), 'no token')
     await user.click(screen.getByRole('button', { name: 'Connect' }))
@@ -237,6 +242,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await user.click(screen.getByRole('button', { name: 'Connect' }))
     expect(await screen.findByRole('button', { name: 'Link chat' })).toBeTruthy()
 
+    await user.click(screen.getByRole('tab', { name: 'Data' }))
     const sources = [
       ['Twelve Data', 'That does not look like a Twelve Data key.'],
       ['Alpha Vantage', 'That does not look like an Alpha Vantage key.'],
@@ -257,6 +263,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(screen.getByRole('button', { name: 'Remove Twelve Data key' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Remove Finnhub key' })).toBeTruthy()
 
+    await user.click(screen.getByRole('tab', { name: 'Accounts' }))
     await user.click(await (await driveSettings()).findByRole('button', { name: 'Sign in with Google' }))
     await waitFor(() => expect(leaveFor).toHaveBeenCalledTimes(1))
     const { signInUrl } = await client.google.status()
@@ -268,6 +275,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const { user, platform } = await setup()
     await user.click(await screen.findByRole('tab', { name: 'Notes for AAPL' }))
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('tab', { name: 'Accounts' }))
     const signIn = await (await driveSettings()).findByRole('button', { name: 'Sign in with Google' })
     let atLeaving: Promise<string | null> | null = null
     vi.mocked(leaveFor).mockImplementationOnce(() => {
@@ -310,7 +318,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     test.show()
     const notice = `Signed in as ${GOOGLE_EMAIL}. doji will keep your settings in your Drive.`
     await screen.findByText(notice)
-    await test.user.click(screen.getByRole('button', { name: 'Settings' }))
+    await openSettingsOn(test.user, 'Accounts')
     const drive = await driveSettings()
     await test.user.click(await drive.findByRole('button', { name: 'Sign out of this computer' }))
     await drive.findByRole('button', { name: 'Sign in with Google' })
@@ -539,7 +547,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     const saveFile = vi.fn(async (_name: string, _file: Blob) => true)
     show({ ...client, desktop: { startAtLogin: { get: async () => false, set: async (on) => on }, menuTexts: async () => undefined, saveFile } })
     await screen.findByText('chart of KO · 0 alerts')
-    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await openSettingsOn(user, 'Configuration')
     await user.click(await screen.findByRole('button', { name: 'Export settings' }))
     await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
     expect(saveFile.mock.calls[0][0]).toBe(`doji-config-${todayIso()}.json`)

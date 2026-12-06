@@ -264,6 +264,10 @@ const keyboardOn = (name: string) => page.locator('button:focus', { hasText: nam
 const focusedOn = async (name: string) =>
   check(await button(name).evaluate((element) => element === document.activeElement), `el teclado no está en «${name}»`)
 
+const settingsDialog = () => page.getByRole('dialog', { name: /^(Settings|Ajustes)$/ })
+
+const settingsSection = (name: string) => settingsDialog().getByRole('tab', { name, exact: true }).click()
+
 const TOOL_MENUS: Record<string, string> = {
   'Trend line': 'More line tools',
   'Horizontal line': 'More line tools',
@@ -487,6 +491,7 @@ await step('no hay cinta de mercados: el gráfico empieza justo bajo la barra de
   const chart = (await page.locator('main').boundingBox()) as Box
   check(Math.abs(chart.y - 42) < 2, `el gráfico no empieza bajo la barra de arriba: y=${chart.y}`)
   await button('Settings').click()
+  await settingsSection('Configuration')
   await button('Export settings').waitFor({ timeout: 5000 })
   check((await page.getByRole('checkbox', { name: 'Market ticker' }).count()) === 0, 'Settings sigue ofreciendo la cinta')
   await page.keyboard.press('Escape')
@@ -611,6 +616,7 @@ await step('con el navegador en español, doji abre en español', async () => {
 
 await step('elegir el idioma en Settings lo cambia al momento y se queda al recargar', async () => {
   await button('Settings').click()
+  await settingsSection('General')
   await page.getByRole('radio', { name: 'Español', exact: true }).click()
   await button('Ajustes').waitFor({ timeout: 3000 })
   check((await page.locator('html').getAttribute('lang')) === 'es', 'el idioma no cambió sin recargar')
@@ -622,6 +628,7 @@ await step('elegir el idioma en Settings lo cambia al momento y se queda al reca
   await waitForChart()
   await button('Ajustes').waitFor({ timeout: 5000 })
   await button('Ajustes').click()
+  await settingsSection('General')
   await page.getByRole('radio', { name: 'Del sistema (English)', exact: true }).click()
   await button('Settings').waitFor({ timeout: 3000 })
   check((await page.locator('html').getAttribute('lang')) === 'en', 'el inglés no volvió sin recargar')
@@ -1463,8 +1470,89 @@ await step('los atajos arman las herramientas y recorren la lista', async () => 
   check((await savedState()).symbol === 'AAPL', 'la flecha arriba se salió del principio de la lista')
 })
 
+await step('Settings es una ventana con secciones, se usa con el teclado y recuerda la última sección', async () => {
+  await page.evaluate(() => localStorage.removeItem('doji.settingsSection'))
+  await button('Settings').focus()
+  await button('Settings').press('Enter')
+  const dialog = settingsDialog()
+  await dialog.waitFor({ timeout: 3000 })
+  check((await dialog.getAttribute('aria-modal')) === 'true', 'Settings no es una ventana modal')
+  const tabs = dialog.getByRole('tab')
+  const names = async () => tabs.allTextContents()
+  check(
+    JSON.stringify(await names()) === JSON.stringify(['General', 'Data', 'Alerts', 'Accounts', 'Configuration']),
+    `las secciones no son las esperadas: ${JSON.stringify(await names())}`,
+  )
+  const focusedTab = () => page.evaluate(() => document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.textContent : null)
+  check((await focusedTab()) === 'General', 'al abrir, el teclado no está en la sección General')
+  for (const name of ['Data', 'Alerts', 'Accounts', 'Configuration']) {
+    await page.keyboard.press('ArrowDown')
+    check((await focusedTab()) === name, `↓ no llevó a «${name}»: ${await focusedTab()}`)
+    check((await dialog.getByRole('tab', { name, exact: true }).getAttribute('aria-selected')) === 'true', `«${name}» no se abrió con ↓`)
+  }
+  await button('Export settings').waitFor({ timeout: 3000 })
+  await page.keyboard.press('Home')
+  check((await focusedTab()) === 'General', 'Inicio no llevó a General')
+  await page.keyboard.press('End')
+  check((await focusedTab()) === 'Configuration', 'Fin no llevó a Configuration')
+  await page.keyboard.press('ArrowDown')
+  check((await focusedTab()) === 'General', '↓ no dio la vuelta desde la última sección')
+  await settingsSection('Data')
+  const info = button('About Twelve Data')
+  check((await info.getAttribute('aria-expanded')) === 'false', 'la ayuda de Twelve Data está desplegada de entrada')
+  await info.click()
+  check((await info.getAttribute('aria-expanded')) === 'true', 'ⓘ no despliega la ayuda')
+  await page.getByText(/^If Yahoo stops answering/).waitFor({ state: 'visible', timeout: 3000 })
+  await info.click()
+  await page.getByText(/^If Yahoo stops answering/).waitFor({ state: 'hidden', timeout: 3000 })
+  await dialog.getByRole('tab', { name: 'Data', exact: true }).focus()
+  for (let press = 0; press < 30; press++) {
+    await page.keyboard.press('Tab')
+    check(await dialog.evaluate((box) => box.contains(document.activeElement)), `Tab se salió de Settings en la pulsación ${press + 1}`)
+  }
+  for (let press = 0; press < 30; press++) {
+    await page.keyboard.press('Shift+Tab')
+    check(await dialog.evaluate((box) => box.contains(document.activeElement)), `Mayús+Tab se salió de Settings en la pulsación ${press + 1}`)
+  }
+  for (const [name, file, shown] of [
+    ['General', 'settings-general', 'Language'],
+    ['Data', 'settings-data', 'Twelve Data'],
+    ['Alerts', 'settings-alerts', 'Telegram alerts'],
+    ['Configuration', 'settings-configuration', 'Export settings'],
+  ]) {
+    await settingsSection(name)
+    const panel = dialog.getByRole('tabpanel')
+    await panel.waitFor({ timeout: 3000 })
+    await panel.getByText(shown, { exact: true }).first().waitFor({ timeout: 5000 })
+    const room = await panel.evaluate((box) => ({ scroll: box.scrollHeight, client: box.clientHeight }))
+    check(room.scroll <= room.client, `«${name}» necesita scroll en Settings: ${room.scroll} > ${room.client}`)
+    await shot(file)
+  }
+  await settingsSection('Alerts')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached', timeout: 3000 })
+  await focusedOn('Settings')
+  await button('Settings').press('Enter')
+  await dialog.waitFor({ timeout: 3000 })
+  check((await dialog.getByRole('tab', { name: 'Alerts', exact: true }).getAttribute('aria-selected')) === 'true', 'Settings no abrió en la última sección')
+  await page.reload()
+  await waitForChart()
+  await button('Settings').click()
+  await dialog.waitFor({ timeout: 3000 })
+  check((await dialog.getByRole('tab', { name: 'Alerts', exact: true }).getAttribute('aria-selected')) === 'true', 'tras recargar, Settings no abrió en la última sección')
+  await dialog.getByRole('button', { name: 'Close settings' }).click()
+  await dialog.waitFor({ state: 'detached', timeout: 3000 })
+  await focusedOn('Settings')
+  await button('Settings').click()
+  await dialog.waitFor({ timeout: 3000 })
+  await page.mouse.click(10, 400)
+  await dialog.waitFor({ state: 'detached', timeout: 3000 })
+  await focusedOn('Settings')
+})
+
 await step('Telegram se conecta con la clave de un bot, enlaza el chat y manda un mensaje de prueba sin perder el teclado', async () => {
   await button('Settings').press('Enter')
+  await settingsSection('Alerts')
   const token = page.getByLabel('Bot token')
   await token.fill('123456789:AAbbCCddEEffGGhhIIjjKKllMMnnOOppQQ')
   await token.press('Enter')
@@ -1638,11 +1726,15 @@ await step('una alerta que se repite salta como mucho una vez al día, caduca tr
 await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres veces seguidas, el gráfico y la barra de arriba lo dicen y una línea dibujada encima no se mueve al volver Yahoo', async () => {
   const before = (await savedState()).symbol
   await button('Settings').click()
-  const key = page.getByLabel('Twelve Data key')
+  await settingsSection('Data')
+  const key = page.getByLabel('Twelve Data key', { exact: true })
   await key.fill('abcdef0123456789')
   await key.press('Enter')
-  await page.getByText('Twelve Data steps in when Yahoo fails three times in a row.').waitFor({ timeout: 5000 })
-  await keyboardOn('Remove Twelve Data key')
+  await button('Remove Twelve Data key').waitFor({ timeout: 5000 })
+  await page.getByRole('group', { name: 'Twelve Data' }).getByText('Key saved', { exact: true }).waitFor({ timeout: 5000 })
+  const removeBox = await button('Remove Twelve Data key').boundingBox()
+  check(removeBox !== null && removeBox.width < 120, `«Remove» ocupa toda la columna: ${removeBox?.width}`)
+  await page.locator('button:focus[aria-label="Remove Twelve Data key"]').waitFor({ timeout: 8000 })
   await page.keyboard.press('Escape')
   await focusedOn('Settings')
   const yahoo = (down: boolean) =>
@@ -1684,6 +1776,7 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
   await page.reload()
   await waitForChart()
   await button('Settings').click()
+  await settingsSection('Data')
   await button('Remove Twelve Data key').press('Enter')
   await page.locator('input:focus[aria-label="Twelve Data key"]').waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
@@ -1691,17 +1784,18 @@ await step('con la clave de reserva, Twelve Data entra cuando Yahoo falla tres v
 
 await step('sin Twelve Data, Alpha Vantage da los históricos y Finnhub los precios cuando Yahoo falla, cada uno con su clave', async () => {
   const backups = [
-    { source: 'alphaVantage', name: 'Alpha Vantage', set: 'Alpha Vantage steps in when Yahoo fails and Twelve Data cannot answer.' },
-    { source: 'finnhub', name: 'Finnhub', set: 'Finnhub gives the last price of US stocks when Yahoo fails three times in a row.' },
+    { source: 'alphaVantage', name: 'Alpha Vantage' },
+    { source: 'finnhub', name: 'Finnhub' },
   ]
   const outage = (wanted: { down?: boolean; quotesDown?: boolean }) =>
     fetch(`${url}/api/test/yahoo`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(wanted) })
   try {
     await button('Settings').click()
-    for (const { name, set } of backups) {
-      await page.getByLabel(`${name} key`).fill('abcdef0123456789')
+    await settingsSection('Data')
+    for (const { name } of backups) {
+      await page.getByLabel(`${name} key`, { exact: true }).fill('abcdef0123456789')
       await button(`Save ${name} key`).click()
-      await page.getByText(set).waitFor({ timeout: 5000 })
+      await page.getByRole('group', { name }).getByText('Key saved', { exact: true }).waitFor({ timeout: 5000 })
     }
     await page.keyboard.press('Escape')
     // Symbols no other step opens, so that doji has nothing saved or fresh for them.
@@ -1789,6 +1883,7 @@ await step('la lista se pliega con su botón o con Alt+W y se recuerda, y ? ense
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached', timeout: 5000 })
   await button('Settings').click()
+  await settingsSection('General')
   await button('Keyboard shortcuts').click()
   await dialog.getByRole('button', { name: 'Close' }).click()
   const chartWidth = async () => (await page.locator('[data-chart]').first().boundingBox())?.width ?? 0
@@ -2800,6 +2895,7 @@ const exportedPath = join(outDir, 'config-exportada.json')
 
 const chooseConfigFile = async (file: string | { name: string; mimeType: string; buffer: Buffer }): Promise<void> => {
   await button('Settings').click()
+  await settingsSection('Configuration')
   await page.getByLabel('Settings file').setInputFiles(file)
 }
 
@@ -2807,6 +2903,7 @@ const jsonFile = (name: string, text: string) => ({ name, mimeType: 'application
 
 await step('exporta la configuración a un archivo', async () => {
   await button('Settings').click()
+  await settingsSection('Configuration')
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 5000 }),
     button('Export settings').click(),
@@ -2946,12 +3043,14 @@ await step('las acciones de Google en Settings no pierden el teclado y «Offline
   // The step signs in, so first it makes sure that doji would not go to the real Google.
   await askToSignIn()
   await button('Settings').press('Enter')
+  await settingsSection('Accounts')
   // The sign-in asked for above still waits: it is forgotten, and asked for again from this tab.
   await driveButton('Cancel').press('Enter')
   await keyboardOn('Sign in with Google')
   await signInWith('Sign in with Google')
   const sync = drivePart().getByRole('status')
   await button('Settings').press('Enter')
+  await settingsSection('Accounts')
   await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 8000 })
   await driveButton('Sync now').focus()
   await sync.filter({ hasText: 'Synced ·' }).waitFor({ timeout: 8000 })
@@ -2974,15 +3073,18 @@ await step('las acciones de Google en Settings no pierden el teclado y «Offline
 const signInThroughSettings = async (): Promise<void> => {
   await askToSignIn()
   await button('Settings').press('Enter')
+  await settingsSection('Accounts')
   await driveButton('Cancel').press('Enter')
   await keyboardOn('Sign in with Google')
   await signInWith('Sign in with Google')
   await button('Settings').press('Enter')
+  await settingsSection('Accounts')
   await drivePart().getByText(FAKE_EMAIL, { exact: true }).waitFor({ timeout: 8000 })
 }
 
 await step('retirar el permiso pide confirmación y no cierra la sesión si Google no responde', async () => {
   await signInThroughSettings()
+  await shot('settings-accounts')
   const dialog = page.getByRole('dialog', { name: 'Revoke access?' })
   await driveButton('Revoke access…').press('Enter')
   await dialog.waitFor({ timeout: 3000 })
@@ -3028,6 +3130,7 @@ await step('una configuración de más de 5 MB se sube a Drive y se trae de all�
   const question = page.getByRole('dialog', { name: 'Which settings do you want to keep?' })
   await askToSignIn()
   await button('Settings').press('Enter')
+  await settingsSection('Accounts')
   await driveButton('Cancel').press('Enter')
   await keyboardOn('Sign in with Google')
   await driveButton('Sign in with Google').press('Enter')
@@ -3052,6 +3155,7 @@ await step('una configuración de más de 5 MB se sube a Drive y se trae de all�
   await page.reload()
   await waitForChart()
   await button('Settings').press('Enter')
+  await settingsSection('Accounts')
   await driveButton('Sign out of this computer').press('Enter')
   await keyboardOn('Sign in with Google')
   await page.keyboard.press('Escape')
@@ -3077,14 +3181,17 @@ await step('la cuenta de Google y su estado en la barra, en ancho y estrecho', a
   check((await boxOf(signedOut)).x > list.x, '«Sign in» no está después del botón de la lista')
   // Half a laptop screen: the account lies over what does not fit of the bar, and cuts no menu of it.
   await page.setViewportSize({ width: 640, height: 844 })
-  const settings = banner.getByRole('button', { name: 'Settings', exact: true })
-  await settings.click()
-  const whole = await settings.evaluate((button) => {
-    const menu = button.nextElementSibling as HTMLElement
-    const { right, top } = menu.getBoundingClientRect()
-    return menu.contains(document.elementFromPoint(right - 2, top + 12))
+  await banner.getByRole('button', { name: 'Settings', exact: true }).click()
+  const fits = await settingsDialog().evaluate((dialog) => {
+    const { left, right, top, bottom } = dialog.getBoundingClientRect()
+    const corner = document.elementFromPoint(right - 2, top + 12)
+    return {
+      inside: left >= 0 && top >= 0 && right <= window.innerWidth && bottom <= window.innerHeight,
+      topRight: corner !== null && dialog.contains(corner),
+    }
   })
-  check(whole, 'en 640 px, la cuenta corta el menú de "Settings"')
+  check(fits.inside, 'en 640 px, "Settings" no cabe en la ventana')
+  check(fits.topRight, 'en 640 px, la cuenta corta la ventana de "Settings"')
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1440, height: 900 })
   await signedOut.press('Enter')
@@ -3141,6 +3248,7 @@ await step('la cuenta de Google y su estado en la barra, en ancho y estrecho', a
   await waitForChart()
   check((await control.count()) === 0, 'al recargar volvió la cuenta oculta')
   await button('Settings').click()
+  await settingsSection('Accounts')
   await driveButton('Show in the bar').press('Enter')
   await signedOut.waitFor({ timeout: 3000 })
   check((await kept()) === null, 'enseñar la cuenta no se guardó en este navegador')

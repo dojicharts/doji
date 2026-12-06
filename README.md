@@ -6,7 +6,7 @@ Gráficos de bolsa que corren en tu ordenador. Sin cuentas de doji, sin suscripc
 
 Tiene listas de seguimiento, indicadores, dibujos y alertas que te llegan a Telegram aunque no tengas el navegador abierto. Además, tu aplicación de IA puede leer tus gráficos y trabajar sobre ellos.
 
-La interfaz está en inglés y en español: por defecto usa el idioma de tu sistema, y lo cambias en "Settings" › "Language".
+La interfaz está en inglés y en español: por defecto usa el idioma de tu sistema, y lo cambias en "Settings" › "General" › "Language".
 
 ## Empezar
 
@@ -38,7 +38,7 @@ El detalle de cada función está en la [guía](docs/guia.md). Qué cambia en ca
 
 doji incluye un servidor [MCP](https://modelcontextprotocol.io). Con él, tu aplicación de IA (Claude, ChatGPT, Copilot…) puede leer tus listas y gráficos, dibujar líneas, poner alertas y escribir notas, todo con tu propia suscripción. doji no llama a ninguna IA ni necesita claves.
 
-En la app de escritorio, "Settings" › "Connect your AI" te da lo que tienes que pegar, sin Node.
+En la app de escritorio, "Settings" › "Accounts" › "Connect your AI" te da lo que tienes que pegar, sin Node.
 
 Con el doji del repositorio en marcha, registra este comando en tu aplicación. Cambia `<doji>` por la ruta de la carpeta:
 
@@ -46,7 +46,7 @@ Con el doji del repositorio en marcha, registra este comando en tu aplicación. 
 claude mcp add --scope user doji -- <doji>/node_modules/.bin/tsx <doji>/apps/mcp/index.ts
 ```
 
-La IA no puede borrar listas ni los dibujos que hiciste tú, y no ve cuántas acciones tienes ni a qué precio las compraste salvo que actives "Share positions with the AI" en "Settings". La configuración para otras aplicaciones y la lista de herramientas están en la [guía](docs/guia.md#conectar-tu-ia-mcp).
+La IA no puede borrar listas ni los dibujos que hiciste tú, y no ve cuántas acciones tienes ni a qué precio las compraste salvo que actives "Share positions with the AI" en "Settings" › "Accounts". La configuración para otras aplicaciones y la lista de herramientas están en la [guía](docs/guia.md#conectar-tu-ia-mcp).
 
 ## Tus datos
 
@@ -61,15 +61,15 @@ Todo se guarda en la carpeta `data/`, que no se versiona:
 | `data/google-synced.json` | Las dos últimas copias de Drive, para mezclar los cambios de varios ordenadores. Nunca se sube. |
 | `data/cache/` | Históricos y logos descargados. Se puede borrar sin perder nada. |
 
-"Export settings", en "Settings", hace la misma copia desde la app. Para usar otra carpeta: `DOJI_DATA_DIR=/otra/carpeta npm start`.
+"Export settings", en "Settings" › "Configuration", hace la misma copia desde la app. Para usar otra carpeta: `DOJI_DATA_DIR=/otra/carpeta npm start`.
 
-Si entras con Google ("Sign in", al final de la barra de arriba, o en "Settings"), doji guarda una copia de `state.json` en la carpeta `doji` de tu Google Drive y la mantiene al día entre ordenadores. Las claves de Telegram, las de las fuentes de reserva y `cache/` nunca se suben. Esa misma barra enseña con qué cuenta has entrado y si Drive está al día, y se puede ocultar. Es opcional y necesita un cliente de Google: cómo funciona y cómo se crea, en la [guía](docs/guia.md#guardar-en-google-drive).
+Si entras con Google ("Sign in", al final de la barra de arriba, o en "Settings" › "Accounts"), doji guarda una copia de `state.json` en la carpeta `doji` de tu Google Drive y la mantiene al día entre ordenadores. Las claves de Telegram, las de las fuentes de reserva y `cache/` nunca se suben. Esa misma barra enseña con qué cuenta has entrado y si Drive está al día, y se puede ocultar. Es opcional y necesita un cliente de Google: cómo funciona y cómo se crea, en la [guía](docs/guia.md#guardar-en-google-drive).
 
 ## De dónde salen los precios
 
 De los endpoints públicos de Yahoo Finance. No es una API oficial: puede cambiar o fallar sin aviso. Las bolsas europeas llegan con 15 minutos de retraso.
 
-Si Yahoo deja de responder, doji enseña el último histórico guardado y lo avisa en la barra de arriba. Si además pones claves gratuitas en "Settings", "Backup data", pide ahí lo que puede hasta que Yahoo vuelva: los históricos diarios a Twelve Data o a Alpha Vantage, y el último precio de las acciones de EE. UU. a Finnhub (no para las alertas). Qué cubre cada una y sus límites, en la [guía](docs/guia.md#configuración).
+Si Yahoo deja de responder, doji enseña el último histórico guardado y lo avisa en la barra de arriba. Si además pones claves gratuitas en "Settings" › "Data", pide ahí lo que puede hasta que Yahoo vuelva: los históricos diarios a Twelve Data o a Alpha Vantage, y el último precio de las acciones de EE. UU. a Finnhub (no para las alertas). Qué cubre cada una y sus límites, en la [guía](docs/guia.md#configuración).
 
 ## Desarrollo
 

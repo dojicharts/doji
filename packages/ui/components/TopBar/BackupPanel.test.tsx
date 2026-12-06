@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { BACKUP_SOURCES, type BackupSourceId, type BackupStatus } from '../../../shared/backupSources'
@@ -30,12 +30,35 @@ const fakeApi = (...configured: BackupSourceId[]): BackupApi & { saved: [BackupS
 test('Should offer a key for each backup source, in the order they are shown', async () => {
   renderWithTheme(<BackupPanel api={fakeApi()} />)
   await screen.findByLabelText('Twelve Data key')
-  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-    'Save Twelve Data key',
-    'Save Alpha Vantage key',
-    'Save Finnhub key',
+  const saves = screen.getAllByRole('button', { name: /^Save / })
+  expect(saves.map((button) => button.getAttribute('aria-label'))).toEqual(['Save Twelve Data key', 'Save Alpha Vantage key', 'Save Finnhub key'])
+  expect(saves.map((button) => button.textContent)).toEqual(['Save', 'Save', 'Save'])
+  expect(screen.getAllByRole('group').map((row) => within(row).getByText(/^(Twelve Data|Alpha Vantage|Finnhub)$/).textContent)).toEqual([
+    'Twelve Data',
+    'Alpha Vantage',
+    'Finnhub',
   ])
-  expect(screen.getByText(/^If Yahoo stops answering, .* from Twelve Data\./)).toBeTruthy()
+})
+
+test('Should say in each row that no key is set, and that one is saved once it is', async () => {
+  renderWithTheme(<BackupPanel api={fakeApi('alphaVantage')} />)
+  const rows = await screen.findAllByRole('group')
+  expect(rows.map((row) => within(row).getByText(/^(Not set|Key saved)$/).textContent)).toEqual(['Not set', 'Key saved', 'Not set'])
+})
+
+test('Should keep the long explanation of a source behind its info button until it is pressed', async () => {
+  renderWithTheme(<BackupPanel api={fakeApi()} />)
+  const user = userEvent.setup()
+  const info = await screen.findByRole('button', { name: 'About Twelve Data' })
+  expect(info.getAttribute('aria-expanded')).toBe('false')
+  const help = screen.getByText(/^If Yahoo stops answering, .* from Twelve Data\./)
+  expect(help.hasAttribute('hidden')).toBe(true)
+  expect(info.getAttribute('aria-controls')).toBe(help.id)
+  await user.click(info)
+  expect(info.getAttribute('aria-expanded')).toBe('true')
+  expect(help.hasAttribute('hidden')).toBe(false)
+  await user.click(info)
+  expect(help.hasAttribute('hidden')).toBe(true)
   expect(screen.getByText(/^If Yahoo fails and Twelve Data cannot answer, Alpha Vantage gives .* crypto \(about a year\)/)).toBeTruthy()
   expect(screen.getByText(/^When Yahoo fails, Finnhub gives the last price of US stocks for your lists\. It gives no chart history and fires no alerts\./)).toBeTruthy()
 })
@@ -47,7 +70,8 @@ test('Should save the key of one source and say it is set without showing it', a
   await user.type(await screen.findByLabelText('Finnhub key'), 'abcdef0123456789')
   await user.click(screen.getByRole('button', { name: 'Save Finnhub key' }))
   expect(api.saved).toEqual([['finnhub', 'abcdef0123456789']])
-  expect(await screen.findByText('Finnhub gives the last price of US stocks when Yahoo fails three times in a row.')).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Remove Finnhub key' })).toBeTruthy()
+  expect(screen.getByText('Finnhub gives the last price of US stocks when Yahoo fails three times in a row.')).toBeTruthy()
   expect(screen.queryByLabelText('Finnhub key')).toBeNull()
   expect(screen.queryByDisplayValue('abcdef0123456789')).toBeNull()
   expect(screen.getByLabelText('Twelve Data key')).toBeTruthy()
@@ -60,7 +84,7 @@ test('Should keep what is typed for one source while another is saved', async ()
   await user.type(await screen.findByLabelText('Twelve Data key'), 'half')
   await user.type(screen.getByLabelText('Alpha Vantage key'), 'abcdef0123456789')
   await user.click(screen.getByRole('button', { name: 'Save Alpha Vantage key' }))
-  expect(await screen.findByText('Alpha Vantage steps in when Yahoo fails and Twelve Data cannot answer.')).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Remove Alpha Vantage key' })).toBeTruthy()
   expect(screen.getByLabelText<HTMLInputElement>('Twelve Data key').value).toBe('half')
 })
 
@@ -87,18 +111,26 @@ test('Should say when a key could not be saved', async () => {
 test('Should remove a saved key and leave the others set', async () => {
   const api = fakeApi('twelveData', 'finnhub')
   renderWithTheme(<BackupPanel api={api} />)
-  expect(await screen.findByText('Twelve Data steps in when Yahoo fails three times in a row.')).toBeTruthy()
+  expect(await screen.findAllByText('Key saved')).toHaveLength(2)
   await userEvent.setup().click(screen.getByRole('button', { name: 'Remove Twelve Data key' }))
   expect(api.remove).toHaveBeenCalledWith('twelveData')
   expect(await screen.findByLabelText('Twelve Data key')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Remove Finnhub key' })).toBeTruthy()
 })
 
+test('Should keep Remove as a button of its own size, not stretched over the row', async () => {
+  renderWithTheme(<BackupPanel api={fakeApi('finnhub')} />)
+  const remove = await screen.findByRole('button', { name: 'Remove Finnhub key' })
+  const row = screen.getByRole('group', { name: 'Finnhub' })
+  expect(remove.parentElement).not.toBe(row)
+  expect(row.contains(remove.parentElement)).toBe(true)
+})
+
 test('Should offer the three keys when the status cannot be read', async () => {
   const api = { ...fakeApi(), status: async () => Promise.reject(new Error('network')) }
   renderWithTheme(<BackupPanel api={api} />)
   expect(await screen.findByLabelText('Finnhub key')).toBeTruthy()
-  expect(screen.getAllByRole('button')).toHaveLength(3)
+  expect(screen.getAllByRole('button', { name: /^Save / })).toHaveLength(3)
 })
 
 test('Should keep the keyboard on its source when a key is saved and when it is removed', async () => {
