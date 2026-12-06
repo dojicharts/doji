@@ -1,6 +1,5 @@
 import { screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import type { CompanyProfile } from '../../../shared/types'
 import { renderWithTheme } from '../../test/render'
 import { CompanyPanel } from '.'
@@ -26,23 +25,12 @@ const profile: CompanyProfile = {
   summary: 'The Coca-Cola Company makes drinks.',
 }
 
-const setup = (shown: CompanyProfile | null | undefined, open = false) => {
-  const onToggle = vi.fn()
-  renderWithTheme(<CompanyPanel symbol="KO" open={open} profile={shown} nextEarnings="Feb 10, 2027" onToggle={onToggle} />)
-  return { onToggle, user: userEvent.setup() }
+const setup = (shown: CompanyProfile | null | undefined) => {
+  renderWithTheme(<CompanyPanel symbol="KO" profile={shown} nextEarnings="Feb 10, 2027" />)
 }
 
-test('Should stay folded until asked', async () => {
-  const { onToggle, user } = setup(undefined)
-  const toggle = screen.getByRole('button', { name: 'Company sheet for KO' })
-  expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  expect(screen.queryByText('Market cap')).toBeNull()
-  await user.click(toggle)
-  expect(onToggle).toHaveBeenCalled()
-})
-
 test('Should show the figures, the description and the website of the company', () => {
-  setup(profile, true)
+  setup(profile)
   expect(screen.getByText('$290B')).toBeTruthy()
   expect(screen.getByText('2.90%')).toBeTruthy()
   expect(screen.getByText('Consumer Defensive · Beverages')).toBeTruthy()
@@ -52,17 +40,16 @@ test('Should show the figures, the description and the website of the company', 
 })
 
 test('Should say while it loads and when Yahoo has no sheet', () => {
-  setup(undefined, true)
+  setup(undefined)
   expect(screen.getByText('Loading…')).toBeTruthy()
 })
 
 test('Should say when there is no sheet for the symbol', () => {
-  setup(null, true)
+  setup(null)
   expect(screen.getByText('No company data for KO')).toBeTruthy()
 })
 
 test('Should write the company sheet in Spanish', () => {
-  renderWithTheme(<CompanyPanel symbol="KO" open profile={null} nextEarnings={null} onToggle={vi.fn()} />, { language: 'es' })
-  expect(screen.getByRole('button', { name: 'Ficha de la empresa KO' })).toBeTruthy()
+  renderWithTheme(<CompanyPanel symbol="KO" profile={null} nextEarnings={null} />, { language: 'es' })
   expect(screen.getByText('No hay datos de la empresa de KO')).toBeTruthy()
 })

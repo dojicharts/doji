@@ -3,43 +3,23 @@ import styled from 'styled-components'
 export const Panel = styled.div`
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
-  border-top: ${(props) => props.theme.ui.gap}px solid ${(props) => props.theme.ui.separator};
 `
 
-export const Toggle = styled.button`
+export const Summary = styled.div`
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  height: 34px;
-  padding: 0 14px;
-  text-align: left;
-  font-weight: 600;
-
-  &:hover {
-    background: ${(props) => props.theme.ui.hover};
-  }
-`
-
-export const Label = styled.div`
-  flex: 1;
+  padding: 0 10px 8px;
 `
 
 export const Gain = styled.div<{ $color: string }>`
   color: ${(props) => props.$color};
-  font-weight: 400;
   font-variant-numeric: tabular-nums;
 `
 
 export const Muted = styled.div`
   color: ${(props) => props.theme.ui.textMuted};
-  font-weight: 400;
-`
-
-export const Chevron = styled.div<{ $open: boolean }>`
-  color: ${(props) => props.theme.ui.textMuted};
-  font-size: 10px;
-  transform: rotate(${(props) => (props.$open ? 180 : 0)}deg);
 `
 
 export const Form = styled.form`

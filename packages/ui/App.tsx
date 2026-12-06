@@ -23,6 +23,7 @@ import { ReplayBar } from './components/ReplayBar'
 import { CompanyPanel } from './components/CompanyPanel'
 import { NewsPanel } from './components/NewsPanel'
 import { NotesPanel } from './components/NotesPanel'
+import { PanelTabs } from './components/PanelTabs'
 import { PositionPanel } from './components/PositionPanel'
 import { SymbolSearch } from './components/SymbolSearch'
 import { DriveChoice } from './components/DriveChoice'
@@ -60,6 +61,7 @@ import { shownNotice, useDriveQuestion } from './hooks/useDriveQuestion'
 import { useEarnings } from './hooks/useEarnings'
 import { useFxBars } from './hooks/useFxBars'
 import { useNews } from './hooks/useNews'
+import { usePanelTabs } from './hooks/usePanelTabs'
 import { useEarningsCalendar } from './hooks/useEarningsCalendar'
 import { useWatchMetrics } from './hooks/useWatchMetrics'
 import { useYahooStatus } from './hooks/useYahooStatus'
@@ -116,8 +118,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [filterDraft, setFilterDraft] = useState<FilterDraft | null>(null)
-  const [companyOpen, setCompanyOpen] = useState(false)
-  const [newsOpen, setNewsOpen] = useState(false)
+  const panels = usePanelTabs()
   const screenshotRef = useRef<(() => void) | null>(null)
   const { saveText } = useSaveFile()
   const { status, history, errorCode, retry } = useHistory(state.symbol)
@@ -150,8 +151,8 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const { fired, dismiss } = useAlerts({ onFired: refresh })
   const askToNotify = useAskToNotify()
   const listImport = useListImport((id, name, items) => dispatch({ type: 'createWatchlistWith', id, name, items }))
-  const profile = useCompanyProfile(state.symbol, companyOpen)
-  const news = useNews(state.symbol, newsOpen)
+  const profile = useCompanyProfile(state.symbol, panels.open === 'company')
+  const news = useNews(state.symbol, panels.open === 'news')
   const symbolEarnings = useEarnings(state.symbol)
   const sortedItems = sortItems(filteredItems, quotes, state.watchlistSort, {
     metrics,
@@ -450,26 +451,35 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
             onlyFlagged={state.onlyFlagged}
             onOnlyFlagged={(on) => dispatch({ type: 'setOnlyFlagged', on })}
           />
-          <PositionPanel
+          <PanelTabs
             symbol={state.symbol}
-            holding={state.holdings[state.symbol]}
-            price={quotes[state.symbol]?.price ?? null}
-            currency={quotes[state.symbol]?.currency}
-            onChange={(holding) => dispatch({ type: 'setHolding', symbol: state.symbol, holding })}
-          />
-          <CompanyPanel
-            symbol={state.symbol}
-            open={companyOpen}
-            profile={profile}
-            nextEarnings={earningsDay(symbolEarnings, workspaceLanguage)}
-            onToggle={() => setCompanyOpen((current) => !current)}
-          />
-          <NewsPanel symbol={state.symbol} open={newsOpen} news={news} now={Date.now()} onToggle={() => setNewsOpen((current) => !current)} />
-          <NotesPanel
-            symbol={state.symbol}
-            text={state.notes[state.symbol] ?? ''}
-            onChange={(text) => dispatch({ type: 'setNote', symbol: state.symbol, text })}
-          />
+            open={panels.open}
+            onToggle={panels.toggle}
+            height={panels.open ? panels.heightOf(panels.open) : undefined}
+            onHeight={(height) => panels.open && panels.setHeight(panels.open, height)}
+            marks={{ position: state.holdings[state.symbol] !== undefined, notes: (state.notes[state.symbol] ?? '').length > 0 }}
+          >
+            {panels.open === 'position' && (
+              <PositionPanel
+                symbol={state.symbol}
+                holding={state.holdings[state.symbol]}
+                price={quotes[state.symbol]?.price ?? null}
+                currency={quotes[state.symbol]?.currency}
+                onChange={(holding) => dispatch({ type: 'setHolding', symbol: state.symbol, holding })}
+              />
+            )}
+            {panels.open === 'company' && (
+              <CompanyPanel symbol={state.symbol} profile={profile} nextEarnings={earningsDay(symbolEarnings, workspaceLanguage)} />
+            )}
+            {panels.open === 'news' && <NewsPanel symbol={state.symbol} news={news} now={Date.now()} />}
+            {panels.open === 'notes' && (
+              <NotesPanel
+                symbol={state.symbol}
+                text={state.notes[state.symbol] ?? ''}
+                onChange={(text) => dispatch({ type: 'setNote', symbol: state.symbol, text })}
+              />
+            )}
+          </PanelTabs>
         </Styles.List>
       )}
       {searchMode && (
