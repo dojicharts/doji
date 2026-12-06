@@ -191,8 +191,8 @@ test('Should ignore an empty or unchanged symbol', () => {
 test('Should change theme, timeframe and indicators', () => {
   const indicators = {
     ...DEFAULT_STATE.indicators,
-    volume: { visible: false },
-    rsi: { visible: true, length: 21, showMa: false },
+    volume: { visible: false, hidden: false },
+    rsi: { visible: true, hidden: false, length: 21, showMa: false },
     sma: [{ id: 'a', length: 20, color: '#FF9800', width: 2 }],
   }
   const out = [

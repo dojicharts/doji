@@ -363,6 +363,7 @@ const addRsiMa = (chart: IChartApi, theme: Theme, paneIndex: number): ISeriesApi
   )
 
 const smaOptions = (config: SmaConfig) => ({
+  visible: config.hidden !== true,
   color: config.color,
   lineWidth: config.width as LineWidth,
   priceLineVisible: false,
@@ -424,6 +425,13 @@ const syncIndicators = (chart: IChartApi, series: SeriesSet, indicators: Omit<In
     series.rsi = null
   }
   if (indicators.macd.visible && !series.macd) series.macd = addMacd(chart, theme, series.rsi ? 2 : 1)
+  // Hiding keeps the series, and the pane of the RSI and the MACD, so that their legend stays where it was.
+  const hide = (hidden: boolean, ...lines: (ISeriesApi<SeriesType> | null | undefined)[]) =>
+    lines.forEach((line) => line?.applyOptions({ visible: !hidden }))
+  hide(indicators.volume.hidden, series.volume, series.volumeMa)
+  hide(indicators.bollinger.hidden, ...(series.bands ? Object.values(series.bands) : []))
+  hide(indicators.rsi.hidden, series.rsi, series.rsiMa)
+  hide(indicators.macd.hidden, ...(series.macd ? Object.values(series.macd) : []))
   if (chart.panes().length === panesBefore) return
   chart.panes().forEach((pane, index) => pane.setStretchFactor(index === 0 ? PRICE_PANE_STRETCH : RSI_PANE_STRETCH))
 }
@@ -452,18 +460,22 @@ export const useChart = ({
   const [hover] = useState<HoverStore>(createHoverStore)
   const symbol = history.info.symbol
   const volumeVisible = indicators.volume.visible
+  const volumeHidden = indicators.volume.hidden
   const rsiVisible = indicators.rsi.visible
+  const rsiHidden = indicators.rsi.hidden
   const rsiMaVisible = indicators.rsi.showMa
   const rsiLength = indicators.rsi.length
   const smaConfigs = indicators.sma
-  const smaKey = smaConfigs.map((item) => `${item.id}:${item.length}:${item.color}:${item.width}`).join('|')
+  const smaKey = smaConfigs.map((item) => `${item.id}:${item.length}:${item.color}:${item.width}:${item.hidden === true}`).join('|')
   const averagesKey = smaConfigs.map((item) => `${item.kind ?? 'sma'}:${item.length}`).join(',')
   const volumeMaVisible = volumeVisible && indicators.volumeMa.visible
   const volumeMaLength = indicators.volumeMa.length
   const bandsVisible = indicators.bollinger.visible
+  const bandsHidden = indicators.bollinger.hidden
   const bandsLength = indicators.bollinger.length
   const bandsMultiplier = indicators.bollinger.multiplier
   const macdVisible = indicators.macd.visible
+  const macdHidden = indicators.macd.hidden
   const macdFast = indicators.macd.fast
   const macdSlow = indicators.macd.slow
   const macdSignal = indicators.macd.signal
@@ -620,7 +632,7 @@ export const useChart = ({
 
     chart.applyOptions(chartOptions(theme, cursorMode, language))
     chart.priceScale('right', 0).applyOptions({
-      scaleMargins: { top: 0.1, bottom: volumeVisible ? 0.25 : 0.1 },
+      scaleMargins: { top: 0.1, bottom: volumeVisible && !volumeHidden ? 0.25 : 0.1 },
       invertScale: invertScale,
     })
     if (scaleRef.current !== scaleMode) {
@@ -631,12 +643,12 @@ export const useChart = ({
       chart,
       series,
       {
-        volume: { visible: volumeVisible },
+        volume: { visible: volumeVisible, hidden: volumeHidden },
         volumeMa: { visible: volumeMaVisible, length: volumeMaLength },
-        rsi: { visible: rsiVisible, length: rsiLength, showMa: rsiMaVisible },
+        rsi: { visible: rsiVisible, hidden: rsiHidden, length: rsiLength, showMa: rsiMaVisible },
         sma: smaConfigs,
-        bollinger: { visible: bandsVisible, length: bandsLength, multiplier: bandsMultiplier },
-        macd: { visible: macdVisible, fast: macdFast, slow: macdSlow, signal: macdSignal },
+        bollinger: { visible: bandsVisible, hidden: bandsHidden, length: bandsLength, multiplier: bandsMultiplier },
+        macd: { visible: macdVisible, hidden: macdHidden, fast: macdFast, slow: macdSlow, signal: macdSignal },
       },
       theme,
     )
@@ -700,16 +712,20 @@ export const useChart = ({
     timeframe,
     theme,
     volumeVisible,
+    volumeHidden,
     rsiVisible,
+    rsiHidden,
     rsiMaVisible,
     rsiLength,
     smaKey,
     volumeMaVisible,
     volumeMaLength,
     bandsVisible,
+    bandsHidden,
     bandsLength,
     bandsMultiplier,
     macdVisible,
+    macdHidden,
     macdFast,
     macdSlow,
     macdSignal,

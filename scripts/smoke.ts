@@ -257,6 +257,8 @@ const at = (box: Box, fx: number, fy: number): [number, number] => [box.x + box.
 
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 
+const inPanel = (name: string) => page.getByRole('dialog', { name: 'Indicators' }).getByRole('button', { name, exact: true })
+
 const panelTab = (name: string) => page.getByRole('tab', { name, exact: true })
 
 const keyboardOn = (name: string) => page.locator('button:focus', { hasText: name }).waitFor({ timeout: 8000 })
@@ -1084,7 +1086,7 @@ await step('los soportes y resistencias se activan, se fijan con un clic y se qu
   await page.mouse.move(700, 10)
   const clean = await canvasRows(strip)
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Support & resistance' }).click()
+  await page.getByRole('switch', { name: 'Support & resistance' }).click()
   await page.keyboard.press('Escape')
   await page.mouse.move(700, 10)
   await page.waitForTimeout(400)
@@ -1104,7 +1106,7 @@ await step('los soportes y resistencias se activan, se fijan con un clic y se qu
   await page.keyboard.press('Delete')
   check((await drawingsOf('AAPL')).length === before, 'el nivel fijado no se borró')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Support & resistance' }).click()
+  await page.getByRole('switch', { name: 'Support & resistance' }).click()
   await page.keyboard.press('Escape')
   await page.mouse.move(700, 10)
   await page.waitForTimeout(400)
@@ -1117,12 +1119,12 @@ await step('el perfil de volumen aparece a la derecha del gráfico y se quita', 
   const side = { x: price.x + price.width * 0.72, y: price.y + 10, width: price.width * 0.2, height: price.height * 0.6 }
   const clean = await regionShot(side)
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Volume profile' }).click()
+  await page.getByRole('switch', { name: 'Volume profile' }).click()
   await page.keyboard.press('Escape')
   check((await savedState()).indicators.volumeProfile.visible, 'el perfil de volumen no se guardó')
   check((await regionShot(side)) !== clean, 'el perfil de volumen no se ve')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Volume profile' }).click()
+  await page.getByRole('switch', { name: 'Volume profile' }).click()
   await page.keyboard.press('Escape')
   check(!(await savedState()).indicators.volumeProfile.visible, 'el perfil de volumen no se quitó')
   check((await regionShot(side)) === clean, 'queda rastro del perfil de volumen')
@@ -1133,12 +1135,12 @@ await step('los patrones de velas se marcan al encenderlos y se quitan al apagar
   await button('Show 5 years').click()
   const clean = await regionShot(price)
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Candle patterns' }).click()
+  await page.getByRole('switch', { name: 'Candle patterns' }).click()
   await page.keyboard.press('Escape')
   check((await savedState()).indicators.patterns.visible, 'los patrones no se guardaron')
   check((await regionShot(price)) !== clean, 'no se marcó ningún patrón en cinco años de velas')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Candle patterns' }).click()
+  await page.getByRole('switch', { name: 'Candle patterns' }).click()
   await page.keyboard.press('Escape')
   check((await regionShot(price)) === clean, 'quedan marcas de patrones al apagarlos')
   await button('Show 1 year').click()
@@ -1149,9 +1151,12 @@ await step('los huecos sin cerrar se sombrean al encenderlos y se quitan al apag
   await button('Show all').click()
   const clean = await regionShot(price)
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Open gaps' }).click()
+  await page.getByRole('switch', { name: 'Open gaps' }).click()
+  await button('Settings of Open gaps').click()
   await page.getByRole('spinbutton', { name: 'Minimum gap %' }).fill('0.5')
   await page.getByRole('spinbutton', { name: 'Minimum gap %' }).press('Enter')
+  // The first Escape goes back to the list, the second closes the panel.
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   const gaps = (await savedState()).indicators.gaps
   check(gaps.visible && gaps.minPercent === 0.5, `los huecos no se guardaron: ${JSON.stringify(gaps)}`)
@@ -1160,7 +1165,7 @@ await step('los huecos sin cerrar se sombrean al encenderlos y se quitan al apag
   const expected = findOpenGaps(history.bars, 0.5).length > 0
   check(((await regionShot(price)) !== clean) === expected, expected ? 'no se sombreó ningún hueco en toda la historia' : 'se sombreó un hueco que no existe')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Open gaps' }).click()
+  await page.getByRole('switch', { name: 'Open gaps' }).click()
   await page.keyboard.press('Escape')
   check((await regionShot(price)) === clean, 'queda sombra de huecos al apagarlos')
   await button('Show 1 year').click()
@@ -1172,12 +1177,12 @@ await step('las divergencias del RSI se dibujan sobre el precio y el RSI al ence
   const cleanPrice = await regionShot(price)
   const cleanRsi = await regionShot(rsi)
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'RSI divergences' }).click()
+  await page.getByRole('switch', { name: 'RSI divergences' }).click()
   await page.keyboard.press('Escape')
   check((await savedState()).indicators.divergences.visible, 'las divergencias no se guardaron')
   check((await regionShot(price)) !== cleanPrice && (await regionShot(rsi)) !== cleanRsi, 'no se dibujó ninguna divergencia en cinco años')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'RSI divergences' }).click()
+  await page.getByRole('switch', { name: 'RSI divergences' }).click()
   await page.keyboard.press('Escape')
   check((await regionShot(price)) === cleanPrice, 'quedan líneas de divergencias al apagarlas')
   await button('Show 1 year').click()
@@ -1202,12 +1207,12 @@ await step('los dividendos se marcan con una D, la leyenda dice su importe y se 
   }
   check(named, 'la leyenda no dijo el importe de ningún dividendo')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Dividend marks' }).click()
+  await page.getByRole('switch', { name: 'Dividend marks' }).click()
   await page.keyboard.press('Escape')
   check(!(await savedState()).indicators.marks.dividends, 'ocultar los dividendos no se guardó')
   check((await regionShot(strip)) !== marked, 'las marcas de dividendos no se quitaron')
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Dividend marks' }).click()
+  await page.getByRole('switch', { name: 'Dividend marks' }).click()
   await page.keyboard.press('Escape')
   check((await savedState()).indicators.marks.dividends, 'volver a enseñar los dividendos no se guardó')
   check((await regionShot(strip)) === marked, 'las marcas de dividendos no volvieron igual')
@@ -1975,9 +1980,9 @@ await step('la vista no salta al cambiar de tema y volver', async () => {
 await step('la vista no salta al quitar y poner el volumen', async () => {
   const before = await timeAxisPixels()
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'Volume', exact: true }).click()
+  await page.getByRole('switch', { name: 'Volume', exact: true }).click()
   await page.waitForTimeout(400)
-  await page.getByRole('checkbox', { name: 'Volume', exact: true }).click()
+  await page.getByRole('switch', { name: 'Volume', exact: true }).click()
   await page.keyboard.press('Escape')
   const after = await timeAxisPixels()
   check(before === after, 'la vista volvió a la última vela')
@@ -2197,7 +2202,7 @@ await step('ordena la lista por cambio, lo invierte, lo recuerda y vuelve al ord
       Number(text.replace('−', '-').replace('%', '')),
     )
   const shownSymbols = async (): Promise<string[]> =>
-    (await page.getByRole('button', { name: /^Remove / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))).map(
+    (await page.locator('aside').getByRole('button', { name: /^Remove / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))).map(
       (label) => label.replace('Remove ', ''),
     )
   const ordered = (values: number[], direction: number): boolean => values.every((value, index) => index === 0 || (value - values[index - 1]) * direction <= 0)
@@ -2261,14 +2266,14 @@ await step('una bandera de color marca la acción en todas sus listas, ordena y 
   check((await savedState()).flags[first] === 'purple', 'la bandera no se guardó')
   check((await button(`Flag ${first}`).getAttribute('title')) === 'Purple flag', 'la fila no enseña su bandera')
   await button(/^Sort by Flag/).click()
-  check((await page.getByRole('button', { name: /^Remove / }).first().getAttribute('aria-label')) === `Remove ${first}`, 'la acción con bandera no subió al ordenar')
+  check((await page.locator('aside').getByRole('button', { name: /^Remove / }).first().getAttribute('aria-label')) === `Remove ${first}`, 'la acción con bandera no subió al ordenar')
   await button(/^Sort by Flag/).click()
   await button(/^Sort by Flag/).click()
   check((await savedState()).watchlistSort === null, 'no volvió al orden propio')
   await button('Columns').click()
   await page.getByRole('checkbox', { name: 'Only flagged symbols' }).click()
   await page.keyboard.press('Escape')
-  check((await page.getByRole('button', { name: /^Remove / }).count()) === 1, 'el filtro no dejó solo la acción con bandera')
+  check((await page.locator('aside').getByRole('button', { name: /^Remove / }).count()) === 1, 'el filtro no dejó solo la acción con bandera')
   check(await row(second).isHidden(), `${second} sigue a la vista sin bandera`)
   await button('Columns').click()
   await page.getByRole('checkbox', { name: 'Only flagged symbols' }).click()
@@ -2323,7 +2328,7 @@ await step('un filtro guardado deja en la lista lo que cumple sus condiciones, e
   await editor.getByRole('radio', { name: 'All watchlists' }).check()
   await editor.getByRole('button', { name: 'Save' }).click()
   await counted(`${total} of ${total}`)
-  check((await page.getByRole('button', { name: /^Remove / }).count()) === 0, 'con todas las listas se puede quitar un símbolo')
+  check((await page.locator('aside').getByRole('button', { name: /^Remove / }).count()) === 0, 'con todas las listas se puede quitar un símbolo')
   await fromFilterMenu('Save as list')
   const listed = await savedState()
   const created = listed.watchlists.find((list) => list.name === 'Prueba RSI')
@@ -2519,10 +2524,10 @@ await step('los rangos rápidos cambian el tramo y ir a una fecha centra el grá
 
 await step('oculta y muestra el RSI', async () => {
   await button('Indicators').click()
-  await page.getByRole('checkbox', { name: 'RSI', exact: true }).click()
+  await page.getByRole('switch', { name: 'RSI', exact: true }).click()
   await page.waitForTimeout(500)
   check((await page.getByText(/^RSI \d+ close$/).count()) === 0, 'la leyenda del RSI sigue visible')
-  await page.getByRole('checkbox', { name: 'RSI', exact: true }).click()
+  await page.getByRole('switch', { name: 'RSI', exact: true }).click()
   await page.getByText(/^RSI \d+ close$/).waitFor({ timeout: 3000 })
   await page.keyboard.press('Escape')
 })
@@ -2540,8 +2545,10 @@ await step('añade dos medias móviles', async () => {
 
 await step('cambia el periodo de una media y quita la otra', async () => {
   await button('Indicators').click()
-  await page.getByRole('spinbutton', { name: 'Length of average 2' }).fill('200')
-  await button('Remove average 1').click()
+  await inPanel('Settings of SMA 50').click()
+  await page.getByRole('spinbutton', { name: 'Length of SMA 50' }).fill('200')
+  await button('Back to the indicators').click()
+  await inPanel('Remove SMA 20').click()
   await page.keyboard.press('Escape')
   const sma = (await savedState()).indicators.sma
   check(sma.length === 1 && sma[0].length === 200, 'no quedó una única media de 200')
@@ -2567,15 +2574,17 @@ await step('muestra logos a círculo completo o con margen según su forma, y no
 })
 
 await step('una media pasa a exponencial y vuelve a simple', async () => {
-  const toggleType = async (): Promise<void> => {
+  const toggleType = async (from: 'SMA' | 'EMA', to: 'SMA' | 'EMA'): Promise<void> => {
     await button('Indicators').click()
-    await button('Type of average 1').click()
+    await inPanel(`Settings of ${from} 200`).click()
+    await page.getByRole('radio', { name: to, exact: true }).click()
+    await button('Back to the indicators').click()
     await page.keyboard.press('Escape')
   }
-  await toggleType()
+  await toggleType('SMA', 'EMA')
   check((await savedState()).indicators.sma[0]?.kind === 'ema', 'la media no pasó a exponencial')
   await page.getByText(/^EMA \d+ close$/).waitFor({ timeout: 3000 })
-  await toggleType()
+  await toggleType('EMA', 'SMA')
   check((await savedState()).indicators.sma[0]?.kind === undefined, 'la media no volvió a simple')
   await page.getByText(/^SMA \d+ close$/).waitFor({ timeout: 3000 })
 })
@@ -2585,7 +2594,13 @@ await step('Bollinger, la media del volumen y el MACD se pintan, conviven con el
   const macdLegend = page.getByText('MACD 12 26 9', { exact: true })
   const toggle = async (names: string[]): Promise<void> => {
     await button('Indicators').click()
-    for (const name of names) await page.getByRole('checkbox', { name, exact: true }).click()
+    for (const name of names) {
+      if (name === 'Volume moving average') {
+        await inPanel('Settings of Volume').click()
+        await page.getByRole('checkbox', { name, exact: true }).click()
+        await button('Back to the indicators').click()
+      } else await page.getByRole('switch', { name, exact: true }).click()
+    }
     await page.keyboard.press('Escape')
     await page.waitForTimeout(500)
   }
@@ -2614,12 +2629,139 @@ await step('Bollinger, la media del volumen y el MACD se pintan, conviven con el
 
 await step('cambia el color y el grosor de una media', async () => {
   await button('Indicators').click()
-  await button('Style of average 1').click()
-  await button('Color #F23645 of average 1').click()
-  await button('Width 3 of average 1').click()
+  await inPanel('Settings of SMA 200').click()
+  await button('Color #F23645 of SMA 200').click()
+  await button('Width 3 of SMA 200').click()
+  await button('Back to the indicators').click()
   await page.keyboard.press('Escape')
   const [sma] = (await savedState()).indicators.sma
   check(sma.color === '#F23645' && sma.width === 3, 'el estilo de la media no se guardó')
+})
+
+await step('el buscador de Indicators encuentra Bollinger y el panel no crece', async () => {
+  await button('Indicators').click()
+  const menu = page.getByRole('dialog', { name: 'Indicators' })
+  const search = page.getByRole('searchbox', { name: 'Search indicators' })
+  check(await search.evaluate((element) => element === document.activeElement), 'el foco no empieza en el buscador')
+  await search.fill('bol')
+  check((await page.getByRole('switch').count()) === 1, 'escribir «bol» no deja solo Bollinger')
+  await page.getByRole('switch', { name: 'Bollinger Bands', exact: true }).waitFor({ timeout: 3000 })
+  await search.fill('')
+  const heightOf = async () => (await menu.boundingBox())?.height ?? 0
+  const before = await heightOf()
+  const names = ['Bollinger Bands', 'Volume profile', 'MACD']
+  for (const name of names) await page.getByRole('switch', { name, exact: true }).click()
+  check(Math.abs((await heightOf()) - before) < 0.5, `el panel de Indicators cambió de alto al activar indicadores: ${before} → ${await heightOf()}`)
+  for (const name of names) await page.getByRole('switch', { name, exact: true }).click()
+  await page.keyboard.press('Escape')
+})
+
+await step('la leyenda oculta, configura y quita un indicador', async () => {
+  const { price: pane } = await panes()
+  const strip = { x: pane.x + pane.width * 0.05, y: pane.y + 20, width: pane.width * 0.3, height: pane.height * 0.6 }
+  await button('Indicators').click()
+  await page.getByRole('switch', { name: 'Bollinger Bands', exact: true }).click()
+  await page.keyboard.press('Escape')
+  const label = page.getByText('BB 20 2', { exact: true })
+  await label.waitFor({ timeout: 3000 })
+  await page.mouse.move(4, 4)
+  await page.waitForTimeout(400)
+  const shown = JSON.stringify(await canvasRows(strip))
+  await label.hover()
+  await button('Hide Bollinger Bands').click()
+  check((await savedState()).indicators.bollinger.hidden, 'ocultar Bollinger desde la leyenda no se guardó')
+  await page.mouse.move(4, 4)
+  await page.waitForTimeout(400)
+  check(JSON.stringify(await canvasRows(strip)) !== shown, 'las bandas siguen en el gráfico tras ocultarlas')
+  check((await page.getByText('BB 20 2', { exact: true }).count()) === 1, 'la fila de Bollinger desapareció al ocultarla')
+  await page.getByText('BB 20 2', { exact: true }).hover()
+  await button('Show Bollinger Bands').click()
+  check(!(await savedState()).indicators.bollinger.hidden, 'mostrar Bollinger desde la leyenda no se guardó')
+  await page.mouse.move(4, 4)
+  await page.waitForTimeout(400)
+  check(JSON.stringify(await canvasRows(strip)) === shown, 'las bandas no volvieron igual')
+  await label.hover()
+  await button('Settings of Bollinger Bands').click()
+  await page.getByRole('spinbutton', { name: 'Bollinger length' }).fill('30')
+  check((await savedState()).indicators.bollinger.length === 30, 'el periodo de Bollinger cambiado desde la leyenda no se guardó')
+  await page.keyboard.press('Escape')
+  check(await button('Settings of Bollinger Bands').evaluate((element) => element === document.activeElement), 'Esc no devolvió el foco al engranaje')
+  await page.getByText('BB 30 2', { exact: true }).hover()
+  await button('Remove Bollinger Bands').click()
+  const bands = (await savedState()).indicators.bollinger
+  check(!bands.visible && !bands.hidden, `quitar Bollinger desde la leyenda no lo apagó: ${JSON.stringify(bands)}`)
+  await button('Indicators').click()
+  await inPanel('Settings of Bollinger Bands').click()
+  await page.getByRole('spinbutton', { name: 'Bollinger length' }).fill('20')
+  await button('Back to the indicators').click()
+  await page.keyboard.press('Escape')
+})
+
+await step('la barra de la línea seleccionada sale junto al dibujo y no tapa la leyenda', async () => {
+  const { price } = await panes()
+  const before = (await drawingsOf('AAPL')).length
+  const rectsOf = async (): Promise<Box[]> =>
+    (await page.locator('[data-legend-row]').evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect()
+        const actions = element.querySelector('[data-legend-actions]')?.getBoundingClientRect()
+        return { x: rect.x, y: rect.y, width: Math.max(rect.right, actions?.right ?? 0) - rect.x, height: rect.height }
+      }),
+    )) as Box[]
+  const inPrice = (await rectsOf()).filter((rect) => rect.y < price.y + price.height / 2)
+  const lowest = inPrice.reduce((first, rect) => (rect.y + rect.height > first.y + first.height ? rect : first))
+  const drawnY = lowest.y + lowest.height + 30
+  const fy = (drawnY - price.y) / price.height
+  await drawLine(price, [(lowest.x + 20 - price.x) / price.width, fy], [(lowest.x + 200 - price.x) / price.width, fy])
+  const bar = page.getByRole('toolbar', { name: 'Selected line' })
+  await bar.waitFor({ timeout: 2000 })
+  await page.waitForTimeout(300)
+  const box = (await bar.boundingBox()) as Box
+  const covers = (await rectsOf()).some((rect) => box.x < rect.x + rect.width && box.x + box.width > rect.x && box.y < rect.y + rect.height && box.y + box.height > rect.y)
+  check(!covers, 'la barra de la línea tapa la leyenda')
+  const gap = Math.max(drawnY - (box.y + box.height), box.y - drawnY, 0)
+  check(gap < 60, `la barra de la línea queda a ${Math.round(gap)} px del dibujo`)
+  await page.keyboard.press('Delete')
+  check((await drawingsOf('AAPL')).length === before, 'la línea de la prueba no se borró')
+})
+
+await step('con dos gráficos, la barra de la línea no tapa ninguna fila de la leyenda ni sus botones', async () => {
+  await button('Indicators').click()
+  for (const name of ['Bollinger Bands', 'MACD']) await page.getByRole('switch', { name, exact: true }).click()
+  await page.keyboard.press('Escape')
+  await button('Two charts').click()
+  await page.getByText(/ · 1W · /).waitFor({ timeout: 10_000 })
+  const first = (await page.locator('.tv-lightweight-charts').nth(0).boundingBox()) as Box
+  const rows = await page.locator('.tv-lightweight-charts').nth(0).locator('tr').all()
+  const price = (await Promise.all(rows.map((row) => row.boundingBox()))).filter((box): box is Box => box !== null).sort((a, b) => b.height - a.height)[0]
+  const rectsOf = async (): Promise<Box[]> =>
+    (await page.locator('[data-legend-row]').evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect()
+        const actions = element.querySelector('[data-legend-actions]')?.getBoundingClientRect()
+        return { x: rect.x, y: rect.y, width: Math.max(rect.right, actions?.right ?? 0) - rect.x, height: rect.height }
+      }),
+    )) as Box[]
+  const inFirst = (await rectsOf()).filter((rect) => rect.x < first.x + first.width && rect.y < price.y + price.height / 2)
+  const lowest = inFirst.reduce((top, rect) => (rect.y + rect.height > top.y + top.height ? rect : top))
+  const drawnY = lowest.y + lowest.height + 30
+  const before = (await drawingsOf('AAPL')).length
+  const fy = (drawnY - price.y) / price.height
+  await drawLine(price, [(lowest.x + 20 - price.x) / price.width, fy], [(lowest.x + 80 - price.x) / price.width, fy])
+  const bar = page.getByRole('toolbar', { name: 'Selected line' })
+  await bar.waitFor({ timeout: 2000 })
+  await page.waitForTimeout(300)
+  const box = (await bar.boundingBox()) as Box
+  const covers = (await rectsOf()).filter((rect) => rect.x < first.x + first.width).some((rect) => box.x < rect.x + rect.width && box.x + box.width > rect.x && box.y < rect.y + rect.height && box.y + box.height > rect.y)
+  check(!covers, 'la barra de la línea tapa una fila de la leyenda o sus botones')
+  const drawn = { left: lowest.x + 20, right: lowest.x + 80 }
+  check(!(box.x < drawn.right && box.x + box.width > drawn.left && box.y < drawnY + 2 && box.y + box.height > drawnY - 2), 'la barra de la línea tapa el dibujo')
+  await page.keyboard.press('Delete')
+  check((await drawingsOf('AAPL')).length === before, 'la línea de la prueba no se borró')
+  await button('Two charts').click()
+  await button('Indicators').click()
+  for (const name of ['Bollinger Bands', 'MACD']) await page.getByRole('switch', { name, exact: true }).click()
+  await page.keyboard.press('Escape')
 })
 
 await step('cambia el tipo de gráfico, la escala y el cursor', async () => {
@@ -2698,10 +2840,15 @@ await step('los menús de la barra se usan con el teclado y no cambian de ancho'
   }
   await button('Indicators').click()
   const menu = page.getByRole('dialog', { name: 'Indicators' })
-  const width = async () => (await menu.boundingBox())?.width ?? 0
-  const closed = await width()
-  await button('Style of average 1').click()
-  check(Math.abs((await width()) - closed) < 0.5, `Indicators cambia de ancho al abrir la paleta: ${closed} → ${await width()}`)
+  const size = async () => (await menu.boundingBox()) ?? { width: 0, height: 0 }
+  const closed = await size()
+  await inPanel('Settings of SMA 200').click()
+  const opened = await size()
+  check(
+    Math.abs(opened.width - closed.width) < 0.5 && Math.abs(opened.height - closed.height) < 0.5,
+    `Indicators cambia de tamaño al abrir los ajustes: ${closed.width}×${closed.height} → ${opened.width}×${opened.height}`,
+  )
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
 })
 

@@ -213,7 +213,7 @@ export type DrawingKind = 'trend' | 'hline' | 'channel' | 'rect' | 'position' | 
 
 export type LineLook = Pick<DrawingBase, 'color' | 'width' | 'lineStyle' | 'opacity'> & { hidePrice?: true }
 
-export type SmaConfig = { id: string; length: number; color: string; width: number; kind?: 'ema' }
+export type SmaConfig = { id: string; length: number; color: string; width: number; kind?: 'ema'; hidden?: true }
 
 export type PatternKind = 'doji' | 'hammer' | 'shootingStar' | 'bullishEngulfing' | 'bearishEngulfing'
 
@@ -222,12 +222,12 @@ export type IndicatorAlertKind = 'rsi' | 'average' | 'move'
 export type IndicatorAlert = { id: string; kind: IndicatorAlertKind; value: number; averageId?: string; armed: boolean }
 
 export type Indicators = {
-  volume: { visible: boolean }
+  volume: { visible: boolean; hidden: boolean }
   volumeMa: { visible: boolean; length: number }
-  rsi: { visible: boolean; length: number; showMa: boolean }
+  rsi: { visible: boolean; hidden: boolean; length: number; showMa: boolean }
   sma: SmaConfig[]
-  bollinger: { visible: boolean; length: number; multiplier: number }
-  macd: { visible: boolean; fast: number; slow: number; signal: number }
+  bollinger: { visible: boolean; hidden: boolean; length: number; multiplier: number }
+  macd: { visible: boolean; hidden: boolean; fast: number; slow: number; signal: number }
   volumeProfile: { visible: boolean; rows: number }
   levels: { visible: boolean; perSide: number }
   marks: { earnings: boolean; dividends: boolean }
@@ -307,12 +307,12 @@ export const DEFAULT_STATE: AppState = {
   ],
   activeWatchlistId: 'default',
   indicators: {
-    volume: { visible: true },
+    volume: { visible: true, hidden: false },
     volumeMa: { visible: false, length: 20 },
-    rsi: { visible: true, length: 14, showMa: true },
+    rsi: { visible: true, hidden: false, length: 14, showMa: true },
     sma: [],
-    bollinger: { visible: false, length: 20, multiplier: 2 },
-    macd: { visible: false, fast: 12, slow: 26, signal: 9 },
+    bollinger: { visible: false, hidden: false, length: 20, multiplier: 2 },
+    macd: { visible: false, hidden: false, fast: 12, slow: 26, signal: 9 },
     volumeProfile: { visible: false, rows: 24 },
     levels: { visible: false, perSide: 3 },
     marks: { earnings: true, dividends: true },

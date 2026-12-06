@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from 'react'
 import { LINE_TEXT_MAX_LENGTH, MIN_LINE_OPACITY } from '../../shared/limits'
 import { type Alertable, canAlert, isTrend } from '../../shared/drawings'
 import type { Drawing, LineStyle, Position, TrendLine } from '../../shared/types'
@@ -11,6 +11,11 @@ type LineToolbarProps = {
   onChange: (line: Drawing) => void
   onDelete: () => void
   onArm?: () => void
+  // Where the bar stands, set by the chart; while that is not known (null) the bar is not seen. Its panels open upwards from the
+  // lower half of the chart.
+  spot?: { left: number; top: number } | null
+  up?: boolean
+  toolbarRef?: Ref<HTMLDivElement>
 }
 
 const WIDTHS = [1, 2, 3, 4]
@@ -223,25 +228,29 @@ const TrashIcon = () => (
   </svg>
 )
 
-const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawing) => void }) => {
+const StylePanel = ({ line, onChange, up }: { line: Drawing; onChange: (line: Drawing) => void; up: boolean }) => {
   const t = useT()
   const stroke = line.lineStyle ?? 'solid'
   const opacity = Math.round((line.opacity ?? 1) * FULL)
 
   return (
-    <Styles.StylePanel role="group" aria-label={t('lineToolbar.styleGroup')}>
+    <Styles.StylePanel $up={up} role="group" aria-label={t('lineToolbar.styleGroup')}>
       <Styles.StyleRow>
-        {WIDTHS.map((width) => (
-          <Styles.ToolbarButton
-            key={width}
-            type="button"
-            aria-label={t('lineToolbar.width', { width })}
-            aria-pressed={line.width === width}
-            onClick={() => onChange({ ...line, width })}
-          >
-            <Styles.WidthSample $width={width} />
-          </Styles.ToolbarButton>
-        ))}
+        {WIDTHS.map((width) => {
+          const label = t('lineToolbar.width', { width })
+          return (
+            <Styles.ToolbarButton
+              key={width}
+              type="button"
+              title={label}
+              aria-label={label}
+              aria-pressed={line.width === width}
+              onClick={() => onChange({ ...line, width })}
+            >
+              <Styles.WidthSample $width={width} />
+            </Styles.ToolbarButton>
+          )
+        })}
       </Styles.StyleRow>
       <Styles.StyleRow>
         {STROKES.map(({ style, dash }) => {
@@ -290,13 +299,18 @@ const StylePanel = ({ line, onChange }: { line: Drawing; onChange: (line: Drawin
   )
 }
 
-export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProps) => {
+export const LineToolbar = ({ line, onChange, onDelete, onArm, spot, up = false, toolbarRef }: LineToolbarProps) => {
   const t = useT()
   const [panel, setPanel] = useState<'color' | 'style' | null>(null)
   const dash = STROKES.find(({ style }) => style === (line.lineStyle ?? 'solid'))?.dash
 
   return (
-    <Styles.Toolbar role="toolbar" aria-label={t('lineToolbar.selected')}>
+    <Styles.Toolbar
+      ref={toolbarRef}
+      role="toolbar"
+      aria-label={t('lineToolbar.selected')}
+      style={spot ? { left: spot.left, top: spot.top } : spot === null ? { visibility: 'hidden' } : undefined}
+    >
       <Styles.StyleAnchor>
         <Styles.ColorButton
           type="button"
@@ -307,7 +321,7 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
           onClick={() => setPanel((open) => (open === 'color' ? null : 'color'))}
         />
         {panel === 'color' && (
-          <Styles.StylePanel $start role="group" aria-label={t('lineToolbar.colorButton')}>
+          <Styles.StylePanel $start $up={up} role="group" aria-label={t('lineToolbar.colorButton')}>
             <ColorPalette
               value={line.color}
               onPick={(color) => onChange({ ...line, color })}
@@ -328,7 +342,7 @@ export const LineToolbar = ({ line, onChange, onDelete, onArm }: LineToolbarProp
         >
           <StrokeIcon dash={dash} />
         </Styles.ToolbarButton>
-        {panel === 'style' && <StylePanel line={line} onChange={onChange} />}
+        {panel === 'style' && <StylePanel line={line} onChange={onChange} up={up} />}
       </Styles.StyleAnchor>
       <Styles.ToolbarDivider />
       {takesText(line) && <LineTextField key={line.id} line={line} onChange={onChange} />}

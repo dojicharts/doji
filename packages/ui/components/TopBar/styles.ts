@@ -226,13 +226,20 @@ export const Menu = styled.div<{ $right?: boolean; $width?: number }>`
   box-shadow: 0 2px 8px ${(props) => props.theme.ui.shadow};
 `
 
-export const MenuRow = styled.label<{ $indented?: boolean }>`
+// The menu of the indicators keeps one height whatever is switched on: its list scrolls inside.
+export const IndicatorsMenu = styled(Menu)`
+  height: min(520px, calc(100vh - 56px));
+  overflow: hidden;
+  padding: ${SPACE.sm}px ${SPACE.xs}px;
+`
+
+export const MenuRow = styled.label`
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: ${SPACE.sm}px;
   height: 30px;
-  padding: 0 ${SPACE.sm}px 0 ${(props) => (props.$indented ? SPACE.xl + SPACE.xs : SPACE.sm)}px;
+  padding: 0 ${SPACE.sm}px;
   border-radius: ${RADIUS.sm}px;
   cursor: pointer;
 
@@ -257,15 +264,6 @@ export const NumberInput = styled.input`
   background: ${(props) => props.theme.ui.bg};
   border: 1px solid ${(props) => props.theme.ui.border};
   border-radius: ${RADIUS.sm}px;
-`
-
-export const MenuItem = styled.div<{ $indented?: boolean }>`
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: ${SPACE.sm}px;
-  height: 30px;
-  padding: 0 ${SPACE.sm}px 0 ${(props) => (props.$indented ? SPACE.xl + SPACE.xs : SPACE.sm)}px;
 `
 
 export const ChoiceOption = styled.button`
@@ -316,94 +314,6 @@ export const MenuSection = styled.div<{ $first?: boolean }>`
   border-top: ${(props) => (props.$first ? 'none' : `1px solid ${props.theme.ui.border}`)};
   color: ${(props) => props.theme.ui.textMuted};
   ${font('caption')}
-`
-
-export const ColorDot = styled.button<{ $color: string }>`
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: ${(props) => props.$color};
-`
-
-export const SmallButton = styled.button`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: ${RADIUS.sm}px;
-  color: ${(props) => props.theme.ui.textMuted};
-  ${font('label')}
-  line-height: 1;
-
-  &:hover {
-    background: ${(props) => props.theme.ui.hover};
-    color: ${(props) => props.theme.ui.text};
-  }
-`
-
-export const AddButton = styled.button`
-  height: 30px;
-  margin-top: ${SPACE.half}px;
-  padding: 0 ${SPACE.sm}px;
-  border-radius: ${RADIUS.sm}px;
-  color: ${(props) => props.theme.ui.accent};
-  text-align: left;
-
-  &:hover {
-    background: ${(props) => props.theme.ui.hover};
-  }
-
-  &:disabled {
-    color: ${(props) => props.theme.ui.textMuted};
-    cursor: default;
-  }
-`
-
-export const SmaBlock = styled.div`
-  display: flex;
-  flex-direction: column;
-`
-
-export const StylePanel = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${SPACE.sm}px;
-  margin: ${SPACE.half}px ${SPACE.sm}px ${SPACE.xs}px;
-  padding: ${SPACE.sm}px;
-  background: ${(props) => props.theme.ui.bg};
-  border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: ${RADIUS.md}px;
-`
-
-export const Widths = styled.div`
-  display: flex;
-  gap: ${SPACE.xs}px;
-`
-
-export const WidthButton = styled.button`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 24px;
-  border-radius: ${RADIUS.sm}px;
-
-  &:hover {
-    background: ${(props) => props.theme.ui.hover};
-  }
-
-  &[aria-pressed='true'] {
-    background: ${(props) => props.theme.ui.hover};
-    color: ${(props) => props.theme.ui.accent};
-  }
-`
-
-export const WidthSample = styled.div<{ $width: number }>`
-  width: 20px;
-  height: ${(props) => props.$width}px;
-  border-radius: 2px;
-  background: currentColor;
 `
 
 export const MenuAction = styled.button`
@@ -479,22 +389,6 @@ export const TextButton = styled.button<{ $danger?: boolean }>`
   &[aria-disabled='true'] {
     opacity: 0.5;
     cursor: default;
-  }
-`
-
-export const TypeButton = styled.button`
-  flex: 1;
-  height: 24px;
-  padding: 0 ${SPACE.xs}px;
-  border: 1px solid ${(props) => props.theme.ui.border};
-  border-radius: ${RADIUS.sm}px;
-  color: ${(props) => props.theme.ui.textMuted};
-  ${font('caption')}
-  text-align: center;
-
-  &:hover {
-    background: ${(props) => props.theme.ui.hover};
-    color: ${(props) => props.theme.ui.text};
   }
 `
 

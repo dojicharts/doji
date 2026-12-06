@@ -310,6 +310,7 @@ const toSma = (raw: unknown): SmaConfig | null => {
     color: color !== null && HEX_COLOR.test(color) ? color : PALETTE[0],
     width: width !== null && Number.isInteger(width) && width >= SMA_MIN_WIDTH && width <= SMA_MAX_WIDTH ? width : SMA_MIN_WIDTH,
     ...(item.kind === 'ema' ? { kind: 'ema' as const } : {}),
+    ...(item.hidden === true ? { hidden: true as const } : {}),
   }
 }
 
@@ -342,24 +343,27 @@ const toIndicators = (raw: unknown): Indicators => {
   const gapMinimum = asFinite(gaps.minPercent)
   const defaults = DEFAULT_STATE.indicators
   return {
-    volume: { visible: asBoolean(volume.visible, defaults.volume.visible) },
+    volume: { visible: asBoolean(volume.visible, defaults.volume.visible), hidden: asBoolean(volume.hidden, false) },
     volumeMa: {
       visible: asBoolean(volumeMa.visible, defaults.volumeMa.visible),
       length: toLength(volumeMa.length, defaults.volumeMa.length),
     },
     rsi: {
       visible: asBoolean(rsi.visible, DEFAULT_STATE.indicators.rsi.visible),
+      hidden: asBoolean(rsi.hidden, false),
       length: toRsiLength(rsi.length),
       showMa: asBoolean(rsi.showMa, DEFAULT_STATE.indicators.rsi.showMa),
     },
     sma: Array.isArray(indicators.sma) ? indicators.sma.map(toSma).filter(notNull).slice(0, MAX_SMAS) : [],
     bollinger: {
       visible: asBoolean(bollinger.visible, defaults.bollinger.visible),
+      hidden: asBoolean(bollinger.hidden, false),
       length: toLength(bollinger.length, defaults.bollinger.length),
       multiplier: toMultiplier(bollinger.multiplier, defaults.bollinger.multiplier),
     },
     macd: {
       visible: asBoolean(macd.visible, defaults.macd.visible),
+      hidden: asBoolean(macd.hidden, false),
       fast: toLength(macd.fast, defaults.macd.fast),
       slow: toLength(macd.slow, defaults.macd.slow),
       signal: toLength(macd.signal, defaults.macd.signal),

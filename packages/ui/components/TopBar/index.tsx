@@ -1,23 +1,18 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { MAX_SMAS, SMA_MAX_LENGTH, SMA_MIN_LENGTH } from '../../../shared/limits'
 import type { LanguageChoice } from '../../../shared/i18n/languages'
 import type { MessageKey } from '../../../shared/i18n/translate'
 import { displaySymbol } from '../../../shared/symbols'
-import type { AppState, ChartSettings, ChartType, Indicators, SmaConfig, ThemeName, Timeframe } from '../../../shared/types'
+import type { AppState, ChartSettings, ChartType, Indicators, ThemeName, Timeframe } from '../../../shared/types'
 import type { ConfigSummary } from '../../domain/configFile'
 import { type DriveNews, driveLook } from '../../domain/driveLook'
-import { newId } from '../../domain/newId'
-import { SMA_WIDTHS, addSma } from '../../domain/smaConfig'
 import { useT } from '../../i18n/LanguageContext'
 import type { GoogleStatus } from '../../api/client'
 import { SPACE, THEME_OPTIONS, themes } from '../../theme/tokens'
-import { ColorPalette } from '../ColorPalette'
+import { IndicatorsPanel } from '../IndicatorsPanel'
 import { Logo } from '../Logo'
 import { SettingsDialog } from '../SettingsDialog'
 import { AccountControl } from './AccountControl'
 import { GooglePanel } from './GooglePanel'
-import { StudiesPanel } from './StudiesPanel'
-import { NumberField } from './NumberField'
 import { ChartMenu } from './ChartMenu'
 import { ChoiceMenu } from './ChoiceMenu'
 import { AreaIcon, BarsIcon, BaselineIcon, CandlesIcon, CaretIcon, LineIcon } from './chartIcons'
@@ -64,14 +59,7 @@ type TopBarProps = {
   onSplit: () => void
 }
 
-const toggleKind = (item: SmaConfig): SmaConfig => {
-  const { kind, ...simple } = item
-  return kind === 'ema' ? simple : { ...simple, kind: 'ema' }
-}
-
 const TIMEFRAMES: Timeframe[] = ['D', 'W', 'M']
-const RSI_MIN_LENGTH = 2
-const RSI_MAX_LENGTH = 100
 
 const CHART_TYPES: [ChartType, MessageKey, () => ReactNode][] = [
   ['candles', 'topBar.type.candles', CandlesIcon],
@@ -185,7 +173,6 @@ export const TopBar = ({
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settingsRef = useRef<HTMLButtonElement>(null)
-  const [styleOpenId, setStyleOpenId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const themeRef = useRef<HTMLDivElement>(null)
   const alertsRef = useRef<HTMLDivElement>(null)
@@ -307,18 +294,6 @@ export const TopBar = ({
     onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => moveInMenu(event, event.currentTarget),
   })
 
-  const setRsi = (patch: Partial<Indicators['rsi']>) => onIndicators({ ...indicators, rsi: { ...indicators.rsi, ...patch } })
-
-  const setSma = (sma: SmaConfig[]) => onIndicators({ ...indicators, sma })
-
-  const patchSma = (id: string, patch: Partial<SmaConfig>) =>
-    setSma(indicators.sma.map((item) => (item.id === id ? { ...item, ...patch } : item)))
-
-  const handleAddSma = () => {
-    const next = addSma(indicators.sma, newId)
-    if (next !== indicators.sma) setSma(next)
-  }
-
   const hideFromMenu = (on: boolean) => {
     setOpenMenu(null)
     onAccountHidden?.(on)
@@ -404,135 +379,9 @@ export const TopBar = ({
             </Styles.Caret>
           </Styles.Button>
           {openMenu === 'indicators' && (
-            <Styles.Menu {...panelProps(t('topBar.indicators'))}>
-              <Styles.MenuRow>
-                <input
-                  type="checkbox"
-                  checked={indicators.volume.visible}
-                  onChange={(event) => onIndicators({ ...indicators, volume: { visible: event.target.checked } })}
-                />
-                <Styles.RowLabel>{t('topBar.volume')}</Styles.RowLabel>
-              </Styles.MenuRow>
-              {indicators.volume.visible && (
-                <Styles.MenuRow $indented>
-                  <input
-                    type="checkbox"
-                    checked={indicators.volumeMa.visible}
-                    onChange={(event) =>
-                      onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, visible: event.target.checked } })
-                    }
-                  />
-                  <Styles.RowLabel>{t('topBar.volumeMa')}</Styles.RowLabel>
-                </Styles.MenuRow>
-              )}
-              {indicators.volume.visible && indicators.volumeMa.visible && (
-                <Styles.MenuItem $indented>
-                  <Styles.RowLabel>{t('topBar.length')}</Styles.RowLabel>
-                  <NumberField
-                    label={t('topBar.volumeMaLength')}
-                    value={indicators.volumeMa.length}
-                    min={SMA_MIN_LENGTH}
-                    max={SMA_MAX_LENGTH}
-                    onChange={(length) => onIndicators({ ...indicators, volumeMa: { ...indicators.volumeMa, length } })}
-                  />
-                </Styles.MenuItem>
-              )}
-              <Styles.MenuRow>
-                <input
-                  type="checkbox"
-                  checked={indicators.rsi.visible}
-                  onChange={(event) => setRsi({ visible: event.target.checked })}
-                />
-                <Styles.RowLabel>RSI</Styles.RowLabel>
-              </Styles.MenuRow>
-              {indicators.rsi.visible && (
-                <>
-                  <Styles.MenuItem $indented>
-                    <Styles.RowLabel>{t('topBar.length')}</Styles.RowLabel>
-                    <NumberField
-                      label={t('topBar.length')}
-                      value={indicators.rsi.length}
-                      min={RSI_MIN_LENGTH}
-                      max={RSI_MAX_LENGTH}
-                      onChange={(length) => setRsi({ length })}
-                    />
-                  </Styles.MenuItem>
-                  <Styles.MenuRow $indented>
-                    <input
-                      type="checkbox"
-                      checked={indicators.rsi.showMa}
-                      onChange={(event) => setRsi({ showMa: event.target.checked })}
-                    />
-                    <Styles.RowLabel>{t('topBar.rsiMa')}</Styles.RowLabel>
-                  </Styles.MenuRow>
-                </>
-              )}
-              <Styles.MenuSection>{t('topBar.movingAverages')}</Styles.MenuSection>
-              {indicators.sma.map((item, index) => (
-                <Styles.SmaBlock key={item.id}>
-                <Styles.MenuItem>
-                  <Styles.ColorDot
-                    type="button"
-                    title={t('topBar.sma.style.title')}
-                    aria-label={t('topBar.sma.style.label', { number: index + 1 })}
-                    aria-expanded={styleOpenId === item.id}
-                    $color={item.color}
-                    onClick={() => setStyleOpenId((current) => (current === item.id ? null : item.id))}
-                  />
-                  <Styles.TypeButton
-                    type="button"
-                    title={t('topBar.sma.type.title')}
-                    aria-label={t('topBar.sma.type.label', { number: index + 1 })}
-                    onClick={() => setSma(indicators.sma.map((other) => (other.id === item.id ? toggleKind(other) : other)))}
-                  >
-                    {item.kind === 'ema' ? 'EMA' : 'SMA'}
-                  </Styles.TypeButton>
-                  <NumberField
-                    label={t('topBar.sma.length', { number: index + 1 })}
-                    value={item.length}
-                    min={SMA_MIN_LENGTH}
-                    max={SMA_MAX_LENGTH}
-                    onChange={(length) => patchSma(item.id, { length })}
-                  />
-                  <Styles.SmallButton
-                    type="button"
-                    title={t('topBar.sma.remove.title')}
-                    aria-label={t('topBar.sma.remove.label', { number: index + 1 })}
-                    onClick={() => setSma(indicators.sma.filter((other) => other.id !== item.id))}
-                  >
-                    ×
-                  </Styles.SmallButton>
-                </Styles.MenuItem>
-                {styleOpenId === item.id && (
-                  <Styles.StylePanel>
-                    <ColorPalette
-                      value={item.color}
-                      onPick={(color) => patchSma(item.id, { color })}
-                      nameOf={(color) => t('topBar.sma.color', { color, number: index + 1 })}
-                      otherLabel={t('topBar.sma.otherColor.label', { number: index + 1 })}
-                    />
-                    <Styles.Widths>
-                      {SMA_WIDTHS.map((width) => (
-                        <Styles.WidthButton
-                          key={width}
-                          type="button"
-                          aria-label={t('topBar.sma.width', { width, number: index + 1 })}
-                          aria-pressed={item.width === width}
-                          onClick={() => patchSma(item.id, { width })}
-                        >
-                          <Styles.WidthSample $width={width} />
-                        </Styles.WidthButton>
-                      ))}
-                    </Styles.Widths>
-                  </Styles.StylePanel>
-                )}
-                </Styles.SmaBlock>
-              ))}
-              <Styles.AddButton type="button" disabled={indicators.sma.length >= MAX_SMAS} onClick={handleAddSma}>
-                {t('topBar.sma.add')}
-              </Styles.AddButton>
-              <StudiesPanel indicators={indicators} onIndicators={onIndicators} />
-            </Styles.Menu>
+            <Styles.IndicatorsMenu {...panelProps(t('topBar.indicators'))}>
+              <IndicatorsPanel indicators={indicators} onIndicators={onIndicators} />
+            </Styles.IndicatorsMenu>
           )}
         </Styles.MenuAnchor>
         <Styles.MenuAnchor>

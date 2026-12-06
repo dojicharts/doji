@@ -1,4 +1,5 @@
 import styled from 'styled-components'
+import { withAlpha } from '../theme/alpha'
 import { RADIUS, SPACE, font } from '../theme/tokens'
 
 export const RANGE_BAR_HEIGHT = 28
@@ -25,12 +26,15 @@ export const Canvas = styled.div`
   }
 `
 
-export const Legend = styled.div<{ $top: number }>`
+// The box of a legend holds the rows and lets the pointer through. Each row lies on a translucent layer of the colour of
+// the chart, so that the candles under the words do not strike through them while the rest of the chart stays in sight.
+export const Legend = styled.div<{ $top: number; $raised?: boolean }>`
   position: absolute;
   top: ${(props) => props.$top}px;
-  left: ${SPACE.md}px;
-  max-width: calc(100% - 190px);
-  z-index: 3;
+  left: ${SPACE.md - SPACE.sm}px;
+  width: fit-content;
+  max-width: calc(100% - 190px + ${2 * SPACE.sm}px);
+  z-index: ${(props) => (props.$raised ? 5 : 3)};
   display: flex;
   flex-direction: column;
   gap: ${SPACE.half}px;
@@ -45,6 +49,11 @@ export const LegendRow = styled.div`
   flex-wrap: wrap;
   align-items: center;
   gap: ${SPACE.xs}px ${SPACE.sm}px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 ${SPACE.sm}px;
+  border-radius: ${RADIUS.md}px;
+  background: ${(props) => withAlpha(props.theme.chart.bg, 0.85)};
 `
 
 export const LegendTitle = styled.div`
@@ -61,7 +70,9 @@ export const LegendEarnings = styled.span`
 `
 
 export const LegendLabel = styled.div`
+  flex-shrink: 0;
   color: ${(props) => props.theme.ui.textMuted};
+  white-space: nowrap;
 `
 
 export const LegendValue = styled.div<{ $color: string }>`
@@ -72,6 +83,103 @@ export const LegendValue = styled.div<{ $color: string }>`
 export const LegendPair = styled.div`
   display: flex;
   gap: ${SPACE.xs}px;
+  white-space: nowrap;
+`
+
+export const LegendValues = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 ${SPACE.sm}px;
+  min-width: 0;
+`
+
+// The row of an indicator: its name and its values. What can be done with it stands out of the row, after its end.
+export const LegendItem = styled(LegendRow)<{ $hidden?: boolean }>`
+  position: relative;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  pointer-events: auto;
+
+  & > ${LegendLabel}, & > ${LegendValues} {
+    opacity: ${(props) => (props.$hidden ? 0.5 : 1)};
+  }
+`
+
+export const LegendActions = styled.div<{ $hidden?: boolean }>`
+  position: absolute;
+  top: 0;
+  left: 100%;
+  display: flex;
+  gap: ${SPACE.half}px;
+  padding-left: ${SPACE.xs}px;
+  border-radius: ${RADIUS.md}px;
+  background: ${(props) => withAlpha(props.theme.chart.bg, 0.85)};
+  background-clip: content-box;
+  opacity: ${(props) => (props.$hidden ? 1 : 0)};
+  pointer-events: ${(props) => (props.$hidden ? 'auto' : 'none')};
+  transition: opacity 120ms;
+
+  ${LegendItem}:hover &,
+  ${LegendItem}:has(:focus-visible) & {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (hover: none) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+`
+
+export const LegendAction = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: ${RADIUS.sm}px;
+  color: ${(props) => props.theme.ui.textMuted};
+
+  &:hover {
+    background: ${(props) => props.theme.ui.hover};
+    color: ${(props) => props.theme.ui.text};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${(props) => props.theme.ui.accent};
+  }
+`
+
+export const LegendPopover = styled.div<{ $up?: boolean }>`
+  position: absolute;
+  ${(props) => (props.$up ? `bottom: calc(100% + ${SPACE.xs}px);` : `top: calc(100% + ${SPACE.xs}px);`)}
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: ${SPACE.xs}px;
+  width: 264px;
+  max-width: calc(100vw - ${SPACE.lg}px);
+  padding: ${SPACE.sm}px ${SPACE.xs}px;
+  background: ${(props) => props.theme.ui.popup};
+  border: 1px solid ${(props) => props.theme.ui.border};
+  border-radius: ${RADIUS.md}px;
+  box-shadow: 0 2px 8px ${(props) => props.theme.ui.shadow};
+  pointer-events: auto;
+`
+
+export const LegendPopoverBody = styled.div`
+  display: contents;
+`
+
+export const LegendPopoverHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 ${SPACE.xs}px 0 ${SPACE.sm}px;
+  ${font('label')}
+  font-weight: 600;
 `
 
 export const Notice = styled.div`
@@ -105,17 +213,15 @@ export const AutoFit = styled.button`
   }
 `
 
+// Where it goes is set by the chart, from where the drawing is: it is never in the way of the legend.
 export const Toolbar = styled.div`
   position: absolute;
-  top: 56px;
-  left: 50%;
   z-index: 4;
   display: flex;
   align-items: center;
   gap: ${SPACE.xs}px;
   height: 38px;
   padding: 0 ${SPACE.sm}px;
-  transform: translateX(-50%);
   background: ${(props) => props.theme.ui.popup};
   border: 1px solid ${(props) => props.theme.ui.border};
   border-radius: ${RADIUS.md}px;
@@ -154,9 +260,9 @@ export const StyleAnchor = styled.div`
   position: relative;
 `
 
-export const StylePanel = styled.div<{ $start?: boolean }>`
+export const StylePanel = styled.div<{ $start?: boolean; $up?: boolean }>`
   position: absolute;
-  top: calc(100% + 8px);
+  ${(props) => (props.$up ? 'bottom' : 'top')}: calc(100% + 8px);
   left: ${(props) => (props.$start ? '0' : '50%')};
   z-index: 5;
   display: flex;

@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render } from '@testing-library/react'
 import { ThemeProvider } from 'styled-components'
 import { expect, test } from 'vitest'
 import { type Bar, DEFAULT_STATE } from '../../shared/types'
@@ -126,4 +126,34 @@ test('Should name the earnings per share of the report on the hovered bar', () =
   expect(text()).not.toContain('EPS')
   act(() => hover.set(1))
   expect(text()).toContain('EPS 2.00 vs 1.60 est. (+25.00%)')
+})
+
+test('Should keep the bar it showed while the pointer is on a row of the legend, and follow the chart again when it leaves', () => {
+  const { hover } = setup([101.11, 102.22, 103.33])
+  act(() => hover.set(0))
+  const row = document.querySelector('[data-legend-row]') as Element
+  fireEvent.pointerOver(row)
+  act(() => hover.set(null))
+  expect(text()).toContain('C101.11')
+  fireEvent.pointerOut(row)
+  expect(text()).toContain('C103.33')
+})
+
+test('Should go back to the bar under the pointer when the pointer returns to the chart', () => {
+  const { hover } = setup([101.11, 102.22, 103.33])
+  act(() => hover.set(0))
+  fireEvent.pointerOver(document.querySelector('[data-legend-row]') as Element)
+  act(() => hover.set(null))
+  act(() => hover.set(1))
+  expect(text()).toContain('C102.22')
+})
+
+test('Should not hold the bar when the pointer moves between two parts of the same row', () => {
+  const { hover } = setup([101.11, 102.22, 103.33])
+  act(() => hover.set(0))
+  const row = document.querySelector('[data-legend-row]') as Element
+  fireEvent.pointerOver(row)
+  fireEvent.pointerOut(row, { relatedTarget: row.firstElementChild })
+  act(() => hover.set(null))
+  expect(text()).toContain('C101.11')
 })

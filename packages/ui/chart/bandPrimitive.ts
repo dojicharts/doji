@@ -13,6 +13,8 @@ export const createBandPrimitive = (top: number, bottom: number, color: string):
   const renderer: IPrimitivePaneRenderer = {
     draw: () => undefined,
     drawBackground: (target) => {
+      // The band goes with its series when that one is hidden.
+      if (series?.options().visible === false) return
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
         const yTop = series?.priceToCoordinate(top) ?? null
         const yBottom = series?.priceToCoordinate(bottom) ?? null

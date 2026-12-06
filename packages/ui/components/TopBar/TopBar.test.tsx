@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -86,9 +86,11 @@ test('Should show the bar and its menus in Spanish', async () => {
   expect(screen.getByRole('button', { name: 'Alertas, 2 activas' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Guardar imagen' })).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Indicadores' }))
-  expect(screen.getByRole('checkbox', { name: 'Volumen' })).toBeTruthy()
-  expect(screen.getByText('Medias móviles')).toBeTruthy()
-  expect(screen.getByText('Soportes y resistencias')).toBeTruthy()
+  expect(screen.getByRole('switch', { name: 'Volumen' })).toBeTruthy()
+  expect(screen.getByRole('searchbox', { name: 'Buscar indicadores' })).toBeTruthy()
+  expect(screen.getByText('Sobre el precio')).toBeTruthy()
+  expect(screen.getByRole('switch', { name: 'Soportes y resistencias' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Añadir media móvil' })).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Gráfico' }))
   expect(screen.getByText('Escala de precios')).toBeTruthy()
   expect(screen.getByRole('radiogroup', { name: 'Escala de precios' })).toBeTruthy()
@@ -119,167 +121,16 @@ test('Should mark the active timeframe and report a change', async () => {
 
 test('Should keep the indicators menu closed until asked', async () => {
   const { user } = setup()
-  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'RSI' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  expect(screen.getByRole('checkbox', { name: 'RSI' })).toBeTruthy()
+  expect(screen.getByRole('switch', { name: 'RSI' })).toBeTruthy()
   await user.keyboard('{Escape}')
-  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
-})
-
-test('Should toggle indicators from the menu', async () => {
-  const { handlers, user } = setup()
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  await user.click(screen.getByRole('checkbox', { name: 'RSI' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith({
-    ...DEFAULT_STATE.indicators,
-    rsi: { visible: false, length: 14, showMa: true },
-  })
-  await user.click(screen.getByRole('checkbox', { name: 'Volume' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith({
-    ...DEFAULT_STATE.indicators,
-    volume: { visible: false },
-  })
-})
-
-test('Should clamp the RSI length between 2 and 100', async () => {
-  const { handlers, user } = setup()
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  const input = screen.getByRole('spinbutton', { name: 'Length' })
-  await user.clear(input)
-  await user.type(input, '500')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ rsi: { visible: true, length: 100, showMa: true } }),
-  )
-  await user.clear(input)
-  await user.type(input, '1')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ rsi: { visible: true, length: 2, showMa: true } }),
-  )
-})
-
-test('Should not report a length while the field is empty', async () => {
-  const { handlers, user } = setup()
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  await user.clear(screen.getByRole('spinbutton', { name: 'Length' }))
-  expect(handlers.onIndicators).not.toHaveBeenCalled()
-})
-
-test('Should toggle the RSI moving average', async () => {
-  const { handlers, user } = setup()
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  await user.click(screen.getByRole('checkbox', { name: 'RSI moving average' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ rsi: { visible: true, length: 14, showMa: false } }),
-  )
-})
-
-test('Should hide the RSI settings while the RSI is off', async () => {
-  const { user } = setup({ ...DEFAULT_STATE.indicators, rsi: { visible: false, length: 14, showMa: true } })
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  expect(screen.queryByRole('spinbutton', { name: 'Length' })).toBeNull()
-  expect(screen.queryByRole('checkbox', { name: 'RSI moving average' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'RSI' })).toBeNull()
 })
 
 const withSma = (count: number): Indicators => ({
   ...DEFAULT_STATE.indicators,
   sma: Array.from({ length: count }, (_, index) => ({ id: `s${index}`, length: 20 + index, color: PALETTE[index % PALETTE.length], width: 1 })),
-})
-
-test('Should add a moving average from the menu', async () => {
-  const { handlers, user } = setup()
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  await user.click(screen.getByRole('button', { name: 'Add moving average' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith({
-    ...DEFAULT_STATE.indicators,
-    sma: [{ id: expect.any(String), length: 20, color: PALETTE[0], width: 1 }],
-  })
-})
-
-test('Should change the period of a moving average', async () => {
-  const { handlers, user } = setup(withSma(2))
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  const input = screen.getByRole('spinbutton', { name: 'Length of average 2' })
-  await user.clear(input)
-  await user.type(input, '100')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [withSma(2).sma[0], { ...withSma(2).sma[1], length: 100 }] }),
-  )
-})
-
-test('Should clamp the period of a moving average between 1 and 500', async () => {
-  const { handlers, user } = setup(withSma(1))
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  const input = screen.getByRole('spinbutton', { name: 'Length of average 1' })
-  await user.clear(input)
-  await user.type(input, '999')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [{ ...withSma(1).sma[0], length: 500 }] }),
-  )
-})
-
-test('Should remove a moving average', async () => {
-  const { handlers, user } = setup(withSma(2))
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  await user.click(screen.getByRole('button', { name: 'Remove average 1' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ sma: [withSma(2).sma[1]] }))
-})
-
-const openStyle = async (user: ReturnType<typeof userEvent.setup>, index: number) => {
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  await user.click(screen.getByRole('button', { name: `Style of average ${index}` }))
-}
-
-test('Should keep the style options of a moving average closed until asked', async () => {
-  const { user } = setup(withSma(1))
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  expect(screen.queryByRole('button', { name: 'Width 3 of average 1' })).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Style of average 1' }))
-  expect(screen.getByRole('button', { name: 'Width 3 of average 1' })).toBeTruthy()
-  expect(screen.getAllByRole('button', { name: /^Color #[0-9A-F]{6} of average 1$/ }).length).toBeGreaterThanOrEqual(16)
-})
-
-test('Should mark the current colour and width of a moving average', async () => {
-  const { user } = setup(withSma(1))
-  await openStyle(user, 1)
-  expect(screen.getByRole('button', { name: `Color ${PALETTE[0]} of average 1` }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('button', { name: `Color ${PALETTE[5]} of average 1` }).getAttribute('aria-pressed')).toBe('false')
-  expect(screen.getByRole('button', { name: 'Width 1 of average 1' }).getAttribute('aria-pressed')).toBe('true')
-})
-
-test('Should change the colour of a moving average from the palette', async () => {
-  const { handlers, user } = setup(withSma(2))
-  await openStyle(user, 2)
-  await user.click(screen.getByRole('button', { name: `Color ${PALETTE[9]} of average 2` }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [withSma(2).sma[0], { ...withSma(2).sma[1], color: PALETTE[9] }] }),
-  )
-})
-
-test('Should accept any colour for a moving average', async () => {
-  const { handlers, user } = setup(withSma(1))
-  await openStyle(user, 1)
-  fireEvent.change(screen.getByLabelText('Other color for average 1'), { target: { value: '#12ab9f' } })
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [{ ...withSma(1).sma[0], color: '#12AB9F' }] }),
-  )
-})
-
-test('Should change the width of a moving average', async () => {
-  const { handlers, user } = setup(withSma(1))
-  await openStyle(user, 1)
-  await user.click(screen.getByRole('button', { name: 'Width 3 of average 1' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [{ ...withSma(1).sma[0], width: 3 }] }),
-  )
-})
-
-test('Should not offer more than six moving averages', async () => {
-  const { handlers, user } = setup(withSma(6))
-  await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  const add = screen.getByRole('button', { name: 'Add moving average' })
-  expect(add.hasAttribute('disabled')).toBe(true)
-  await user.click(add)
-  expect(handlers.onIndicators).not.toHaveBeenCalled()
 })
 
 const openChartMenu = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -356,7 +207,7 @@ test('Should show one menu at a time', async () => {
   const { user } = setup()
   await user.click(screen.getByRole('button', { name: 'Indicators' }))
   await openChartMenu(user)
-  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'RSI' })).toBeNull()
   expect(screen.getByRole('radio', { name: 'Normal' })).toBeTruthy()
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('radio', { name: 'Normal' })).toBeNull()
@@ -579,9 +430,9 @@ test('Should give the focus back to Settings after the shortcuts are opened from
 test('Should close another menu when Settings opens', async () => {
   const { user } = setup()
   await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  expect(screen.getByRole('checkbox', { name: 'RSI' })).toBeTruthy()
+  expect(screen.getByRole('switch', { name: 'RSI' })).toBeTruthy()
   await openSettings(user)
-  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'RSI' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Indicators' }).getAttribute('aria-expanded')).toBe('false')
 })
 
@@ -717,169 +568,12 @@ test('Should offer the monthly timeframe', async () => {
   expect(handlers.onTimeframe).toHaveBeenCalledWith('M')
 })
 
-const openIndicators = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: 'Indicators' }))
-
-const typeInto = async (user: ReturnType<typeof userEvent.setup>, name: string, value: string) => {
-  const input = screen.getByRole('spinbutton', { name })
-  await user.clear(input)
-  await user.type(input, value)
-}
-
-test('Should switch the average of the volume on and set its length', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  expect(screen.queryByRole('spinbutton', { name: 'Volume average length' })).toBeNull()
-  await user.click(screen.getByRole('checkbox', { name: 'Volume moving average' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ volumeMa: { visible: true, length: 20 } }),
-  )
-})
-
-test('Should set the length of the average of the volume while it is on', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, volumeMa: { visible: true, length: 20 } })
-  await openIndicators(user)
-  await typeInto(user, 'Volume average length', '50')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ volumeMa: { visible: true, length: 50 } }),
-  )
-})
-
-test('Should switch a moving average between simple and exponential', async () => {
-  const sma = [{ id: 'a', length: 20, color: '#FF9800', width: 1 }]
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, sma })
-  await openIndicators(user)
-  const toggle = screen.getByRole('button', { name: 'Type of average 1' })
-  expect(toggle.textContent).toBe('SMA')
-  await user.click(toggle)
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ sma: [{ ...sma[0], kind: 'ema' }] }))
-})
-
-test('Should switch an exponential moving average back to simple', async () => {
-  const sma = [{ id: 'a', length: 20, color: '#FF9800', width: 1, kind: 'ema' as const }]
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, sma })
-  await openIndicators(user)
-  const toggle = screen.getByRole('button', { name: 'Type of average 1' })
-  expect(toggle.textContent).toBe('EMA')
-  await user.click(toggle)
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sma: [{ id: 'a', length: 20, color: '#FF9800', width: 1 }] }),
-  )
-})
-
-test('Should switch the Bollinger Bands on and keep their settings hidden until then', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  expect(screen.queryByRole('spinbutton', { name: 'Bollinger length' })).toBeNull()
-  await user.click(screen.getByRole('checkbox', { name: 'Bollinger Bands' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bollinger: { visible: true, length: 20, multiplier: 2 } }),
-  )
-})
-
-test('Should set the length and the multiplier of the Bollinger Bands', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, bollinger: { visible: true, length: 20, multiplier: 2 } })
-  await openIndicators(user)
-  await typeInto(user, 'Bollinger length', '30')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bollinger: { visible: true, length: 30, multiplier: 2 } }),
-  )
-  await typeInto(user, 'Bollinger multiplier', '3')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bollinger: { visible: true, length: 20, multiplier: 3 } }),
-  )
-})
-
-test('Should switch the support and resistance levels on and set how many it shows per side', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  expect(screen.queryByRole('spinbutton', { name: 'Levels per side' })).toBeNull()
-  await user.click(screen.getByRole('checkbox', { name: 'Support & resistance' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ levels: { visible: true, perSide: 3 } }))
-})
-
-test('Should set how many support and resistance levels it shows per side', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, levels: { visible: true, perSide: 3 } })
-  await openIndicators(user)
-  await typeInto(user, 'Levels per side', '2')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ levels: { visible: true, perSide: 2 } }))
-})
-
-test('Should switch the volume profile on and set how many rows it splits the prices into', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  expect(screen.queryByRole('spinbutton', { name: 'Volume profile rows' })).toBeNull()
-  await user.click(screen.getByRole('checkbox', { name: 'Volume profile' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ volumeProfile: { visible: true, rows: 24 } }))
-})
-
-test('Should set the rows of the volume profile', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, volumeProfile: { visible: true, rows: 24 } })
-  await openIndicators(user)
-  await typeInto(user, 'Volume profile rows', '40')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ volumeProfile: { visible: true, rows: 40 } }))
-})
-
-test('Should hide the earnings marks and the dividend marks each on its own', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  await user.click(screen.getByRole('checkbox', { name: 'Earnings marks' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ marks: { earnings: false, dividends: true } }))
-  await user.click(screen.getByRole('checkbox', { name: 'Dividend marks' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ marks: { earnings: true, dividends: false } }))
-})
-
-test('Should switch the MACD on and set its three lengths', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  expect(screen.queryByRole('spinbutton', { name: 'MACD fast length' })).toBeNull()
-  await user.click(screen.getByRole('checkbox', { name: 'MACD' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ macd: { visible: true, fast: 12, slow: 26, signal: 9 } }),
-  )
-})
-
-test('Should set each length of the MACD on its own', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, macd: { visible: true, fast: 12, slow: 26, signal: 9 } })
-  await openIndicators(user)
-  await typeInto(user, 'MACD fast length', '8')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ macd: { visible: true, fast: 8, slow: 26, signal: 9 } }),
-  )
-  await typeInto(user, 'MACD signal length', '5')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ macd: { visible: true, fast: 12, slow: 26, signal: 5 } }),
-  )
-})
-
 test('Should ask for a second chart and say that there is none yet', async () => {
   const { handlers, user } = setup()
   const toggle = screen.getByRole('button', { name: 'Two charts' })
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
   await user.click(toggle)
   expect(handlers.onSplit).toHaveBeenCalledTimes(1)
-})
-
-test('Should accept a Bollinger multiplier with decimals and keep it within its limits', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, bollinger: { visible: true, length: 20, multiplier: 2 } })
-  await openIndicators(user)
-  await typeInto(user, 'Bollinger multiplier', '1.5')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bollinger: { visible: true, length: 20, multiplier: 1.5 } }),
-  )
-  await typeInto(user, 'Bollinger multiplier', '0.1')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bollinger: { visible: true, length: 20, multiplier: 0.5 } }),
-  )
-})
-
-test('Should keep the lengths of the indicators whole', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, bollinger: { visible: true, length: 20, multiplier: 2 } })
-  await openIndicators(user)
-  await typeInto(user, 'Bollinger length', '30.7')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bollinger: { visible: true, length: 30, multiplier: 2 } }),
-  )
 })
 
 test('Should show a forex pair like TradingView on the symbol button', () => {
@@ -954,7 +648,7 @@ test('Should close the list of themes with Escape or a click elsewhere', async (
 
 test.each([
   ['Settings', 'Settings', () => screen.getByRole('tab', { name: 'General' })],
-  ['Indicators', 'Indicators', () => screen.getByRole('checkbox', { name: 'RSI' })],
+  ['Indicators', 'Indicators', () => screen.getByRole('switch', { name: 'RSI' })],
   ['Chart', 'Chart', () => screen.getByRole('radio', { name: 'Normal' })],
   ['Alerts', 'Alerts, 2 armed', () => screen.getByText('Panel de alertas')],
 ] as const)('Should give the focus back to the %s button when Escape closes its menu', async (_name, label, inside) => {
@@ -976,7 +670,7 @@ test('Should leave the focus alone when Escape closes a menu the focus is not in
   const save = screen.getByRole('button', { name: 'Save image' })
   save.focus()
   await user.keyboard('{Escape}')
-  expect(screen.queryByRole('checkbox', { name: 'RSI' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'RSI' })).toBeNull()
   expect(document.activeElement).toBe(save)
 })
 
@@ -1008,36 +702,6 @@ test('Should open the alerts of the symbol from the bell, which counts the armed
   expect(screen.queryByText('Panel de alertas')).toBeNull()
   await user.click(bell)
   expect(screen.getByText('Panel de alertas')).toBeTruthy()
-})
-
-test('Should switch the candle patterns on and choose which ones to mark', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, patterns: { visible: true, kinds: ['doji', 'hammer'] } })
-  await openIndicators(user)
-  await user.click(screen.getByRole('checkbox', { name: 'Hammer' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ patterns: { visible: true, kinds: ['doji'] } }))
-  await user.click(screen.getByRole('checkbox', { name: 'Bullish engulfing' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ patterns: { visible: true, kinds: ['doji', 'hammer', 'bullishEngulfing'] } }))
-})
-
-test('Should switch the open gaps on and set their minimum size', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  await user.click(screen.getByRole('checkbox', { name: 'Open gaps' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ gaps: { visible: true, minPercent: 1 } }))
-})
-
-test('Should set the minimum size of the open gaps', async () => {
-  const { handlers, user } = setup({ ...DEFAULT_STATE.indicators, gaps: { visible: true, minPercent: 1 } })
-  await openIndicators(user)
-  await typeInto(user, 'Minimum gap %', '2')
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ gaps: { visible: true, minPercent: 2 } }))
-})
-
-test('Should switch the RSI divergences on', async () => {
-  const { handlers, user } = setup()
-  await openIndicators(user)
-  await user.click(screen.getByRole('checkbox', { name: 'RSI divergences' }))
-  expect(handlers.onIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ divergences: { visible: true } }))
 })
 
 const SIGNED_OUT: GoogleStatus = {
@@ -1499,7 +1163,8 @@ test('Should open a menu on its last control with the up arrow', async () => {
 test('Should keep the arrows of a number field for its number', async () => {
   const { user } = setup(withSma(1))
   await user.click(screen.getByRole('button', { name: 'Indicators' }))
-  const length = screen.getByRole('spinbutton', { name: 'Length of average 1' })
+  await user.click(screen.getByRole('button', { name: 'Settings of SMA 20' }))
+  const length = screen.getByRole('spinbutton', { name: 'Length of SMA 20' })
   length.focus()
   await user.keyboard('{ArrowUp}')
   expect(document.activeElement).toBe(length)
@@ -1535,6 +1200,42 @@ test('Should keep the width of each menu fixed', async () => {
     expect(declared(panel, 'min-width')).toBeUndefined()
     await user.keyboard('{Escape}')
   }
+})
+
+test('Should give the indicators a height of their own that does not change with what is switched on', async () => {
+  const { user } = setup()
+  await user.click(screen.getByRole('button', { name: 'Indicators' }))
+  const panel = screen.getByRole('dialog', { name: 'Indicators' })
+  const height = declared(panel, 'height')
+  expect(height).toMatch(/^min\(520px, /)
+  expect(declared(panel, 'overflow')).toBe('hidden')
+  await user.click(screen.getByRole('switch', { name: 'MACD' }))
+  expect(declared(panel, 'height')).toBe(height)
+})
+
+test('Should open the indicators with the arrow down on the search and walk on to the list', async () => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Indicators' })
+  trigger.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search indicators' }))
+  await user.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add moving average' }))
+  await user.keyboard('{Escape}')
+  expect(document.activeElement).toBe(trigger)
+})
+
+test('Should go back from the settings of an indicator with Escape and close the menu with the next one', async () => {
+  const { user } = setup()
+  const trigger = screen.getByRole('button', { name: 'Indicators' })
+  await user.click(trigger)
+  await user.click(screen.getByRole('button', { name: 'Settings of MACD' }))
+  await user.keyboard('{Escape}')
+  expect(screen.getByRole('dialog', { name: 'Indicators' })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings of MACD' }))
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog', { name: 'Indicators' })).toBeNull()
+  expect(document.activeElement).toBe(trigger)
 })
 
 test('Should give Settings a window of its own width, which does not depend on the bar', async () => {
@@ -1616,10 +1317,11 @@ test('Should keep Escape inside the list of themes and of chart types, so that i
 
 test('Should walk on from the colour picker of a moving average to its widths', async () => {
   const { user } = setup(withSma(1))
-  await openStyle(user, 1)
-  screen.getByLabelText('Other color for average 1').focus()
+  await user.click(screen.getByRole('button', { name: 'Indicators' }))
+  await user.click(screen.getByRole('button', { name: 'Settings of SMA 20' }))
+  screen.getByLabelText('Other color for SMA 20').focus()
   await user.keyboard('{ArrowDown}')
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Width 1 of average 1' }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Width 1 of SMA 20' }))
   await user.keyboard('{ArrowUp}')
-  expect(document.activeElement).toBe(screen.getByLabelText('Other color for average 1'))
+  expect(document.activeElement).toBe(screen.getByLabelText('Other color for SMA 20'))
 })

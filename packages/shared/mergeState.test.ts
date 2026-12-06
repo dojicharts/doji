@@ -50,7 +50,7 @@ const changed = (): AppState => {
     notes: { MSFT: 'new' },
     flags: { KO: 'blue' },
     holdings: {},
-    indicators: { ...rich.indicators, sma: [], rsi: { visible: false, length: 9, showMa: false } },
+    indicators: { ...rich.indicators, sma: [], rsi: { visible: false, hidden: false, length: 9, showMa: false } },
     chart: { ...rich.chart, type: 'line' },
     watchlistColumns: ['gain'],
     filters: [],
@@ -82,7 +82,7 @@ test.each(['mine', 'theirs'] as const)('Should give the same again when merged a
 
 test('Should keep what each side changed, field by field', () => {
   const base = richState()
-  const mine = state({ ...base, theme: 'midnight', notes: { KO: 'thesis', AAPL: 'mine' }, indicators: { ...base.indicators, volume: { visible: false } } })
+  const mine = state({ ...base, theme: 'midnight', notes: { KO: 'thesis', AAPL: 'mine' }, indicators: { ...base.indicators, volume: { visible: false, hidden: false } } })
   const theirs = state({
     ...base,
     symbol: 'MSFT',
@@ -99,6 +99,13 @@ test('Should keep what each side changed, field by field', () => {
     indicators: { volume: { visible: false }, rsi: { length: 9 } },
     chart: { invert: true },
   })
+})
+
+test('Should merge an indicator hidden on one computer with its length changed on another', () => {
+  const base = richState()
+  const mine = state({ ...base, indicators: { ...base.indicators, bollinger: { ...base.indicators.bollinger, hidden: true } } })
+  const theirs = state({ ...base, indicators: { ...base.indicators, bollinger: { ...base.indicators.bollinger, length: 30 } } })
+  expect(merge(base, mine, theirs).indicators.bollinger).toMatchObject({ hidden: true, length: 30 })
 })
 
 test.each([
