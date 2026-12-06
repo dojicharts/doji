@@ -96,6 +96,13 @@ test.each([
   ['doji', 'dark'],
   ['midnight', 'dark'],
   ['light', 'light'],
+  ['dracula', 'dark'],
+  ['catppuccin', 'dark'],
+  ['oneDarkPro', 'dark'],
+  ['tokyoNight', 'dark'],
+  ['gruvbox', 'dark'],
+  ['nord', 'dark'],
+  ['solarized', 'light'],
 ] as const)('Should look like the %s theme', (theme, scheme) => {
   const page = googleReturnPage({ result: 'offline', theme, email: null, language: 'en' })
   variablesOf(theme).forEach((variable) => expect(page).toContain(variable))

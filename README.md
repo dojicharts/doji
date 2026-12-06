@@ -23,7 +23,7 @@ Abre <http://127.0.0.1:4780>. Para usar otro puerto: `PORT=4790 npm start`.
 
 ## Qué hace
 
-- **Gráficos.** Acciones, ETF, divisas, criptomonedas, índices y futuros, en velas diarias, semanales o mensuales. Precios en vivo, vista en euros, dos gráficos lado a lado, tres temas y modo repetición para practicar sobre el pasado.
+- **Gráficos.** Acciones, ETF, divisas, criptomonedas, índices y futuros, en velas diarias, semanales o mensuales. Precios en vivo, vista en euros, dos gráficos lado a lado, diez temas y modo repetición para practicar sobre el pasado.
 - **Indicadores.** Volumen, RSI, MACD, Bollinger y medias móviles. También soportes y resistencias automáticos, perfil de volumen, patrones de velas, huecos sin cerrar y divergencias del RSI. Marca resultados y dividendos sobre el gráfico.
 - **Dibujos.** Líneas de tendencia, horizontales y verticales, canales, rectángulos, zonas, texto, posiciones largas y cortas, y una regla. `Cmd+Z` deshace.
 - **Alertas.** Sobre líneas, posiciones e indicadores. Las vigila el servidor, así que llegan por Telegram aunque no haya ninguna pestaña abierta. Con la app abierta, avisan también en pantalla y con una notificación del Mac.

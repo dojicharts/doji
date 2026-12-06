@@ -3,7 +3,17 @@ import { LIST_DEFAULT_WIDTH } from './limits'
 
 export type Timeframe = 'D' | 'W' | 'M'
 
-export type ThemeName = 'doji' | 'midnight' | 'light'
+export type ThemeName =
+  | 'doji'
+  | 'midnight'
+  | 'light'
+  | 'dracula'
+  | 'catppuccin'
+  | 'oneDarkPro'
+  | 'tokyoNight'
+  | 'gruvbox'
+  | 'nord'
+  | 'solarized'
 
 export type Bar = {
   time: string

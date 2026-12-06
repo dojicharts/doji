@@ -668,8 +668,9 @@ export const TopBar = ({
                 adornment: (
                   <Styles.ThemeSwatch
                     aria-hidden="true"
-                    $panel={themes[option.name].ui.panel}
                     $chart={themes[option.name].chart.bg}
+                    $up={themes[option.name].chart.up}
+                    $down={themes[option.name].chart.down}
                     $accent={themes[option.name].ui.accent}
                   />
                 ),

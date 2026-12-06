@@ -94,10 +94,7 @@ const coloursOf = (theme: ThemeName | null): string[] =>
     ? [`:root { ${variablesOf(themeUi.light)} }`, `@media (prefers-color-scheme: dark) { :root { ${variablesOf(themeUi.doji)} } }`]
     : [`:root { ${variablesOf(themeUi[theme])} }`]
 
-const schemeOf = (theme: ThemeName | null): string => {
-  if (theme === null) return 'light dark'
-  return theme === 'light' ? 'light' : 'dark'
-}
+const schemeOf = (theme: ThemeName | null): string => (theme === null ? 'light dark' : themeUi[theme].scheme)
 
 const LAYOUT = [
   '*, *::before, *::after { box-sizing: border-box; }',

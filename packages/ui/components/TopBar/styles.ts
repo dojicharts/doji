@@ -287,7 +287,7 @@ export const ChoiceOption = styled.button`
   }
 `
 
-export const ThemeSwatch = styled.span<{ $panel: string; $chart: string; $accent: string }>`
+export const ThemeSwatch = styled.span<{ $chart: string; $up: string; $down: string; $accent: string }>`
   display: flex;
   flex-shrink: 0;
   overflow: hidden;
@@ -297,9 +297,10 @@ export const ThemeSwatch = styled.span<{ $panel: string; $chart: string; $accent
   box-shadow: inset 0 0 0 1px ${(props) => props.theme.ui.border};
   background: linear-gradient(
     90deg,
-    ${(props) => props.$panel} 0 33%,
-    ${(props) => props.$chart} 33% 66%,
-    ${(props) => props.$accent} 66% 100%
+    ${(props) => props.$chart} 0 40%,
+    ${(props) => props.$up} 40% 60%,
+    ${(props) => props.$down} 60% 80%,
+    ${(props) => props.$accent} 80% 100%
   );
 `
 

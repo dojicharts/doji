@@ -9,7 +9,7 @@ export const withAlpha = (colour: string, alpha: number): string => {
 
 const LIGHT_TEXT = '#FFFFFF'
 const DARK_TEXT = '#0E0D0C'
-const BRIGHT = 0.7
+const BRIGHT = 0.6
 
 export const textOn = (colour: string): string => {
   const match = HEX.exec(colour)

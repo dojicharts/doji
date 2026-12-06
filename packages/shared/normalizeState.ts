@@ -421,7 +421,7 @@ const toSort = (raw: unknown): WatchlistSort | null => {
   return { column, direction: sort.direction }
 }
 
-const THEMES: ThemeName[] = ['doji', 'midnight', 'light']
+const THEMES: ThemeName[] = ['doji', 'midnight', 'light', 'dracula', 'catppuccin', 'oneDarkPro', 'tokyoNight', 'gruvbox', 'nord', 'solarized']
 
 export const FORMER_THEMES = new Map<string, ThemeName>([['dark', 'midnight']])
 

@@ -353,6 +353,13 @@ test('Should list the themes with the current one checked', async () => {
     ['Doji', 'false'],
     ['Midnight', 'true'],
     ['Light', 'false'],
+    ['Dracula', 'false'],
+    ['Catppuccin', 'false'],
+    ['One Dark Pro', 'false'],
+    ['Tokyo Night', 'false'],
+    ['Gruvbox', 'false'],
+    ['Nord', 'false'],
+    ['Solarized', 'false'],
   ])
 })
 
@@ -850,13 +857,15 @@ test('Should move the focus to the current theme when the list opens and through
   await user.keyboard('{ArrowDown}')
   expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Light' }))
   await user.keyboard('{ArrowDown}')
-  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Doji' }))
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Dracula' }))
   await user.keyboard('{ArrowUp}')
   expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Light' }))
   await user.keyboard('{Home}')
   expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Doji' }))
   await user.keyboard('{End}')
-  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Light' }))
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Solarized' }))
+  await user.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Doji' }))
 })
 
 test('Should give the focus back to the theme button after picking a theme or pressing Escape', async () => {
@@ -1443,7 +1452,7 @@ test('Should walk through the themes with the arrow keys and leave with Escape',
   await user.keyboard('{ArrowDown}')
   expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Midnight' }))
   await user.keyboard('{End}')
-  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Light' }))
+  expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Solarized' }))
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('menu', { name: 'Theme' })).toBeNull()
   expect(document.activeElement).toBe(trigger)

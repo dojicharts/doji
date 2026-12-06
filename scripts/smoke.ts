@@ -11,6 +11,7 @@ import { dayInZone, mondayOf } from '../packages/shared/dates'
 import { sessionDayOf, tradesOnWeekends } from '../packages/shared/indicatorAlerts'
 import { symbolsOf } from '../packages/shared/listItems'
 import { findOpenGaps } from '../packages/ui/domain/gaps'
+import { themes } from '../packages/ui/theme/tokens'
 import type { AppState, Drawing, History, LiveTick, Quote, ThemeName, TrendLine } from '../packages/shared/types'
 import { weeksBackTo } from './calendarWeeks'
 
@@ -434,7 +435,7 @@ const canvasRows = (box: Box): Promise<number[]> =>
     return sums
   }, box)
 
-const chooseTheme = async (label: 'Doji' | 'Midnight' | 'Light'): Promise<void> => {
+const chooseTheme = async (label: string): Promise<void> => {
   await button('Theme').click()
   await page.getByRole('menuitemradio', { name: label }).click()
   await page.waitForTimeout(300)
@@ -3395,6 +3396,39 @@ await step('una pestaña atrasada no pisa lo que guardó otra', async () => {
   check(final.timeframe === 'W', 'la pestaña atrasada pisó el cambio de la otra')
   check(final.theme === afterOther.theme, 'la pestaña atrasada guardó su cambio sobre un estado viejo')
   await page.getByText(/ · 1W · /).waitFor({ timeout: 5000 })
+})
+
+const NEW_THEMES: [ThemeName, string][] = [
+  ['dracula', 'Dracula'],
+  ['catppuccin', 'Catppuccin'],
+  ['oneDarkPro', 'One Dark Pro'],
+  ['tokyoNight', 'Tokyo Night'],
+  ['gruvbox', 'Gruvbox'],
+  ['nord', 'Nord'],
+  ['solarized', 'Solarized'],
+]
+
+const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as [number, number, number]
+
+await step('el selector ofrece los diez temas, y cada tema nuevo pinta el gráfico con su fondo y sus velas y se guarda', async () => {
+  await button('Theme').click()
+  await page.getByRole('menuitemradio', { name: 'Doji' }).waitFor({ timeout: 5000 })
+  const count = await page.getByRole('menuitemradio').count()
+  check(count === 10, `el selector no ofrece diez temas: ${count}`)
+  await page.keyboard.press('Escape')
+  const { price } = await panes()
+  for (const [id, label] of NEW_THEMES) {
+    await chooseTheme(label)
+    const deadline = Date.now() + 7000
+    let theme = (await savedState()).theme
+    while (theme !== id && Date.now() < deadline) theme = (await savedState()).theme
+    check(theme === id, `${label} no se guardó (guardado: ${theme})`)
+    await page.mouse.move(700, 10)
+    const { chart } = themes[id]
+    check(near(await chartPixel(price), rgbOf(chart.bg)), `el gráfico de ${label} no tiene su fondo: ${await chartPixel(price)}`)
+    check(await hasColor(price, rgbOf(chart.up)), `no hay velas alcistas con el verde de ${label}`)
+    check(await hasColor(price, rgbOf(chart.down)), `no hay velas bajistas con el rojo de ${label}`)
+  }
 })
 
 await step('el tema doji pinta velas y rellenos con sus colores y se recuerda al recargar', async () => {
