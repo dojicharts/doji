@@ -172,7 +172,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
   test('Should reload the settings when someone else saved them in between', async () => {
     const { user, ask, kept } = await setup()
     await screen.findByText('chart of AAPL · 0 alerts')
-    await user.click(screen.getByRole('button', { name: 'Notes for AAPL' }))
+    await user.click(screen.getByRole('tab', { name: 'Notes for AAPL' }))
     await ask('PUT', '/api/state', { ...(await kept()), notes: { AAPL: 'from an AI app' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Notes for AAPL' }), { target: { value: 'from the page' } })
     expect(await screen.findByText('The settings changed in another tab and were reloaded')).toBeTruthy()
@@ -266,7 +266,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
 
   test('Should keep a note typed just before signing in to Google, before going there', async () => {
     const { user, platform } = await setup()
-    await user.click(await screen.findByRole('button', { name: 'Notes for AAPL' }))
+    await user.click(await screen.findByRole('tab', { name: 'Notes for AAPL' }))
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     const signIn = await (await driveSettings()).findByRole('button', { name: 'Sign in with Google' })
     let atLeaving: Promise<string | null> | null = null
@@ -401,7 +401,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
 
   test('Should keep a change not yet saved as the page is left', async () => {
     const { user, kept, view } = await setup()
-    await user.click(await screen.findByRole('button', { name: 'Notes for AAPL' }))
+    await user.click(await screen.findByRole('tab', { name: 'Notes for AAPL' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Notes for AAPL' }), { target: { value: 'written at the last moment' } })
     window.dispatchEvent(new Event('pagehide'))
     // Gone before the pause that follows a change ends: only what leaving the page sent can keep it.

@@ -6,10 +6,8 @@ import * as Styles from './styles'
 
 type CompanyPanelProps = {
   symbol: string
-  open: boolean
   profile: CompanyProfile | null | undefined
   nextEarnings: string | null
-  onToggle: () => void
 }
 
 const hostOf = (website: string): string => {
@@ -20,7 +18,7 @@ const hostOf = (website: string): string => {
   }
 }
 
-const Details = ({ symbol, profile, nextEarnings }: Omit<CompanyPanelProps, 'open' | 'onToggle'>) => {
+const Details = ({ symbol, profile, nextEarnings }: CompanyPanelProps) => {
   const t = useT()
   if (profile === undefined) return <Styles.Note>{t('company.loading')}</Styles.Note>
   if (profile === null) return <Styles.Note>{t('company.none', { symbol: displaySymbol(symbol) })}</Styles.Note>
@@ -45,22 +43,8 @@ const Details = ({ symbol, profile, nextEarnings }: Omit<CompanyPanelProps, 'ope
   )
 }
 
-export const CompanyPanel = ({ symbol, open, profile, nextEarnings, onToggle }: CompanyPanelProps) => {
-  const t = useT()
-  const shown = displaySymbol(symbol)
-
-  return (
-    <Styles.Panel>
-      <Styles.Toggle type="button" aria-label={t('company.toggle', { symbol: shown })} aria-expanded={open} onClick={onToggle}>
-        <Styles.Label>{t('company.title')}</Styles.Label>
-        <Styles.Muted>{shown}</Styles.Muted>
-        <Styles.Chevron $open={open}>▲</Styles.Chevron>
-      </Styles.Toggle>
-      {open && (
-        <Styles.Body>
-          <Details symbol={symbol} profile={profile} nextEarnings={nextEarnings} />
-        </Styles.Body>
-      )}
-    </Styles.Panel>
-  )
-}
+export const CompanyPanel = (props: CompanyPanelProps) => (
+  <Styles.Body>
+    <Details {...props} />
+  </Styles.Body>
+)

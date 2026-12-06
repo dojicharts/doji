@@ -6,10 +6,8 @@ import * as Styles from './styles'
 
 type NewsPanelProps = {
   symbol: string
-  open: boolean
   news: NewsItem[] | null | undefined
   now: number
-  onToggle: () => void
 }
 
 const Headlines = ({ symbol, news, now }: Pick<NewsPanelProps, 'symbol' | 'news' | 'now'>) => {
@@ -31,22 +29,8 @@ const Headlines = ({ symbol, news, now }: Pick<NewsPanelProps, 'symbol' | 'news'
   )
 }
 
-export const NewsPanel = ({ symbol, open, news, now, onToggle }: NewsPanelProps) => {
-  const t = useT()
-  const shown = displaySymbol(symbol)
-
-  return (
-    <Styles.Panel>
-      <Styles.Toggle type="button" aria-label={t('news.toggle', { symbol: shown })} aria-expanded={open} onClick={onToggle}>
-        <Styles.Label>{t('news.title')}</Styles.Label>
-        <Styles.Muted>{shown}</Styles.Muted>
-        <Styles.Chevron $open={open}>▲</Styles.Chevron>
-      </Styles.Toggle>
-      {open && (
-        <Styles.Body>
-          <Headlines symbol={symbol} news={news} now={now} />
-        </Styles.Body>
-      )}
-    </Styles.Panel>
-  )
-}
+export const NewsPanel = (props: NewsPanelProps) => (
+  <Styles.Body>
+    <Headlines {...props} />
+  </Styles.Body>
+)

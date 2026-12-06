@@ -12,6 +12,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 - El menú "Chart" es más corto: el tipo de gráfico pasa a un icono de la barra de arriba, y la escala, el cursor y la moneda se eligen con botones segmentados; "%" y "log", abajo a la derecha junto al eje de precios, se activan y desactivan con un clic.
 - Los menús de la barra de arriba llevan una flecha, se recorren con las flechas del teclado, se cierran con Esc y ya no cambian de ancho; medias, líneas y dibujos comparten la misma paleta de 16 colores con selector para cualquier otro, y "Connect" y "Save … key" ya parecen botones.
 - El filtro de la lista ya no ocupa una fila: es un embudo en la cabecera, junto a las columnas. Con un filtro puesto se ve en color y con un punto, al pasar el ratón dice cuál es y cuántas acciones lo cumplen, y su menú lleva también "Edit filter", "Save as list" y "Clear filter"; se abre y se recorre también con el teclado.
+- Los paneles bajo la lista ("Position", "Company", "News" y "Notes") son ahora una sola barra de pestañas: plegados ocupan una fila y la lista gana ese alto. Se abre uno cada vez, un punto avisa si la acción tiene nota o posición, se recorren con el teclado y este navegador recuerda cuál estaba abierto y su alto.
 
 ## 0.3.0 (05/12/2026)
 

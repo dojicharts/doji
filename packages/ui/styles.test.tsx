@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import * as LeftToolbarStyles from './components/LeftToolbar/styles'
-import * as NotesStyles from './components/NotesPanel/styles'
+import * as PanelTabsStyles from './components/PanelTabs/styles'
 import * as SearchStyles from './components/SymbolSearch/styles'
 import * as TopBarStyles from './components/TopBar/styles'
 import * as Styles from './styles'
@@ -41,10 +41,10 @@ test('Should paint everything around the chart black, like TradingView', () => {
   }
 })
 
-test('Should separate the notes from the watchlist with the same band', () => {
-  renderWithTheme(<NotesStyles.Panel data-testid="notes" />)
-  expect(styleOf('notes').borderTopWidth).toBe('4px')
-  expect(styleOf('notes').borderTopColor).toBe('rgb(34, 34, 34)')
+test('Should separate the panels from the watchlist with the same band', () => {
+  renderWithTheme(<PanelTabsStyles.Root data-testid="panels" />)
+  expect(styleOf('panels').borderTopWidth).toBe('4px')
+  expect(styleOf('panels').borderTopColor).toBe('rgb(34, 34, 34)')
 })
 
 test('Should keep dialogs and menus on their own surface so they stand out from the black areas', () => {

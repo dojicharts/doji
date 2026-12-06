@@ -256,6 +256,8 @@ const at = (box: Box, fx: number, fy: number): [number, number] => [box.x + box.
 
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 
+const panelTab = (name: string) => page.getByRole('tab', { name, exact: true })
+
 const keyboardOn = (name: string) => page.locator('button:focus', { hasText: name }).waitFor({ timeout: 8000 })
 
 const focusedOn = async (name: string) =>
@@ -2248,7 +2250,7 @@ await step('una posición guarda acciones y precio medio, pinta su línea y su g
   const before = await savedState()
   const { price } = await panes()
   const clean = await regionShot(price)
-  await button(`Position in ${symbol}`).click()
+  await panelTab(`Position in ${symbol}`).click()
   const [quote] = await page.evaluate(async (wanted) => (await fetch(`/api/quotes?symbols=${wanted}`)).json(), symbol)
   const average = Math.round(quote.price * 95) / 100
   await page.getByRole('spinbutton', { name: 'Shares' }).fill('10')
@@ -2256,7 +2258,8 @@ await step('una posición guarda acciones y precio medio, pinta su línea y su g
   await page.getByRole('spinbutton', { name: 'Average price' }).press('Enter')
   const held = await savedState()
   check(JSON.stringify(held.holdings[symbol]) === JSON.stringify({ quantity: 10, price: average }), `la posición no se guardó: ${JSON.stringify(held.holdings)}`)
-  check(/[+−]\d/.test((await button(`Position in ${symbol}`).textContent()) ?? ''), 'el panel no dice la ganancia')
+  check(/[+−]\d/.test((await page.getByRole('tabpanel').textContent()) ?? ''), 'el panel no dice la ganancia')
+  await page.getByRole('img', { name: 'Has a position' }).waitFor({ timeout: 5000 })
   check((await regionShot(price)) !== clean, 'la línea de la posición no se ve en el gráfico')
   await button('Columns').click()
   await page.getByRole('checkbox', { name: 'Position gain %' }).click()
@@ -2271,32 +2274,90 @@ await step('una posición guarda acciones y precio medio, pinta su línea y su g
   await page.getByRole('checkbox', { name: 'Position gain %' }).click()
   await page.getByRole('checkbox', { name: 'Position gain', exact: true }).click()
   await page.keyboard.press('Escape')
-  await button(`Position in ${symbol}`).click()
+  check((await page.getByRole('img', { name: 'Has a position' }).count()) === 0, 'la pestaña sigue avisando de una posición que ya no hay')
+  await panelTab(`Position in ${symbol}`).click()
   const after = await savedState()
   check(Object.keys(after.holdings).length === 0 && after.watchlistColumns.length === 0 && after.listWidth === before.listWidth, 'no quedó todo como estaba')
 })
 
 await step('la ficha de la empresa enseña sus cifras al abrir el panel', async () => {
   const symbol = (await savedState()).symbol
-  await button(`Company sheet for ${symbol}`).click()
+  await panelTab(`Company sheet for ${symbol}`).click()
   await page.getByText('Market cap', { exact: true }).waitFor({ timeout: 20_000 })
   check((await page.getByText('52-week range', { exact: true }).count()) === 1, 'la ficha no da el rango de 52 semanas')
   check((await page.getByText('Sector', { exact: true }).count()) === 1, 'la ficha no da el sector')
   const sheet = await page.evaluate(async (wanted) => (await fetch(`/api/profile?symbol=${wanted}`)).json(), symbol)
   check(typeof sheet.marketCap === 'number' && sheet.marketCap > 0, `la ficha no trae la capitalización: ${JSON.stringify(sheet).slice(0, 200)}`)
-  await button(`Company sheet for ${symbol}`).click()
+  await panelTab(`Company sheet for ${symbol}`).click()
   check((await page.getByText('Market cap', { exact: true }).count()) === 0, 'la ficha no se plegó')
 })
 
 await step('las noticias de la acción se abren en otra pestaña', async () => {
   const symbol = (await savedState()).symbol
-  await button(`News for ${symbol}`).click()
+  await panelTab(`News for ${symbol}`).click()
   const first = page.getByRole('listitem').getByRole('link').first()
   await first.waitFor({ timeout: 20_000 })
   check(((await first.getAttribute('href')) ?? '').startsWith('https://'), 'el titular no enlaza a una web segura')
   check((await first.getAttribute('target')) === '_blank', 'el titular no se abre en otra pestaña')
   check((await page.getByText(/ · (just now|\d+[mhd] ago|[A-Z][a-z]{2} \d{1,2})$/).count()) > 0, 'los titulares no dicen su medio y cuándo salieron')
-  await button(`News for ${symbol}`).click()
+  await panelTab(`News for ${symbol}`).click()
+})
+
+await step('los paneles bajo la lista ocupan una fila plegados, se abre uno cada vez y la pestaña y su alto vuelven tras recargar', async () => {
+  const symbol = (await savedState()).symbol
+  const bar = ((await page.getByRole('tablist').boundingBox()) as Box).height
+  check(bar <= 34, `la barra de paneles ocupa ${bar} px`)
+  check((await page.getByRole('tabpanel').count()) === 0, 'hay un panel abierto con todo plegado')
+  check((await page.locator('aside').getByRole('button', { name: /^(Position|Company sheet|News|Notes)( for| in)/ }).count()) === 0, 'quedan cabeceras de panel bajo la lista')
+  const barFits = async (): Promise<{ lastRight: number; tickerLeft: number; tickerTop: number; barRight: number; barHeight: number }> => {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    return page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('[role="tab"]')]
+      const bar = (document.querySelector('[role="tablist"]') as HTMLElement).parentElement as HTMLElement
+      const ticker = bar.lastElementChild as HTMLElement
+      return {
+        lastRight: (tabs.at(-1) as HTMLElement).getBoundingClientRect().right,
+        tickerLeft: ticker.getBoundingClientRect().left,
+        tickerTop: ticker.getBoundingClientRect().top - bar.getBoundingClientRect().top,
+        barRight: bar.getBoundingClientRect().right,
+        barHeight: bar.getBoundingClientRect().height,
+      }
+    })
+  }
+  const separator = page.getByRole('separator', { name: 'Watchlist width' })
+  const widthBefore = ((await page.locator('aside').boundingBox()) as Box).width
+  for (const narrower of [0, 1, 2, 3, 4, 6, 8]) {
+    await separator.focus()
+    for (let press = 0; press < narrower; press += 1) await page.keyboard.press('ArrowRight')
+    const fit = await barFits()
+    const at = `con la lista a ${Math.round(((await page.locator('aside').boundingBox()) as Box).width)} px`
+    check(fit.lastRight <= fit.tickerLeft + 1, `${at}, las pestañas pisan el ticker: ${Math.round(fit.lastRight)} > ${Math.round(fit.tickerLeft)}`)
+    check(fit.lastRight <= fit.barRight, `${at}, las pestañas se salen de la barra`)
+    check(fit.barHeight <= 34 && fit.tickerTop < 12, `${at}, el ticker se parte en dos líneas`)
+    const names = (await page.getByRole('tablist').innerText()).includes('Notes')
+    check(narrower !== 0 || names, `${at}, las pestañas no llevan su nombre`)
+    check(narrower < 4 || !names, `${at}, las pestañas siguen con nombre y no caben`)
+    for (let press = 0; press < narrower; press += 1) await page.keyboard.press('ArrowLeft')
+  }
+  check(Math.abs(((await page.locator('aside').boundingBox()) as Box).width - widthBefore) <= 1, 'la lista no volvió a su ancho')
+  await panelTab(`Company sheet for ${symbol}`).click()
+  await page.getByText('Market cap', { exact: true }).waitFor({ timeout: 20_000 })
+  await panelTab(`News for ${symbol}`).click()
+  check((await page.getByRole('tabpanel').count()) === 1, 'hay más de un panel abierto')
+  check((await page.getByText('Market cap', { exact: true }).count()) === 0, 'la ficha sigue abierta con las noticias')
+  const panelHeight = async (): Promise<number> => ((await page.getByRole('tabpanel').boundingBox()) as Box).height
+  const before = await panelHeight()
+  const grip = (await page.getByRole('separator', { name: 'Panel height' }).boundingBox()) as Box
+  const from: [number, number] = [grip.x + grip.width / 2, grip.y + grip.height / 2]
+  await drag(from, [from[0], from[1] - 100])
+  const grown = await panelHeight()
+  check(Math.abs(grown - before - 100) <= 4, `el panel no creció 100 px: ${before} → ${grown}`)
+  await page.reload()
+  await waitForChart()
+  check((await panelTab(`News for ${symbol}`).getAttribute('aria-selected')) === 'true', 'la pestaña abierta no volvió tras recargar')
+  check(Math.abs((await panelHeight()) - grown) <= 2, 'el alto del panel no volvió tras recargar')
+  await panelTab(`News for ${symbol}`).click()
+  check((await page.getByRole('tabpanel').count()) === 0, 'el panel no se plegó')
 })
 
 await step('el gráfico se ve en euros con el cambio de cada día y sus dibujos son aparte', async () => {
@@ -2667,17 +2728,17 @@ await step('añade, renombra y quita una sección de la lista', async () => {
 await step('la nota de una acción se guarda y vuelve tras recargar', async () => {
   const { symbol } = await savedState()
   const notes = () => page.getByRole('textbox', { name: `Notes for ${symbol}` })
-  await button(`Notes for ${symbol}`).click()
+  await panelTab(`Notes for ${symbol}`).click()
   await notes().fill('Comprar por debajo de 60')
   check((await savedState()).notes[symbol] === 'Comprar por debajo de 60', 'la nota no se guardó')
   await page.reload()
   await waitForChart()
   await page.getByRole('img', { name: 'Has a note' }).waitFor({ timeout: 5000 })
-  await button(`Notes for ${symbol}`).click()
+  check((await panelTab(`Notes for ${symbol}`).getAttribute('aria-selected')) === 'true', 'la pestaña de notas no siguió abierta tras recargar')
   check((await notes().inputValue()) === 'Comprar por debajo de 60', 'la nota no volvió tras recargar')
   await notes().fill('')
   check((await savedState()).notes[symbol] === undefined, 'la nota vacía no se borró')
-  await button(`Notes for ${symbol}`).click()
+  await panelTab(`Notes for ${symbol}`).click()
 })
 
 await step('el borde de la lista cambia su ancho y se conserva al recargar', async () => {
@@ -3287,7 +3348,7 @@ await step('al cerrar con notas largas se guarda la que se estaba escribiendo y 
   await page.reload()
   await waitForChart()
   const written = 'Escrita justo antes de cerrar'
-  await button(`Notes for ${state.symbol}`).click()
+  await panelTab(`Notes for ${state.symbol}`).click()
   await page.getByRole('textbox', { name: `Notes for ${state.symbol}` }).fill(written)
   const after = await savedOnLeaving((saved) => saved.notes[state.symbol] === written)
   check(after.notes[state.symbol] === written, 'la nota se perdió al cerrar')
@@ -3295,6 +3356,7 @@ await step('al cerrar con notas largas se guarda la que se estaba escribiendo y 
   check((await replaceState({ ...after, notes: state.notes })).ok, 'no se pudieron retirar las notas largas')
   await page.goto(url)
   await waitForChart()
+  await panelTab(`Notes for ${state.symbol}`).click()
 })
 
 await step('dos pestañas visibles siguen hablando con el servidor', async () => {
