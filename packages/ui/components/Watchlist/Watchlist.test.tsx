@@ -61,7 +61,7 @@ const setup = (over: Over = {}) => {
       onlyFlagged={over.onlyFlagged ?? false}
       filtered={over.filtered ?? null}
       holdings={over.holdings ?? {}}
-      toolbar={<div>Barra de filtro</div>}
+      filter={<button type="button">Filtro de prueba</button>}
       {...handlers}
     />,
   )
@@ -568,9 +568,10 @@ test('Should say when no symbol is flagged while it only shows the flagged ones'
   expect(screen.getByText('No flagged symbols in this watchlist')).toBeTruthy()
 })
 
-test('Should show the filter bar and keep the rows in place while a filter is applied', () => {
+test('Should put the filter in the list header, before the columns, and keep the rows in place while a filter is applied', () => {
   setup({ filtered: 'list' })
-  expect(screen.getByText('Barra de filtro')).toBeTruthy()
+  const filter = screen.getByRole('button', { name: 'Filtro de prueba' })
+  expect(filter.compareDocumentPosition(screen.getByRole('button', { name: 'Columns' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getAllByRole('listitem').every((row) => row.getAttribute('draggable') === 'false')).toBe(true)
   expect(screen.getByRole('button', { name: 'Remove AAPL' })).toBeTruthy()
 })

@@ -39,7 +39,7 @@ type WatchlistProps = {
   onFlag?: (symbol: string, color: FlagColor | null) => void
   onlyFlagged?: boolean
   onOnlyFlagged?: (on: boolean) => void
-  toolbar?: ReactNode
+  filter?: ReactNode
   filtered?: 'list' | 'all' | null
   holdings?: Record<string, Holding>
 }
@@ -104,7 +104,7 @@ export const Watchlist = ({
   onFlag,
   onlyFlagged = false,
   onOnlyFlagged,
-  toolbar,
+  filter,
   filtered = null,
   holdings = NO_HOLDINGS,
 }: WatchlistProps) => {
@@ -163,6 +163,7 @@ export const Watchlist = ({
         {header ?? <Styles.Title>{t('watchlist.title')}</Styles.Title>}
         <Styles.HeaderActions>
           <Styles.LiveMark role="img" aria-label={live ? t('watchlist.live') : t('watchlist.notLive')} title={live ? t('watchlist.live') : t('watchlist.notLive')} $live={live} />
+          {filter}
           {onColumns && <ColumnsPicker columns={columns} onColumns={onColumns} onlyFlagged={onlyFlagged} onOnlyFlagged={onOnlyFlagged} />}
           <Styles.IconButton type="button" aria-label={t('watchlist.addSection')} title={t('watchlist.addSection')} onClick={() => setEditing(NEW_SECTION)}>
             <SectionIcon />
@@ -172,7 +173,6 @@ export const Watchlist = ({
           </Styles.IconButton>
         </Styles.HeaderActions>
       </Styles.Header>
-      {toolbar}
       <Styles.Columns $extra={columns.length}>
         {onFlag && (
           <Styles.FlagSort

@@ -429,7 +429,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
             earnings={viewEarnings}
             filtered={filter ? filter.scope : null}
             holdings={state.holdings}
-            toolbar={
+            filter={
               <FilterBar
                 filters={state.filters}
                 active={filter}

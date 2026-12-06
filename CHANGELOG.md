@@ -11,6 +11,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 - En la barra de la izquierda, la pequeña esquina que abre el menú de cada grupo de herramientas ya solo sale al pasar el ratón por su botón o al llegar con el teclado, y la barra queda más limpia; en pantallas táctiles se sigue viendo siempre.
 - El menú "Chart" es más corto: el tipo de gráfico pasa a un icono de la barra de arriba, y la escala, el cursor y la moneda se eligen con botones segmentados; "%" y "log", abajo a la derecha junto al eje de precios, se activan y desactivan con un clic.
 - Los menús de la barra de arriba llevan una flecha, se recorren con las flechas del teclado, se cierran con Esc y ya no cambian de ancho; medias, líneas y dibujos comparten la misma paleta de 16 colores con selector para cualquier otro, y "Connect" y "Save … key" ya parecen botones.
+- El filtro de la lista ya no ocupa una fila: es un embudo en la cabecera, junto a las columnas. Con un filtro puesto se ve en color y con un punto, al pasar el ratón dice cuál es y cuántas acciones lo cumplen, y su menú lleva también "Edit filter", "Save as list" y "Clear filter"; se abre y se recorre también con el teclado.
 
 ## 0.3.0 (05/12/2026)
 

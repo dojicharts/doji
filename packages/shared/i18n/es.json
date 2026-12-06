@@ -385,7 +385,6 @@
   "listImport.defaultName": "Lista importada",
   "listImport.defaultSection": "Sección",
   "filter.label": "Filtro",
-  "filter.hint": "Filtrar la lista",
   "filter.and": " y ",
   "filter.count": "{shown} de {total}",
   "filter.edit": "Editar filtro",
