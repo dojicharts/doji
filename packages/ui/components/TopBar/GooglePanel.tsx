@@ -214,15 +214,12 @@ export const GooglePanel = ({
     home.current = element
   }
 
-  // Settings ends with this message, which would come up below what the menu shows. Brought into view as it appears.
   const intoView = useCallback((message: HTMLDivElement | null) => message?.scrollIntoView?.({ block: 'nearest' }), [])
 
   useEffect(() => {
     if (status) told?.(status)
   }, [status, told])
 
-  // Settings scrolls and ends with this panel, so a question can show up out of sight. The sections above fill in on
-  // their own and can push it out again: it is brought back until the person does something in the menu.
   const reveal = useCallback((question: HTMLDivElement | null) => {
     // The panel stands between the question and the menu.
     const menu = question?.parentElement?.parentElement

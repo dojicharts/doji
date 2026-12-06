@@ -4,6 +4,7 @@ import { type TelegramApi, type TelegramStatus, isApiError } from '../../api/cli
 import { useDoji } from '../../api/DojiContext'
 import { useT } from '../../i18n/LanguageContext'
 import { ActionButton, SecondaryButton } from '../../styles'
+import { SettingRow } from '../SettingsDialog/SettingRow'
 import * as Styles from './styles'
 import { useKeyboardHome } from './useKeyboardHome'
 
@@ -77,11 +78,17 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
   if (!status) return null
 
   return (
-    <Styles.PanelPart ref={part}>
-      <Styles.MenuSection>{t('telegram.title')}</Styles.MenuSection>
+    <SettingRow
+      ref={part}
+      name={t('telegram.title')}
+      status={
+        status.linked ? t('settings.status.connected') : status.connected ? t('settings.status.notLinked') : t('settings.status.notConnected')
+      }
+      on={status.linked}
+      help={t('telegram.offer')}
+    >
       {!status.connected && (
-        <Styles.TelegramForm onSubmit={handleConnect}>
-          <Styles.MenuNote>{t('telegram.offer')}</Styles.MenuNote>
+        <Styles.RowForm onSubmit={handleConnect}>
           <Styles.TokenInput
             ref={asHome}
             type="password"
@@ -94,25 +101,24 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
           <ActionButton $compact type="submit" disabled={token.trim() === ''} aria-disabled={busy}>
             {t('telegram.connect')}
           </ActionButton>
-        </Styles.TelegramForm>
+        </Styles.RowForm>
       )}
       {status.connected && !status.linked && (
         <>
-          <Styles.MenuNote>{t('telegram.connected', { bot: status.bot ?? '' })}</Styles.MenuNote>
-          <Styles.WrappingActions>
+          <Styles.RowActions>
             <ActionButton $compact ref={asHome} type="button" aria-disabled={busy} onClick={() => !busy && run(() => api.link())}>
               {t('telegram.link')}
             </ActionButton>
             <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && disconnect()}>
               {t('telegram.disconnect')}
             </Styles.TextButton>
-          </Styles.WrappingActions>
+          </Styles.RowActions>
+          <Styles.MenuNote>{t('telegram.connected', { bot: status.bot ?? '' })}</Styles.MenuNote>
         </>
       )}
       {status.linked && (
         <>
-          <Styles.MenuNote>{t('telegram.linked', { bot: status.bot ?? '' })}</Styles.MenuNote>
-          <Styles.WrappingActions>
+          <Styles.RowActions>
             <SecondaryButton
               $compact
               ref={asHome}
@@ -131,7 +137,8 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
             <Styles.TextButton type="button" $danger aria-disabled={busy} onClick={() => !busy && disconnect()}>
               {t('telegram.disconnect')}
             </Styles.TextButton>
-          </Styles.WrappingActions>
+          </Styles.RowActions>
+          <Styles.MenuNote>{t('telegram.linked', { bot: status.bot ?? '' })}</Styles.MenuNote>
         </>
       )}
       {note && (
@@ -139,6 +146,6 @@ export const TelegramPanel = ({ api: given }: TelegramPanelProps) => {
           {t(note.text)}
         </Styles.MenuNote>
       )}
-    </Styles.PanelPart>
+    </SettingRow>
   )
 }

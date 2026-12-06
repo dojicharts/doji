@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { TelegramApi, TelegramStatus } from '../../api/client'
@@ -61,6 +61,33 @@ test('Should send a test message and disconnect the bot', async () => {
   await user.click(screen.getByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(screen.getByLabelText('Bot token')).toBeTruthy())
   expect(api.disconnect).toHaveBeenCalled()
+})
+
+test.each([
+  ['Not connected', OFF],
+  ['Chat not linked', CONNECTED],
+  ['Connected', LINKED],
+] as const)('Should say %s in its row', async (state, start) => {
+  renderWithTheme(<TelegramPanel api={fakeApi(start)} />)
+  const row = await screen.findByRole('group', { name: 'Telegram alerts' })
+  expect(within(row).getByText(state)).toBeTruthy()
+})
+
+test('Should keep the long offer behind its info button until it is pressed', async () => {
+  renderWithTheme(<TelegramPanel api={fakeApi(OFF)} />)
+  const info = await screen.findByRole('button', { name: 'About Telegram alerts' })
+  const offer = screen.getByText(/^Get your price alerts on your phone/)
+  expect(offer.hasAttribute('hidden')).toBe(true)
+  expect(info.getAttribute('aria-expanded')).toBe('false')
+  await userEvent.setup().click(info)
+  expect(info.getAttribute('aria-expanded')).toBe('true')
+  expect(offer.hasAttribute('hidden')).toBe(false)
+})
+
+test('Should keep the step to follow in sight once a bot is connected', async () => {
+  renderWithTheme(<TelegramPanel api={fakeApi(CONNECTED)} />)
+  const step = await screen.findByText(/@doji_alerts_bot connected/)
+  expect(step.closest('[hidden]')).toBeNull()
 })
 
 const focusOn = async (label: string, role: 'button' | 'textbox' = 'button') => {

@@ -555,13 +555,13 @@ const saved = async (buttons: string[]): Promise<{ name: string; bytes: Buffer }
 }
 
 const saveExports = async (): Promise<void> => {
-  const config = await saved(['Settings', 'Export settings'])
+  const config = await saved(['Settings', 'Configuration', 'Export settings'])
   if (!/^doji-config-\d{4}-\d{2}-\d{2}\.json$/.test(config.name)) fail(`nombre de los ajustes inesperado: ${config.name}`)
   const lists = (JSON.parse(config.bytes.toString('utf8')) as { watchlists?: unknown[] }).watchlists?.length
   if (lists !== expected) fail(`los ajustes guardados tienen ${lists} listas y debían tener ${expected}`)
   console.log(`la app guarda los ajustes exportados enteros (${config.bytes.length} bytes)`)
 
-  const csv = await saved(['Watchlists', 'Export as CSV'])
+  const csv = await saved(['Close settings', 'Watchlists', 'Export as CSV'])
   if (!csv.name.endsWith('.csv')) fail(`nombre del CSV inesperado: ${csv.name}`)
   const header = csv.bytes.toString('utf8').split('\n')[0]
   if (header !== 'Symbol,Name,Exchange,Section') fail(`la primera línea del CSV es «${header}»`)

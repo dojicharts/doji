@@ -96,7 +96,7 @@ Las alertas las vigila Rust, no la página, porque con la ventana oculta WebKit 
 
 Abrir doji una segunda vez con la app ya en marcha enseña su ventana en vez de arrancar otra que vigilaría las alertas por duplicado. Con `DOJI_DATA_DIR` no se aplica, para que las pruebas nunca se encuentren con un doji en marcha.
 
-«Open doji when the computer starts», en «Settings», hace que el sistema abra doji al iniciar la sesión con `--hidden`: sin ventana y vigilando. En Linux escribe `doji.desktop` en la carpeta `autostart` de `$XDG_CONFIG_HOME` (`~/.config` si no está); en macOS un LaunchAgent; en Windows una clave `Run` del registro.
+«Open doji when the computer starts», en «Settings» › «General», hace que el sistema abra doji al iniciar la sesión con `--hidden`: sin ventana y vigilando. En Linux escribe `doji.desktop` en la carpeta `autostart` de `$XDG_CONFIG_HOME` (`~/.config` si no está); en macOS un LaunchAgent; en Windows una clave `Run` del registro.
 
 ## Conectar tu IA (MCP)
 
@@ -120,18 +120,18 @@ App de IA ──stdio──► doji --mcp (el puente, Rust, sin ventana)
 - Si la página no recoge una petición en 15 s (la ventana oculta puede dormirse), la puerta contesta 503 y la IA recibe un error claro; la petición no se ejecuta más tarde. Una petición ya recogida puede tardar hasta 5 minutos (un `scan_watchlist` grande con Yahoo lento) y, si no, da 504.
 - Si doji no está abierto, el puente lo abre oculto (`--hidden`, como al iniciar sesión), sin que la aplicación de IA lo cierre con su grupo de procesos, y espera hasta 60 s a su puerta. Como mucho lo abre una vez cada 2 minutos. Si la petición ya había salido y doji se cierra sin contestar (por ejemplo, con «Quit doji»), no la repite ni abre doji: la IA recibe un error, porque el cambio podría hacerse dos veces.
 - La app imprime `mcp: listening on 127.0.0.1:<puerto>`, `mcp: the page did not take a request in 15 s` y `mcp: stopped`.
-- "Settings" › "Connect your AI" enseña el texto que hay que pegar en cada aplicación, con la ruta de la app (`mcp_command`; en Linux, la del AppImage si lo es).
+- "Settings" › "Accounts" › "Connect your AI" enseña el texto que hay que pegar en cada aplicación, con la ruta de la app (`mcp_command`; en Linux, la del AppImage si lo es).
 - **Probar `--mcp` siempre con `DOJI_DATA_DIR`**: sin ella, el puente leería la carpeta de tu doji real y, si no hubiera `mcp.json`, arrancaría la app compilada sobre ella. `npm run smoke:native` lo hace así.
 
 ## Traer los datos del doji del repositorio
 
-En la app, "Settings", "Import settings…", elige el `data/state.json` de la carpeta de tu doji del repositorio, mira lo que trae y lo que hay ahora, y pulsa "Replace". Las claves de Telegram y de las fuentes de reserva no están en ese archivo (`data/telegram.json` y `data/backup.json`): hay que ponerlas otra vez en "Settings". Más detalle en la [guía](../../docs/guia.md#configuración).
+En la app, "Settings" › "Configuration" › "Import settings…", elige el `data/state.json` de la carpeta de tu doji del repositorio, mira lo que trae y lo que hay ahora, y pulsa "Replace". Las claves de Telegram y de las fuentes de reserva no están en ese archivo (`data/telegram.json` y `data/backup.json`): hay que ponerlas otra vez en "Settings" › "Data" y "Alerts". Más detalle en la [guía](../../docs/guia.md#configuración).
 
 Con Google Drive, entrar con la misma cuenta trae la copia de Drive sin preguntar si la app aún no tiene configuración, y pregunta cuál conservar si ya tiene.
 
 ## Entrar con Google
 
-«Sign in with Google» (en la barra o en «Settings») abre la página de Google en el navegador del sistema, no en la ventana, con el mismo cliente «App de escritorio» del proyecto de Google de doji que usa la web (`packages/core/googleClient.ts`) y la misma sincronización con Drive (`packages/core/googleSync.ts`). La vuelta es `http://127.0.0.1:<puerto>/oauth/google`:
+«Sign in with Google» (en la barra o en «Settings» › «Accounts») abre la página de Google en el navegador del sistema, no en la ventana, con el mismo cliente «App de escritorio» del proyecto de Google de doji que usa la web (`packages/core/googleClient.ts`) y la misma sincronización con Drive (`packages/core/googleSync.ts`). La vuelta es `http://127.0.0.1:<puerto>/oauth/google`:
 
 1. Al pedir entrar, Rust (`src-tauri/src/google.rs`) empieza a escuchar en `127.0.0.1`, en un puerto que da el sistema, y core lo pone como `redirect_uri` (`ports.googleReturn`).
 2. Al llegar el navegador, Rust enseña la ventana y la pone delante, aunque estuviera cerrada, y se la da a la página (`doji:google-return`). La página comprueba el `state`, cambia el código por los permisos y le devuelve a Rust la tarjeta del resultado.

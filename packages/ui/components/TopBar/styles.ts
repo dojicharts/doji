@@ -459,6 +459,13 @@ export const WrappingActions = styled(ConfirmActions)`
   flex-wrap: wrap;
 `
 
+export const RowActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${SPACE.xs}px ${SPACE.sm}px;
+`
+
 export const TextButton = styled.button<{ $danger?: boolean }>`
   min-height: 26px;
   padding: ${SPACE.xs}px ${SPACE.sm}px;
@@ -473,12 +480,6 @@ export const TextButton = styled.button<{ $danger?: boolean }>`
     opacity: 0.5;
     cursor: default;
   }
-`
-
-// A button on a line of its own under a note: it lines up with its text and keeps its name on one line.
-export const LineButton = styled(TextButton)`
-  align-self: flex-start;
-  white-space: nowrap;
 `
 
 export const TypeButton = styled.button`
@@ -497,14 +498,19 @@ export const TypeButton = styled.button`
   }
 `
 
-export const TelegramForm = styled.form`
+export const RowForm = styled.form`
   display: flex;
-  flex-direction: column;
-  gap: ${SPACE.xs}px;
-  padding: 0 ${SPACE.md}px ${SPACE.sm}px;
+  min-width: 0;
+  align-items: center;
+  gap: ${SPACE.sm}px;
+
+  & > input {
+    flex: 1;
+    min-width: 0;
+  }
 
   & > button {
-    align-self: flex-start;
+    flex-shrink: 0;
   }
 `
 

@@ -26,6 +26,7 @@ export const ConfigPanel = ({ onExport, onImport, now }: ConfigPanelProps) => {
   const t = useT()
   const [step, setStep] = useState<Step>(IDLE)
   const inputRef = useRef<HTMLInputElement>(null)
+  const importRef = useRef<HTMLButtonElement>(null)
   const chosen = useRef(0)
   const questionId = useId()
   const fileId = useId()
@@ -56,21 +57,30 @@ export const ConfigPanel = ({ onExport, onImport, now }: ConfigPanelProps) => {
     if (step.kind !== 'confirm') return
     onImport(step.config)
     setStep({ kind: 'done' })
+    importRef.current?.focus()
+  }
+
+  const handleCancel = () => {
+    setStep(IDLE)
+    importRef.current?.focus()
   }
 
   return (
     <>
-      <Styles.MenuAction type="button" onClick={onExport}>
-        {t('config.export')}
-      </Styles.MenuAction>
-      <Styles.MenuAction type="button" onClick={() => inputRef.current?.click()}>
-        {t('config.import')}
-      </Styles.MenuAction>
+      <Styles.WrappingActions>
+        <SecondaryButton $compact type="button" onClick={onExport}>
+          {t('config.export')}
+        </SecondaryButton>
+        <SecondaryButton $compact ref={importRef} type="button" onClick={() => inputRef.current?.click()}>
+          {t('config.import')}
+        </SecondaryButton>
+      </Styles.WrappingActions>
       <Styles.HiddenInput
         ref={inputRef}
         type="file"
         accept="application/json,.json"
         aria-label={t('config.file')}
+        tabIndex={-1}
         onChange={handleFile}
       />
       {step.kind === 'invalid' && (
@@ -102,7 +112,7 @@ export const ConfigPanel = ({ onExport, onImport, now }: ConfigPanelProps) => {
             <Styles.TextButton type="button" $danger onClick={handleConfirm}>
               {t('config.replace')}
             </Styles.TextButton>
-            <SecondaryButton $compact type="button" onClick={() => setStep(IDLE)}>
+            <SecondaryButton $compact type="button" onClick={handleCancel}>
               {t('config.cancel')}
             </SecondaryButton>
           </Styles.WrappingActions>

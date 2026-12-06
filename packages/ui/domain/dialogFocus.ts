@@ -1,6 +1,13 @@
 import type { KeyboardEvent } from 'react'
 
-const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [href]'
+const FOCUSABLE = [
+  'button:not([disabled]):not([tabindex="-1"])',
+  'select:not([disabled])',
+  'input:not([disabled]):not([tabindex="-1"]):not([type="radio"])',
+  'input[type="radio"]:checked:not([disabled])',
+  'textarea:not([disabled])',
+  '[href]',
+].join(', ')
 
 export const keepTabInside = (event: KeyboardEvent, dialog: HTMLElement | null): void => {
   if (event.key !== 'Tab' || !dialog) return
