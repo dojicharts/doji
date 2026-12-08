@@ -6,7 +6,7 @@ El plan de trabajo de doji: el objetivo, las decisiones tomadas y el orden de la
 
 - Cada tarea pendiente es una incidencia de GitHub en `dojicharts/doji`, o en `dojicharts/dojicharts.github.io` si es de la web, con qué hay que hacer, por qué y «Hecha cuando». Aquí solo se enlaza.
 - Las fases van en orden, y dentro de cada fase las incidencias van en el orden de su lista. Los títulos no llevan número.
-- Etiquetas: una por fase (`fase-0`, `fase-3`, `fase-4`, `fase-5`) o por apartado (`fallos`, `sincronizacion`, `settings`, `entrar-con-google`); `decide-el-dueño` si necesita al dueño (aprobar, comprar, probar en sus dispositivos); `bloqueada` si espera a otra incidencia, con el motivo en la descripción; `en-curso` si alguien la está haciendo, con la rama en la descripción. Cada fase tiene su hito.
+- Etiquetas: una por fase (`fase-0`, `fase-3`, `fase-4`, `fase-5`) o por apartado (`fallos`, `sincronizacion`, `settings`, `entrar-con-google`); `decide-el-dueño` si necesita al dueño (aprobar, comprar, probar en sus dispositivos); `bloqueada` si espera a otra incidencia, con el motivo en la descripción; `en-curso` si alguien la está haciendo, con la rama en la descripción; `en-fila` si va en una fila que el sistema lanza sola, en orden, en cuanto se desbloquea. Cada fase tiene su hito.
 - La PR que hace una tarea cierra su incidencia («Closes #N»). Al cerrarse una incidencia, se quita `bloqueada` a las que solo esperaban por ella.
 - Una tarea nueva: se abre su incidencia, con su etiqueta y su hito, y se añade aquí en su sitio.
 - Cuando se cierra una fase entera, se borra su sección y se apunta en el historial de abajo.
@@ -103,32 +103,18 @@ Objetivo: que entrar con Google y sincronizar por Drive funcione de verdad para 
    - [#47](https://github.com/dojicharts/doji/issues/47) Probar con Google de verdad: que el md5Checksum coincida
    - [#48](https://github.com/dojicharts/doji/issues/48) Probar con Google de verdad: ordenador dormido, sin Wi-Fi, npm run dev y más de 5 MB
 
+Las cuatro esperan al dueño (`decide-el-dueño`).
+
 **Hecha cuando:** cualquiera que descargue doji puede entrar con su cuenta de Google y ver sus datos en dos ordenadores.
 
 ## Fase 4: apps de escritorio (Mac, Windows y Linux)
 
 Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
-1. [#55](https://github.com/dojicharts/doji/issues/55) Alertas con la ventana cerrada
-2. [#56](https://github.com/dojicharts/doji/issues/56) Entrar con Google desde la app
-3. [#57](https://github.com/dojicharts/doji/issues/57) Conectar tu IA (MCP) a la app instalada
-4. [dojicharts.github.io#5](https://github.com/dojicharts/dojicharts.github.io/issues/5) Explicar en la guía cómo conectar tu IA a la app instalada
-5. [#58](https://github.com/dojicharts/doji/issues/58) Instalador para Mac en GitHub Releases
-6. [#121](https://github.com/dojicharts/doji/issues/121) Instalador para Windows en GitHub Releases
-7. [#122](https://github.com/dojicharts/doji/issues/122) Instaladores para Linux en GitHub Releases
-8. [#59](https://github.com/dojicharts/doji/issues/59) Actualizaciones automáticas firmadas
-9. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows
-10. [#60](https://github.com/dojicharts/doji/issues/60) Pasar los datos del doji del repo a la app
-11. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad
-12. [dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6) Enlazar la descarga a la última versión de cada sistema
-13. [#62](https://github.com/dojicharts/doji/issues/62) Interfaz en inglés y español
+1. [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4) Explicar con capturas cómo abrir doji la primera vez en Mac y Windows (Mac ya está, en dojicharts.github.io#14; falta Windows)
+2. [#61](https://github.com/dojicharts/doji/issues/61) Probar la app en Mac, Windows y Linux de verdad (espera al dueño, `decide-el-dueño`: son sus máquinas)
 
 **Hecha cuando:** alguien que no programa descarga doji desde la web en Mac, Windows o Linux, lo abre, ve gráficos, le llegan alertas con la ventana cerrada y se actualiza solo.
-
-## Fase 5: mantenerlo vivo
-
-1. [#68](https://github.com/dojicharts/doji/issues/68) Publicar una versión con una sola acción
-2. [#69](https://github.com/dojicharts/doji/issues/69) Avisar dentro de la app cuando Yahoo falla para todos
 
 ---
 
@@ -136,7 +122,7 @@ Objetivo: descargar, doble clic y listo, sin Node ni terminal.
 
 | Riesgo | Qué pasaría | Cómo se reduce |
 |---|---|---|
-| Yahoo cambia o corta su acceso | Falla para todos a la vez | Respaldo con claves gratuitas, aviso dentro de la app, arreglo rápido con actualizaciones automáticas (fases 4 y 5) |
+| Yahoo cambia o corta su acceso | Falla para todos a la vez | Respaldo con claves gratuitas, aviso dentro de la app, arreglo rápido con actualizaciones automáticas y `npm run release` (hechos en las fases 4 y 5) |
 | Avisos de «app no identificada» en Mac y Windows | Parte de la gente no se atreve a abrirla | Instrucciones con capturas en la web; pagar las firmas solo si se decide |
 | Tres sistemas para una persona | Mucho trabajo de mantenimiento | Un solo repo y un solo proyecto de Tauri; compilaciones y publicación automáticas |
 
@@ -164,3 +150,4 @@ Decidido el 28/11/2026: por ahora no. Lo que hay que saber para cuando se retome
 - **29/11/2026, tres fallos conocidos y una prueba hechos:** PR #29 ([#30](https://github.com/dojicharts/doji/issues/30), [#31](https://github.com/dojicharts/doji/issues/31) y [#32](https://github.com/dojicharts/doji/issues/32)): la app ya no se queda en blanco al reconstruir el gráfico, con dos pestañas visibles ninguna se bloquea (cada pestaña usa una sola conexión) y el último cambio no se pierde al cerrar la pestaña con más de unos 60 KB de configuración (las notas viajan por símbolo); y el dueño probó con Google de verdad cerrar sesión y volver a entrar ([#46](https://github.com/dojicharts/doji/issues/46)).
 - **30/11/2026, fase 3 cerrada (PRs #77, #91, #96, #100 y #102):** la prueba de Tauri confirmó que la app de escritorio recibe los datos de Yahoo sin servidor (las alertas con la ventana cerrada irán en Rust); la lógica está en `packages/core`, sin Node y detrás de puertos; la interfaz en `packages/ui`, hablando por un cliente; lo común en `packages/shared`; el servidor en `apps/server` y el MCP en `apps/mcp`, con npm workspaces y los comandos de siempre desde la raíz. `mcp/index.ts` sigue para quien ya lo registró, y `apps/native` llega con #54.
 - **2–3/12/2026, fallos, sincronización, entrar con Google y app de escritorio (PRs #108–#112, #115–#119 y dojicharts.github.io#13):** cada alerta llega una sola vez a Telegram con dos ordenadores y solo salta cuando el precio la cruza de verdad ([#33](https://github.com/dojicharts/doji/issues/33), [#93](https://github.com/dojicharts/doji/issues/93)); restaurar una versión antigua de Drive deja esa versión en todos los ordenadores y una nota borrada ya no vuelve sin preguntar ([#87](https://github.com/dojicharts/doji/issues/87), [#88](https://github.com/dojicharts/doji/issues/88)); «Cerrar sesión» solo cierra este ordenador, «Retirar el permiso» es un botón aparte y la política de privacidad lo dice ([#37](https://github.com/dojicharts/doji/issues/37), [dojicharts.github.io#3](https://github.com/dojicharts/dojicharts.github.io/issues/3)); se sincronizan copias de más de 5 MB ([#40](https://github.com/dojicharts/doji/issues/40)); «Sign in» y el estado de Drive en la barra de arriba ([#64](https://github.com/dojicharts/doji/issues/64)); y la app de escritorio de Tauri en `apps/native`, con la interfaz y core dentro y sin Node ([#54](https://github.com/dojicharts/doji/issues/54)). Sin probar aún en la app: Cmd+Q, cerrar con el botón rojo, enlaces externos y copiar y pegar, ni Windows y Linux (quedan para [#61](https://github.com/dojicharts/doji/issues/61)).
+- **3–6/12/2026, fase 4 casi entera, fase 5 cerrada e interfaz renovada (PRs #124–#138 y #147–#157, y dojicharts.github.io#14–#16, #19 y #21):** la app de escritorio sigue vigilando las alertas con la ventana cerrada, desde la barra de menú o la bandeja, con la vigilancia en Rust, y puede abrirse al iniciar el ordenador ([#55](https://github.com/dojicharts/doji/issues/55)); se entra con Google desde la app, en el navegador del sistema ([#56](https://github.com/dojicharts/doji/issues/56)); tu IA se conecta a la app instalada por MCP (`--mcp` y «Settings › Connect your AI»), y la guía lo explica ([#57](https://github.com/dojicharts/doji/issues/57), [dojicharts.github.io#5](https://github.com/dojicharts/dojicharts.github.io/issues/5)); instaladores en GitHub Releases para Mac (un `.dmg` universal), Windows (`.exe`) y Linux (`.AppImage`, `.deb` y `.rpm`) ([#58](https://github.com/dojicharts/doji/issues/58), [#121](https://github.com/dojicharts/doji/issues/121), [#122](https://github.com/dojicharts/doji/issues/122)); actualizaciones automáticas firmadas con las claves gratuitas del actualizador de Tauri ([#59](https://github.com/dojicharts/doji/issues/59)); «Import settings…» enseña qué trae el `state.json` del doji del repo antes de pasarlo a la app ([#60](https://github.com/dojicharts/doji/issues/60)); exportar ajustes, CSV y capturas abre el diálogo de guardar del sistema ([#129](https://github.com/dojicharts/doji/issues/129)); la interfaz, en inglés y español, con la del sistema por defecto ([#62](https://github.com/dojicharts/doji/issues/62)); y en la web, el botón de descarga lleva a la última versión ([dojicharts.github.io#6](https://github.com/dojicharts/dojicharts.github.io/issues/6)) y «Primeros pasos» explica con capturas cómo abrir doji la primera vez en Mac (falta Windows, [dojicharts.github.io#4](https://github.com/dojicharts/dojicharts.github.io/issues/4)). Fase 5 cerrada: subir la versión de `package.json` en `main` publica sola la etiqueta, los instaladores y la actualización, y `npm run release` abre la PR de la versión ([#68](https://github.com/dojicharts/doji/issues/68)); la barra de arriba avisa cuando Yahoo deja de responder a todos ([#69](https://github.com/dojicharts/doji/issues/69)). Publicadas las versiones 0.2.0 (4/12, PR #134), 0.3.0 (5/12, PR #136) y 0.4.0 (6/12, PR #157). Interfaz renovada, en fila (5–6/12): fuera la cinta de mercados ([#139](https://github.com/dojicharts/doji/issues/139)); la esquina de «más herramientas» de la barra izquierda, solo al pasar el ratón ([#143](https://github.com/dojicharts/doji/issues/143)); el menú «Chart» con controles segmentados y una base común de diseño para los menús ([#144](https://github.com/dojicharts/doji/issues/144)); el filtro de la lista, un icono en su cabecera ([#142](https://github.com/dojicharts/doji/issues/142)); los paneles bajo la lista, una barra de pestañas ([#141](https://github.com/dojicharts/doji/issues/141)); siete temas más, diez en total ([#140](https://github.com/dojicharts/doji/issues/140)); Settings, un diálogo con secciones ([#145](https://github.com/dojicharts/doji/issues/145)); «Indicators», un panel con buscador y una leyenda interactiva en el gráfico ([#146](https://github.com/dojicharts/doji/issues/146)); y la guía, sin la cinta y con los diez temas ([dojicharts.github.io#17](https://github.com/dojicharts/dojicharts.github.io/issues/17), [dojicharts.github.io#18](https://github.com/dojicharts/dojicharts.github.io/issues/18)). Además, las capturas y el smoke usan un Chrome aparte, nunca el del usuario (PR #147). Lo que esas PRs no pudieron probar en Mac, Windows y Linux de verdad (bandeja y barra de menú, notificaciones, el actualizador entre dos versiones publicadas, el MCP en Windows y Linux) queda para [#61](https://github.com/dojicharts/doji/issues/61).
