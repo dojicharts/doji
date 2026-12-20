@@ -1,7 +1,11 @@
 import { expect, test } from 'vitest'
 import { base64Url, bytesFromBase64 } from './base64'
 
-const asBuffer = (text: string): number[] => [...Buffer.from(text, 'base64')]
+const decodeLowBytesWithBuffer = (text: string): number[] => {
+  // Node 26.15 can skip wide characters that 26.13 decoded using their low bytes.
+  const narrow = Buffer.from(text, 'latin1').toString('latin1')
+  return [...Buffer.from(narrow, 'base64')]
+}
 
 // A fixed sequence, so that a failure can be repeated.
 const makeDraw = (seed: number) => {
@@ -22,16 +26,22 @@ test('Should read the bytes of a text in either base64 alphabet, padded or not',
   expect([...bytesFromBase64('')]).toEqual([])
 })
 
-test('Should read the same bytes as Node from a text that is not clean base64', () => {
-  const odd = ['=', '====', 'a', 'ab', 'abc', 'abcde', 'ab=cd', ' aG9s\nYQ== ', 'no es base64 ni un mensaje', '!!!!', 'aG9s€YQ', 'QUJD====QUJD']
-  for (const text of odd) expect([...bytesFromBase64(text)], JSON.stringify(text)).toEqual(asBuffer(text))
+test('Should use the low bytes of wide characters for base64 digits and padding', () => {
+  expect([...bytesFromBase64('\nŁzé!B')]).toEqual([3, 48])
+  expect([...bytesFromBase64('QUĽJD')]).toEqual([65])
+  expect([...bytesFromBase64('QU😀JD')]).toEqual([65])
 })
 
-test('Should read the same bytes as Node from any text', () => {
+test('Should match the Buffer decoding of low bytes in text that is not clean base64', () => {
+  const odd = ['=', '====', 'a', 'ab', 'abc', 'abcde', 'ab=cd', ' aG9s\nYQ== ', 'no es base64 ni un mensaje', '!!!!', 'aG9s€YQ', 'QUJD====QUJD']
+  for (const text of odd) expect([...bytesFromBase64(text)], JSON.stringify(text)).toEqual(decodeLowBytesWithBuffer(text))
+})
+
+test('Should match the Buffer decoding of low bytes in arbitrary text', () => {
   const draw = makeDraw(7)
   for (let run = 0; run < 5_000; run += 1) {
     const text = Array.from({ length: draw(40) }, () => SIGNS[draw(SIGNS.length)]).join('')
-    expect([...bytesFromBase64(text)], JSON.stringify(text)).toEqual(asBuffer(text))
+    expect([...bytesFromBase64(text)], JSON.stringify(text)).toEqual(decodeLowBytesWithBuffer(text))
   }
 })
 

@@ -3,8 +3,8 @@ const OUTSIDE_ALPHABET = /[^A-Za-z0-9+/]/g
 
 const lowByte = (char: string): string => String.fromCharCode(char.charCodeAt(0) & 0xff)
 
-// Reads any text as Node's Buffer does, quirks included: only the low byte of each character counts, either alphabet
-// goes, with or without padding, nothing after the first "=" does, and any other character is skipped.
+// Reads the low byte of each UTF-16 code unit. Accepts both base64 alphabets with or without padding,
+// stops at the first "=", and skips bytes outside the alphabets before it.
 export const bytesFromBase64 = (text: string): Uint8Array => {
   const narrow = text.replace(WIDE, lowByte)
   const clean = narrow.split('=', 1)[0].replaceAll('-', '+').replaceAll('_', '/').replace(OUTSIDE_ALPHABET, '')
