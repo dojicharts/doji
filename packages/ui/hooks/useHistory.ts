@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { History } from '../../shared/types'
 import { isApiError } from '../api/client'
 import { useDoji } from '../api/DojiContext'
+import { keepHistory } from '../domain/keepHistory'
 import { type HistoryStore, sharedHistoryStore } from './historyStore'
 
 type HistoryState = {
@@ -45,7 +46,8 @@ export const useHistory = (
     const load = () =>
       fetchRef
         .current(symbol)
-        .then((history) => {
+        .then((fresh) => {
+          const history = keepHistory(store.get(symbol), fresh)
           store.keep(symbol, history)
           if (active) setState(ready(symbol, history))
         })

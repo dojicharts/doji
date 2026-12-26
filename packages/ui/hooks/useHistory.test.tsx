@@ -106,6 +106,19 @@ test('Should refresh every fifteen seconds while the tab is visible', async () =
   expect(result.current.history?.bars[0].close).toBe(2)
 })
 
+test('Should keep the same list of bars when a refresh brings the same ones, with its new date', async () => {
+  vi.useFakeTimers()
+  let asked = 0
+  const fetcher = vi.fn(async (symbol: string) => ({ ...historyOf(symbol), fetchedAt: String((asked += 1)) }))
+  const { result } = renderHook(() => useHistory('AAPL', fetcher, store))
+  await act(async () => vi.advanceTimersByTimeAsync(10))
+  const first = result.current.history
+  await act(async () => vi.advanceTimersByTimeAsync(15_000))
+  expect(result.current.history?.fetchedAt).toBe('2')
+  expect(result.current.history?.bars).toBe(first?.bars)
+  expect(store.get('AAPL')?.bars).toBe(first?.bars)
+})
+
 test('Should keep what is on screen when a refresh fails', async () => {
   vi.useFakeTimers()
   const fetcher = vi

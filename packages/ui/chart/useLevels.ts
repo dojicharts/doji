@@ -17,7 +17,7 @@ const NONE: number[] = []
 export const useLevels = ({ handles, history, settings, lines, color }: UseLevelsArgs): number[] => {
   const computed = useMemo(
     () => (settings.visible ? supportsAndResistances(history.info.symbol, history.bars, settings.perSide) : null),
-    [history, settings.visible, settings.perSide],
+    [history.info.symbol, history.bars, settings.visible, settings.perSide],
   )
   const prices = useMemo(
     () =>
