@@ -17,6 +17,74 @@ test('Should load quotes keyed by symbol', async () => {
   await waitFor(() => expect(Object.keys(result.current.quotes)).toEqual(['AAPL', 'MSFT']))
   expect(result.current.quotes.AAPL.price).toBe(10)
   expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(result.current.loaded).toBe(true)
+})
+
+test('Should start over for new symbols, also when they are the ones it had before', async () => {
+  const replies: ((value: Quote[]) => void)[] = []
+  const fetcher = vi.fn(() => new Promise<Quote[]>((resolve) => replies.push(resolve)))
+  const { result, rerender } = renderHook(({ symbols }) => useQuotes(symbols, fetcher), { initialProps: { symbols: ['AAPL'] } })
+  await act(async () => replies[0]([quote('AAPL', 10)]))
+  expect(result.current.loaded).toBe(true)
+  rerender({ symbols: ['KO'] })
+  expect(result.current.loaded).toBe(false)
+  rerender({ symbols: ['AAPL'] })
+  expect(result.current.loaded).toBe(false)
+  await act(async () => replies[2]([quote('AAPL', 10)]))
+  expect(result.current.loaded).toBe(true)
+})
+
+test('Should ignore a late initial response when its subscription has ended', async () => {
+  const replies: ((value: Quote[]) => void)[] = []
+  const fetcher = vi.fn(() => new Promise<Quote[]>((resolve) => replies.push(resolve)))
+  const { result, rerender } = renderHook(({ symbols }) => useQuotes(symbols, fetcher), { initialProps: { symbols: ['AAPL'] } })
+  await waitFor(() => expect(replies).toHaveLength(1))
+  rerender({ symbols: ['KO'] })
+  await waitFor(() => expect(replies).toHaveLength(2))
+  await act(async () => replies[0]([quote('AAPL', 10)]))
+  expect(result.current.loaded).toBe(false)
+  await act(async () => replies[1]([quote('KO', 60)]))
+  expect(result.current.loaded).toBe(true)
+})
+
+const answering = (...answers: (string[] | 'fails')[]) => {
+  let asked = 0
+  return vi.fn(async (_symbols: string[]): Promise<Quote[]> => {
+    const answer = answers[Math.min(asked++, answers.length - 1)]
+    if (answer === 'fails') throw new Error('down')
+    return answer.map((symbol) => quote(symbol, 10))
+  })
+}
+
+// Whether the prices are in after the first request and after each of the refreshes that follow it.
+const loadedAfterEach = async (symbols: string[], fetcher: ReturnType<typeof answering>, refreshes: number) => {
+  vi.useFakeTimers()
+  const { result } = renderHook(() => useQuotes(symbols, fetcher))
+  const seen: boolean[] = []
+  for (let round = 0; round <= refreshes; round += 1) {
+    await act(async () => vi.advanceTimersByTimeAsync(round === 0 ? 0 : 15_000))
+    seen.push(result.current.loaded)
+  }
+  return seen
+}
+
+test('Should wait for the symbols still without a price while the answers keep bringing more', async () => {
+  const fetcher = answering(['A', 'B'], ['A', 'B', 'C'], ['A', 'B', 'C', 'D'])
+  expect(await loadedAfterEach(['A', 'B', 'C', 'D'], fetcher, 2)).toEqual([false, false, true])
+})
+
+test('Should stop waiting for a symbol that never gets a price', async () => {
+  expect(await loadedAfterEach(['A', 'ZZZ'], answering(['A']), 1)).toEqual([false, true])
+})
+
+test('Should be ready after a later answer when the first one failed or came empty', async () => {
+  expect(await loadedAfterEach(['A'], answering('fails', ['A']), 1)).toEqual([false, true])
+  expect(await loadedAfterEach(['A', 'B'], answering([], ['A', 'B']), 1)).toEqual([false, true])
+  expect(await loadedAfterEach(['A', 'B'], answering('fails', 'fails', ['A'], ['A', 'B']), 3)).toEqual([false, false, false, true])
+})
+
+test('Should not take failures and empty answers as the prices while there is none', async () => {
+  expect(await loadedAfterEach(['A'], answering('fails', [], 'fails'), 3)).toEqual([false, false, false, false])
 })
 
 test('Should not ask for quotes of an empty list', async () => {
@@ -310,4 +378,38 @@ test('Should take the symbols of a slow full answer that a later partial answer 
   await act(async () => full([quote('AAPL', 11), quote('KO', 61)]))
   expect(result.current.quotes.KO.price).toBe(62)
   expect(result.current.quotes.AAPL.price).toBe(11)
+})
+
+test('Should be ready once live prices cover every symbol, when the requests fail', async () => {
+  const { open, opened } = fakeStream()
+  const failing = vi.fn(() => Promise.reject(new Error('down')))
+  const { result } = renderHook(() => useQuotes(['A', 'B'], failing, false, open))
+  await act(async () => undefined)
+  act(() => opened[0].onTicks([liveTick('A', 10, 1000)]))
+  expect(result.current.loaded).toBe(false)
+  act(() => opened[0].onTicks([liveTick('B', 10, 1000)]))
+  expect(result.current.loaded).toBe(true)
+})
+
+test('Should not take the live prices for the answer of a request still on its way', async () => {
+  const { open, opened } = fakeStream()
+  const replies: ((value: Quote[]) => void)[] = []
+  const fetcher = vi.fn(() => new Promise<Quote[]>((resolve) => replies.push(resolve)))
+  const { result } = renderHook(() => useQuotes(['A'], fetcher, false, open))
+  act(() => opened[0].onTicks([liveTick('A', 10, 1000)]))
+  expect(result.current.loaded).toBe(false)
+  await act(async () => replies[0]([]))
+  expect(result.current.loaded).toBe(true)
+})
+
+test('Should stop waiting for a symbol without a price when the others come live and the requests fail', async () => {
+  vi.useFakeTimers()
+  const { open, opened } = fakeStream()
+  const failing = vi.fn(() => Promise.reject(new Error('down')))
+  const { result } = renderHook(() => useQuotes(['A', 'ZZZ'], failing, false, open))
+  act(() => opened[0].onTicks([liveTick('A', 10, 1000)]))
+  await act(async () => vi.advanceTimersByTimeAsync(0))
+  expect(result.current.loaded).toBe(false)
+  await act(async () => vi.advanceTimersByTimeAsync(15_000))
+  expect(result.current.loaded).toBe(true)
 })

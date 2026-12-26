@@ -10,6 +10,8 @@ import { driveTextOf } from '../packages/core/googleSync'
 import { dayInZone, mondayOf } from '../packages/shared/dates'
 import { sessionDayOf, tradesOnWeekends } from '../packages/shared/indicatorAlerts'
 import { symbolsOf } from '../packages/shared/listItems'
+import { displaySymbol } from '../packages/shared/symbols'
+import { formatPrice } from '../packages/ui/chart/format'
 import { findOpenGaps } from '../packages/ui/domain/gaps'
 import { themes } from '../packages/ui/theme/tokens'
 import type { AppState, Drawing, History, LiveTick, Quote, ThemeName, TrendLine } from '../packages/shared/types'
@@ -295,6 +297,15 @@ const chooseChartType = async (name: string): Promise<void> => {
 }
 
 const row = (symbol: string) => page.getByRole('listitem').getByRole('button', { name: new RegExp(`^${symbol}\\b`) })
+
+// The symbols of the list from the top, as their rows name them.
+const listedSymbols = async (): Promise<string[]> =>
+  (await page.locator('aside').getByRole('button', { name: /^Remove / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))).map(
+    (label) => label.replace('Remove ', ''),
+  )
+
+const changesArrived = () =>
+  page.waitForFunction(() => [...document.querySelectorAll('aside li button > div:nth-child(3)')].every((cell) => cell.textContent !== '—'), undefined, { timeout: 20_000 })
 
 const drawLine = async (box: Box, from: [number, number], to: [number, number]): Promise<void> => {
   await pickTool('Trend line')
@@ -2195,18 +2206,59 @@ await step('reordena la lista arrastrando una fila', async () => {
   check([...after].sort().join(',') === [...before].sort().join(','), 'la lista perdió o ganó símbolos al reordenar')
 })
 
+await step('con un orden puesto, las filas no se mueven con los precios en vivo hasta pulsar la cabecera', async () => {
+  const manual = activeItems(await savedState()).map((item) => item.symbol)
+  const quoteOf = async (symbol: string): Promise<Quote> =>
+    ((await (await fetch(`${url}/api/quotes?symbols=${encodeURIComponent(symbol)}`)).json()) as Quote[])[0]
+  const send = ({ symbol, change, changePercent }: Quote, price: number): void => {
+    const tick: LiveTick = { symbol, price, change, changePercent, time: Date.now(), session: 'regular', volume: null }
+    streamBody = `retry: 1000\n\ndata: ${JSON.stringify([tick])}\n\n`
+  }
+  try {
+    // With a retry of a second the page keeps asking for the stream, so the next price sent reaches it.
+    const first = await quoteOf(manual[0])
+    send(first, first.price)
+    await page.reload()
+    await waitForChart()
+    await page.getByRole('img', { name: 'Live prices' }).waitFor({ timeout: 10_000 })
+    await changesArrived()
+    const header = button(/^Sort by Chg%/)
+    await header.click()
+    const frozen = await listedSymbols()
+    const last = frozen[frozen.length - 1]
+    const symbol = manual.find((one) => displaySymbol(one) === last) ?? last
+    const quote = await quoteOf(symbol)
+    // Half as much again: the highest change of the list, whether the market is open or not.
+    const price = Number((quote.price * 1.5).toFixed(2))
+    send(quote, price)
+    await row(last).getByText(formatPrice(price, symbol), { exact: true }).waitFor({ timeout: 10_000 })
+    check((await listedSymbols()).join() === frozen.join(), `las filas se movieron solas: ${await listedSymbols()}`)
+    check((await header.getAttribute('aria-label')) === 'Sort by Chg%, highest first', 'la cabecera cambió sin pulsarla')
+    await shot(`${String(stepNumber).padStart(2, '0')} las filas siguen en su sitio con el precio nuevo`)
+    await header.click()
+    check((await listedSymbols())[0] === last, `el clic no recolocó ${last}: ${await listedSymbols()}`)
+    check((await header.getAttribute('aria-label')) === 'Sort by Chg%, highest first', 'recolocar cambió el sentido')
+    await header.click()
+    check((await listedSymbols()).at(-1) === last, `el segundo clic no invirtió el orden: ${await listedSymbols()}`)
+    check((await header.getAttribute('aria-label')) === 'Sort by Chg%, lowest first', 'la cabecera no dice que se invirtió')
+    await header.click()
+    check((await listedSymbols()).join() === manual.map(displaySymbol).join(), `no volvió al orden propio: ${await listedSymbols()}`)
+    check((await savedState()).watchlistSort === null, 'no se guardó que la lista ya no está ordenada')
+  } finally {
+    streamBody = QUIET_STREAM
+  }
+  await page.reload()
+  await waitForChart()
+})
+
 await step('ordena la lista por cambio, lo invierte, lo recuerda y vuelve al orden propio', async () => {
   const manual = activeItems(await savedState()).map((item) => item.symbol)
   const changes = async (): Promise<number[]> =>
     (await page.locator('aside li button > div:nth-child(3)').allTextContents()).map((text) =>
       Number(text.replace('−', '-').replace('%', '')),
     )
-  const shownSymbols = async (): Promise<string[]> =>
-    (await page.locator('aside').getByRole('button', { name: /^Remove / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))).map(
-      (label) => label.replace('Remove ', ''),
-    )
   const ordered = (values: number[], direction: number): boolean => values.every((value, index) => index === 0 || (value - values[index - 1]) * direction <= 0)
-  await page.waitForFunction(() => [...document.querySelectorAll('aside li button > div:nth-child(3)')].every((cell) => cell.textContent !== '—'), undefined, { timeout: 20_000 })
+  await changesArrived()
   const changeHeader = button(/^Sort by Chg%/)
   await changeHeader.click()
   check((await changeHeader.textContent()) === 'Chg% ▼', 'la cabecera no marca el orden descendente')
@@ -2217,12 +2269,12 @@ await step('ordena la lista por cambio, lo invierte, lo recuerda y vuelve al ord
   check(JSON.stringify((await savedState()).watchlistSort) === JSON.stringify({ column: 'change', direction: 'asc' }), 'el orden no se guardó')
   await page.reload()
   await waitForChart()
-  await page.waitForFunction(() => [...document.querySelectorAll('aside li button > div:nth-child(3)')].every((cell) => cell.textContent !== '—'), undefined, { timeout: 20_000 })
+  await changesArrived()
   check(ordered(await changes(), -1), 'el orden no se mantuvo al recargar')
   check(activeItems(await savedState()).map((item) => item.symbol).join() === manual.join(), 'ordenar cambió el orden guardado de la lista')
   await changeHeader.click()
   check((await savedState()).watchlistSort === null, 'el tercer clic no quitó el orden')
-  check((await shownSymbols()).join() === manual.join(), `no volvió al orden propio: ${await shownSymbols()}`)
+  check((await listedSymbols()).join() === manual.join(), `no volvió al orden propio: ${await listedSymbols()}`)
 })
 
 await step('añade columnas a la lista, las rellena, ordena por una y las quita', async () => {

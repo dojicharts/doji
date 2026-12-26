@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
-import type { Earnings, ListItem, Quote, WatchlistSort } from '../../shared/types'
-import { nextSort, sortItems } from './watchlistSort'
+import type { Earnings, ListItem, Quote, SortColumn, WatchlistSort } from '../../shared/types'
+import { hasDataFor, inOrder, nextSort, orderOf, sortAfterClick, sortItems } from './watchlistSort'
 
 const item = (symbol: string): ListItem => ({ symbol, name: symbol, exchange: 'NYSE' })
 const section = (id: string): ListItem => ({ kind: 'section', id, title: id })
@@ -86,6 +86,76 @@ test('Should start the symbol column from A to Z', () => {
 
 test('Should start over on another column', () => {
   expect(nextSort({ column: 'change', direction: 'asc' }, 'last')).toEqual({ column: 'last', direction: 'desc' })
+})
+
+test('Should keep the rows in a frozen order whatever their quotes say, with the new ones at the end of their section', () => {
+  const grouped = [item('PEP'), item('KO'), section('One'), item('AAPL')]
+  const frozen = orderOf(sortItems(grouped, quotes, { column: 'change', direction: 'desc' }))
+  expect(frozen).toEqual(['KO', 'PEP', 'AAPL'])
+  const changed = [item('NVDA'), item('PEP'), item('KO'), section('One'), item('MSFT'), item('AAPL')]
+  expect(symbols(inOrder(changed, frozen))).toEqual(['KO', 'PEP', 'NVDA', '[One]', 'AAPL', 'MSFT'])
+  expect(symbols(inOrder([item('KO'), section('One'), item('AAPL')], frozen))).toEqual(['KO', '[One]', 'AAPL'])
+})
+
+test('Should keep a frozen order when a section is gone, by a filter or by the user', () => {
+  const frozen = ['KO', 'PEP', 'AAPL', 'MSFT']
+  expect(symbols(inOrder([item('PEP'), item('KO'), item('MSFT'), item('AAPL')], frozen))).toEqual(['KO', 'PEP', 'AAPL', 'MSFT'])
+})
+
+test('Should sort again in the same direction when the rows shown are out of order, and go on when they are in order', () => {
+  const desc = { column: 'change', direction: 'desc' } as const
+  const asc = { column: 'change', direction: 'asc' } as const
+  expect(sortAfterClick(desc, 'change', plain, quotes)).toBe(desc)
+  expect(sortAfterClick(asc, 'change', plain, quotes)).toBe(asc)
+  expect(sortAfterClick(desc, 'change', sortItems(plain, quotes, desc), quotes)).toEqual(asc)
+  expect(sortAfterClick(asc, 'change', sortItems(plain, quotes, asc), quotes)).toBeNull()
+})
+
+test('Should look only at the rows shown, each section on its own', () => {
+  const desc = { column: 'change', direction: 'desc' } as const
+  const asc = { column: 'change', direction: 'asc' } as const
+  expect(sortAfterClick(desc, 'change', [item('AAPL'), item('PEP')], quotes)).toEqual(asc)
+  expect(sortAfterClick(desc, 'change', [item('KO'), item('PEP'), section('One'), item('AAPL'), item('MSFT')], quotes)).toEqual(asc)
+  expect(sortAfterClick(desc, 'change', [item('KO'), item('PEP'), section('One'), item('MSFT'), item('AAPL')], quotes)).toBe(desc)
+})
+
+test('Should take the rows with the same value, or with none, as in order', () => {
+  const desc = { column: 'change', direction: 'desc' } as const
+  const twins = { ...quotes, PEP: quote('PEP', 140, 1.5) }
+  expect(sortAfterClick(desc, 'change', [item('PEP'), item('KO')], twins)).toEqual({ column: 'change', direction: 'asc' })
+  expect(sortAfterClick(desc, 'change', [item('KO'), item('PEP'), item('YYY'), item('ZZZ')], quotes)).toEqual({ column: 'change', direction: 'asc' })
+  expect(sortAfterClick(desc, 'change', [item('ZZZ'), item('KO')], quotes)).toBe(desc)
+})
+
+test('Should sort by another column at once, whatever the rows shown', () => {
+  const desc = { column: 'change', direction: 'desc' } as const
+  expect(sortAfterClick(desc, 'last', plain, quotes)).toEqual({ column: 'last', direction: 'desc' })
+  expect(sortAfterClick(null, 'symbol', plain, quotes)).toEqual({ column: 'symbol', direction: 'asc' })
+})
+
+test('Should know what data each column waits for', () => {
+  const needs: Record<SortColumn, 'nothing' | 'quotes' | 'metrics' | 'earnings'> = {
+    symbol: 'nothing',
+    flag: 'nothing',
+    last: 'quotes',
+    change: 'quotes',
+    ext: 'quotes',
+    gain: 'quotes',
+    gainValue: 'quotes',
+    rsi: 'metrics',
+    fromHigh: 'metrics',
+    relVolume: 'metrics',
+    level: 'metrics',
+    earnings: 'earnings',
+  }
+  const none = { quotes: false, metrics: false, earnings: false }
+  Object.entries(needs).forEach(([name, data]) => {
+    const column = name as SortColumn
+    expect(hasDataFor(column, none), column).toBe(data === 'nothing')
+    ;(['quotes', 'metrics', 'earnings'] as const).forEach((arrived) =>
+      expect(hasDataFor(column, { ...none, [arrived]: true }), `${column} with ${arrived}`).toBe(data === 'nothing' || data === arrived),
+    )
+  })
 })
 
 const metricsOf = (rsi: number, fromHighPercent: number, volumeRatio: number, percent: number): SymbolMetrics => ({

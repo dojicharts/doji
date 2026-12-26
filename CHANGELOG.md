@@ -4,6 +4,10 @@ Qué cambia en cada versión, contado para quien usa doji. El detalle de cada fu
 
 Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
+## Sin publicar
+
+- Con la lista ordenada por una columna, las filas ya no cambian de sitio solas cuando cambian los precios: se recolocan al pulsar la cabecera y, si todo está ya en su sitio, ese clic invierte el orden.
+
 ## 0.4.0 (06/12/2026)
 
 - Si Yahoo deja de responder, la barra de arriba lo avisa y dice si doji está usando tus claves de reserva o lo último que tenía guardado; el aviso se quita solo cuando Yahoo vuelve.
