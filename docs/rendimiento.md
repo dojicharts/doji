@@ -4,7 +4,7 @@ Medición de toda la app y las mejoras que salieron de ella ([incidencia #163](h
 
 ## Resumen
 
-- **Con la lista quieta** (sin precios nuevos) doji ya no rehace el gráfico en cada refresco: el JavaScript en reposo baja de 9,2 a 0,4 ms por segundo.
+- **Con la lista quieta** (sin precios nuevos) doji ya no rehace el gráfico en cada refresco (salvo con el gráfico en euros o repitiendo el pasado, donde sigue igual que antes): el JavaScript en reposo baja de 9,2 a 0,4 ms por segundo.
 - **Con precios en vivo** solo se vuelven a dibujar las filas que cambian y lo que de verdad cambia en el gráfico.
 - **Cambiar a un símbolo ya visto** tarda un 44 % menos en Chrome.
 - No cambia nada de lo que se ve ni cada cuánto se piden los datos.
@@ -12,7 +12,9 @@ Medición de toda la app y las mejoras que salieron de ella ([incidencia #163](h
 
 ## Antes y después
 
-De `main` tal como estaba (`bbbcf43`) a todas las mejoras juntas, con 5 repeticiones alternadas.
+De `main` tal como estaba (`bbbcf43`) a todas las mejoras juntas, con 5 repeticiones alternadas salvo donde se dice otra cosa.
+
+Casi todo se midió antes del último arreglo (que un indicador recién encendido se pinte). Con el código final se midieron los gestos, y en Chrome una comparación posterior (3 rondas en reposo, con precios sin el símbolo abierto y cambiando de símbolo) no vio diferencias fuera de la variación.
 
 ### Web (Chrome)
 
@@ -28,11 +30,15 @@ De `main` tal como estaba (`bbbcf43`) a todas las mejoras juntas, con 5 repetici
 | Cambiar a un símbolo ya visto (ms) | 121 (114–134) | 67 (66–69) | −44 % |
 | Cambiar a un símbolo nuevo (ms) | 91 (89–115) | 84 (83–104) | igual |
 | Cambiar de temporalidad (ms) | 65 (63–78) | 66 (64–70) | igual |
-| Arrastrar el gráfico: tiempo ocupado (ms) | 1.149 (1.148–1.212) | 795 (778–833) | −31 % |
+| Pasar el ratón por el gráfico: tiempo ocupado (ms) | 351 (338–356) | 392 (360–408) | +12 % (ver abajo) |
+| Arrastrar el gráfico: tiempo ocupado (ms) | 1.029 (1.020–1.120) | 816 (783–833) | −21 % |
+| Ampliar el gráfico: tiempo ocupado (ms) | 121 (119–145) | 110 (109–131) | igual |
 | Fotogramas al arrastrar y ampliar (ms, mediana) | 16,7 | 16,7 | igual |
 | Memoria de JavaScript tras tres rondas (MB) | 104 | 93 | −11 %, sin crecer |
 | JavaScript de la app (KB) | 871 | 872 | igual |
 | Peticiones al arrancar y en 60 s | | | las mismas |
+
+Pasar el ratón salió peor en la sesión de los gestos, sin llegar a superar la variación entre repeticiones. En una sesión anterior no cambiaba (365 → 359 ms). Al repetir los gestos con el equipo muy cargado (carga 15) las variaciones fueron tan grandes que no dicen nada (pasar el ratón 546 → 416 ms, arrastrar 1.032 → 1.068), así que no se sabe si es real, y la bajada al arrastrar tampoco se confirmó ahí.
 
 ### Escritorio (macOS)
 
@@ -44,22 +50,35 @@ De `main` tal como estaba (`bbbcf43`) a todas las mejoras juntas, con 5 repetici
 | Precios sin el símbolo abierto: procesador de gráficos (ms/s) | 78 (75–81) | 50 (50–53) | −36 % |
 | Precios sin el símbolo abierto: proceso de la app (ms/s) | 24,8 (24,2–25,5) | 29,4 (28,7–30,1) | +19 % (ver abajo) |
 | Cambiar a un símbolo ya visto: procesador de la página (ms) | 3.720 (3.710–3.830) | 2.440 (2.290–2.490) | −34 % |
-| Ampliar el gráfico: procesador de la página (ms) | 800 (760–810) | 510 (490–540) | −36 % |
 | Filas dibujadas en 10 s | 3.700 | 333 | −91 % |
-| Memoria de la página tras la segunda ronda (MB) | 1.452 (1.378–1.464) | 1.200 (1.172–1.335) | −17 % |
 | La `.app` (KB) | 8.974 | 8.974 | igual |
 
-Con precios solo de otros símbolos, el proceso de la app subió unos 5 ms por segundo en esa comparación mientras el de gráficos bajaba unos 28, así que la suma de los procesos baja. La misma app final dio 27,4 en otra sesión, y una sin la mejora 2 dio 26,1, una diferencia que queda dentro de la variación: no se ha averiguado de dónde sale la subida.
+Los gestos, con el código final, cada uno entre dos refrescos y 3 repeticiones:
+
+| Procesador de la página | Antes | Después | Cambio |
+|---|---:|---:|---:|
+| Pasar el ratón (ms) | 270 (230–320) | 310 (280–350) | igual |
+| Arrastrar (ms) | 530 (530–550) | 650 (590–960) | peor (ver abajo) |
+| Ampliar (ms) | 470 (470–480) | 550 (470–730) | igual |
+
+La última de esas repeticiones se midió con el equipo muy cargado, y de ahí los máximos. En la misma sesión el reposo de la página volvió a bajar (31,4 → 9,8 ms/s), igual que el procesador de gráficos sin el símbolo abierto (72 → 44) y las filas dibujadas (3.700 → 338).
+
+**Lo que empeora en el escritorio.**
+
+- **Arrastrar.** El procesador de la página sube: las tres repeticiones de «después» quedan por encima de las tres de «antes» (la regla lo daría por variación porque una salió muy alta). En la primera sesión subía un 7 %, y frente a la app sin la mejora 2, un 9 % (en las dos había un refresco mezclado en el gesto). En Chrome, en cambio, baja. Los fotogramas no cambian (17 ms de mediana) y no se ha averiguado la causa.
+- **El proceso de la app** con precios solo de otros símbolos subió unos 5 ms por segundo en la primera sesión. Al comparar la app sin la mejora 2 con la final dio 26,1 (25,5–26,8) frente a 27,4 (27,4–28,1), así que la 2 puede tener parte. La sesión de los gestos no lo repitió (22,2 → 22,9).
+
+**La memoria** de la página varía demasiado entre sesiones para concluir nada: solo una de las tres rondas de la primera sesión superaba la variación (−17 %), y la misma app final dio en otra sesión una mediana por encima de la de «antes». El proceso de red de WebKit usó unos 2,4 MB más en la primera sesión y no en la de los gestos.
 
 ## Cómo repetirlo
 
 ```bash
-npm run perf                                   # la web en un Chrome aparte, unos 25 minutos
-npm run perf:native                            # la app de escritorio en macOS, unos 15 minutos
+npm run perf                                   # la web en un Chrome aparte, unos 30 minutos
+npm run perf:native                            # la app de escritorio en macOS, unos 20 minutos
 npm run perf -- --only live,renders --runs 5   # solo algunas cosas
 ```
 
-Ninguna de las dos usa tu carpeta de datos ni el puerto de doji: levantan lo suyo en una carpeta temporal y un puerto libre. La de escritorio compila una app aparte (`doji-perf`, con su propio identificador) y abre su ventana, que tiene que quedar a la vista hasta que termine.
+Ninguna de las dos usa tu carpeta de datos ni el puerto de doji: levantan lo suyo en una carpeta temporal y un puerto libre. La de escritorio compila una app aparte (`doji-perf`, con su propio identificador) y abre su ventana, que tiene que quedar a la vista hasta que termine: si se tapa, la pasada falla y hay que repetirla.
 
 Para comparar dos versiones, construye cada una dos veces (la segunda sin minificar, que es la que cuenta los componentes), mide las dos alternándolas, una repetición de cada vez para que vivan las mismas condiciones, y junta los resultados:
 
@@ -91,14 +110,14 @@ El mercado es simulado, con una semilla fija: 100 símbolos (`P001`…`P100`), u
 | `live-quiet` | Lo mismo, pero ninguno del símbolo abierto |
 | `renders` | Cuántos componentes se vuelven a dibujar en 10 s (aparte, con una compilación sin minificar) |
 | `switch` | Cambiar a un símbolo ya visto, a uno nuevo y de temporalidad |
-| `gestures` | Pasar el ratón, arrastrar y ampliar el gráfico |
+| `gestures` | Pasar el ratón, arrastrar y ampliar el gráfico, cada gesto entre dos refrescos del histórico |
 | `memory` | Tres rondas por 30 símbolos, con la memoria tras cada una |
 | `requests` | Peticiones al arrancar y durante 60 s, de la página y al proveedor |
 | `sizes` | JavaScript de la web y del escritorio, y la app |
 
 ## Mejoras aplicadas
 
-Una mejora se aplica solo si su cifra principal mejora al menos un 5 %, la diferencia supera la variación entre repeticiones y ninguna otra empeora más que su variación. Cada una se midió contra la anterior, con 5 repeticiones alternadas, en Chrome. Después se corrigió un fallo de la 2: al encender un indicador, su dibujo podía no aparecer hasta que otra cosa repintara el gráfico (no cambia las cifras fuera de su variación).
+Una mejora se aplica solo si su cifra principal mejora al menos un 5 %, la diferencia supera la variación entre repeticiones y ninguna otra empeora más que su variación. Cada una se midió contra la anterior, con 5 repeticiones alternadas, en Chrome. En el escritorio no se midieron una a una, y en el total hay [dos cifras que no la cumplen](#escritorio-macos): arrastrar y el proceso de la app. Se dejan porque no se pierde ningún fotograma, lo que cuestan son milisegundos frente a lo que se ahorra en reposo y al cambiar de símbolo, y no se sabe qué mejora las causa. Después se corrigió un fallo de la 2: al encender un indicador, su dibujo podía no aparecer hasta que otra cosa repintara el gráfico (no cambia las cifras fuera de su variación).
 
 ### 1. El gráfico se queda como está si el refresco trae el mismo histórico
 
@@ -127,7 +146,7 @@ Cada precio volvía a dibujar las 100 filas.
 
 | Con precios | Antes | Después | Cambio |
 |---|---:|---:|---:|
-| Filas dibujadas en 10 s | 4.200 | 353 | −92 % |
+| Filas dibujadas en 10 s | 4.200 | 358 | −91 % |
 | Componentes dibujados en 10 s | 114.812 | 27.944 | −76 % |
 | JavaScript, con el símbolo abierto moviéndose (ms/s) | 112,4 (111,5–115,3) | 106 (102,6–107,7) | −6 % |
 | JavaScript, sin él (ms/s) | 14 (13,9–14,1) | 6,7 (6,7–6,8) | −52 % |
@@ -168,4 +187,5 @@ Propuestas que salen de las cifras, sin hacer: son cambios grandes o delicados.
 - La app de escritorio que se mide no es la que se publica: lleva el mercado simulado dentro de la ventana, y su procesador y su memoria cuentan también. Su memoria sirve para comparar antes y después, no para saber cuánta usa doji.
 - La memoria se miró durante minutos, no durante horas o días.
 - Solo macOS 26 en un Mac con Apple Silicon (M5, 16 GB). No se midió en Windows ni en Linux.
-- El equipo tenía otro trabajo a la vez (carga entre 4 y 14) y una parte se midió con batería. Alternar las dos versiones lo compensa en la comparación, no en las cifras absolutas.
+- El equipo tenía otro trabajo a la vez (carga entre 3 y 23) y una parte se midió con batería, la sesión de los gestos entera. Alternar las dos versiones lo compensa en la comparación, no en las cifras absolutas.
+- Sesión de los gestos en el escritorio: se descartaron las pasadas en las que la ventana quedó tapada o cayó un refresco dentro de un gesto, y se quedó en 3 repeticiones.
