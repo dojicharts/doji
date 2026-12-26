@@ -114,6 +114,18 @@ export type EarningsCalendarAnswer = CalendarAnswer
 
 export type WatchMetricsAnswer = { metrics: Record<string, SymbolMetrics>; pending: number }
 
+// What the notification of a new version says. The title holds {version}.
+export type UpdateTexts = { title: string; installed: string; onQuit: string; password: string }
+
+export type UpdatesApi = {
+  // The new version that waits for a restart, or null.
+  waiting: () => Promise<string | null>
+  // Calls once it is listening, and again each time a version is ready.
+  onWaiting: (hear: () => void) => () => void
+  restart: () => Promise<void>
+  texts: (texts: UpdateTexts) => Promise<void>
+}
+
 export type DesktopApi = {
   startAtLogin: { get: () => Promise<boolean>; set: (on: boolean) => Promise<boolean> }
   onGoogleReturn?: (hear: () => void) => () => void
@@ -121,6 +133,7 @@ export type DesktopApi = {
   menuTexts: (texts: { open: string; quit: string }) => Promise<void>
   // How an AI app runs this very app as a program, for Settings to show.
   aiSetup?: () => Promise<AiSetup & { temporary: boolean }>
+  updates?: UpdatesApi
 }
 
 export type DojiClient = {

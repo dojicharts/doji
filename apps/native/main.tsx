@@ -19,6 +19,7 @@ import { createTauriDesktop } from './tauri/desktop'
 import { asError } from './tauri/failure'
 import { answerGoogleReturns } from './tauri/googleReturn'
 import { createTauriPorts } from './tauri/ports'
+import { createTauriUpdates } from './tauri/updates'
 import { pressButton } from './testClick'
 
 const root = document.getElementById('root') as HTMLElement
@@ -46,7 +47,7 @@ const boot = async (): Promise<void> => {
     createTauriPorts(work),
     dojiOptionsFor(launch, packageJson.version),
     work,
-    createTauriDesktop(invoke, launch.system),
+    { ...createTauriDesktop(invoke, launch.system), updates: createTauriUpdates(invoke, listen) },
   )
   await answerGoogleReturns(listen, invoke, answerGoogle, pickLanguage(systemLanguages()))
   await answerAiApps(listen, invoke, createAiHost({ makeServer: aiToolsFor(askDoji, packageJson.version) }))

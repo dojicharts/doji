@@ -1325,3 +1325,132 @@ test('Should walk on from the colour picker of a moving average to its widths', 
   await user.keyboard('{ArrowUp}')
   expect(document.activeElement).toBe(screen.getByLabelText('Other color for SMA 20'))
 })
+
+type Waiting = { language?: Language; notice?: string | null; restarting?: boolean; status?: GoogleStatus; waiting?: boolean }
+
+// The bar while a new version waits for a restart.
+const withNewVersion = ({ language = 'en', notice = null, restarting = false, status, waiting = true }: Waiting = {}) => {
+  const onRestart = vi.fn()
+  const onDismiss = vi.fn()
+  const noop = () => undefined
+  renderWithTheme(
+    <TopBar
+      symbol="AAPL"
+      timeframe="D"
+      theme="midnight"
+      language="system"
+      indicators={DEFAULT_STATE.indicators}
+      chart={DEFAULT_STATE.chart}
+      notice={notice}
+      {...(status ? { drive: { status, news: null, onSeen: noop } } : {})}
+      update={waiting ? { version: '0.5.0', restarting, onRestart, onDismiss } : null}
+      onToggleList={noop}
+      onOpenSearch={noop}
+      onTimeframe={noop}
+      onTheme={noop}
+      onLanguage={noop}
+      onIndicators={noop}
+      onChart={noop}
+      onScreenshot={noop}
+      onExportConfig={noop}
+      onImportConfig={noop}
+      configNow={summaryOfConfig(DEFAULT_STATE)}
+      split={false}
+      onSplit={noop}
+    />,
+    { language },
+  )
+  return { onRestart, onDismiss, user: userEvent.setup() }
+}
+
+test.each([
+  ['en', 'doji 0.5.0 is ready', "What's new", 'Restart', 'Later'],
+  ['es', 'doji 0.5.0 está lista', 'Qué trae', 'Reiniciar', 'Más tarde'],
+] as const)('Should say in %s that a new version is ready, with what it brings and a restart', (language, ready, whatsNew, restart, later) => {
+  withNewVersion({ language })
+  const banner = screen.getByRole('status')
+  expect(within(banner).getByText(ready)).toBeTruthy()
+  const link = within(banner).getByRole('link', { name: whatsNew })
+  expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual([
+    'https://github.com/dojicharts/doji/releases/tag/v0.5.0',
+    '_blank',
+    'noreferrer',
+  ])
+  expect(within(banner).getByRole('button', { name: restart }).getAttribute('title')).toBe(ready)
+  expect(within(banner).getByRole('button', { name: later })).toBeTruthy()
+})
+
+test('Should restart, and dismiss leaving the focus on Settings', async () => {
+  const { onRestart, onDismiss, user } = withNewVersion()
+  await user.click(named('Restart'))
+  expect(onRestart).toHaveBeenCalledTimes(1)
+  expect(onDismiss).not.toHaveBeenCalled()
+  await user.click(named('Later'))
+  expect(onDismiss).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(named('Settings'))
+})
+
+test('Should not take another restart while one is under way, keeping the keyboard on the button', async () => {
+  const { onRestart, user } = withNewVersion({ restarting: true })
+  const restart = named('Restart') as HTMLButtonElement
+  expect(restart.getAttribute('aria-disabled')).toBe('true')
+  // A disabled button would drop the keyboard to the start of the page.
+  expect(restart.disabled).toBe(false)
+  await user.click(restart)
+  expect(document.activeElement).toBe(restart)
+  await user.keyboard('{Enter}')
+  expect(onRestart).not.toHaveBeenCalled()
+})
+
+test('Should leave the bar as it was while there is no new version', () => {
+  withNewVersion({ waiting: false })
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(found('Restart')).toBeNull()
+  expect([declared(main(), 'gap', UPDATE_COMPACT), declared(named('Settings'), 'padding-left', UPDATE_COMPACT)]).toEqual([undefined, undefined])
+})
+
+const UPDATE_COMPACT = '(max-width: 1279px)'
+const UPDATE_SHORT = '(max-width: 1160px)'
+const textOf = () => screen.getByText('doji 0.5.0 is ready').parentElement as HTMLElement
+
+test('Should draw the bar closer below 1280 px while a new version is told', () => {
+  withNewVersion()
+  expect(declared(main(), 'gap', UPDATE_COMPACT)).toBe('2px')
+  expect([declared(named('AAPL'), 'padding-left', UPDATE_COMPACT), declared(named('Settings'), 'padding-left', UPDATE_COMPACT)]).toEqual(['4px', '4px'])
+  expect(declared(main(), 'gap')).toBe('4px')
+})
+
+test('Should shorten its own text when there is no room and no red notice', () => {
+  withNewVersion()
+  const banner = screen.getByRole('status')
+  expect(declared(banner, 'flex')).toBe('0 1000 auto')
+  expect(declared(textOf(), 'display', UPDATE_SHORT)).toBeUndefined()
+  expect(declared(screen.getByText('doji 0.5.0 is ready'), 'text-overflow')).toBe('ellipsis')
+})
+
+test('Should give the whole text of the version on hover, where it may be cut', () => {
+  withNewVersion()
+  expect(screen.getByText('doji 0.5.0 is ready').getAttribute('title')).toBe('doji 0.5.0 is ready')
+})
+
+// Stretched to the width of the line above, the empty room beside it would open the browser too.
+test('Should make the link no wider than its words', () => {
+  withNewVersion()
+  const link = screen.getByRole('link', { name: "What's new" })
+  expect([declared(link, 'align-self'), declared(link, 'max-width')]).toEqual(['flex-start', '100%'])
+})
+
+test.each([
+  ['alone', undefined],
+  ['with words about Google Drive', { ...SYNCED, sync: 'offline' as const }],
+])('Should live beside a red notice %s, which gives way first, and keep only its buttons up to 1160 px', (_name, status) => {
+  withNewVersion({ notice: 'Yahoo is not answering', status })
+  const warning = screen.getByText('Yahoo is not answering')
+  const banner = screen.getByText('doji 0.5.0 is ready').closest('[role="status"]') as HTMLElement
+  expect(banner).not.toBe(warning)
+  expect(declared(banner, 'flex')).toBe('0 0 auto')
+  if (!status) expect(declared(warning, 'flex-shrink')).toBe('1000')
+  expect(declared(textOf(), 'display', UPDATE_SHORT)).toBe('none')
+  expect(named('Restart')).toBeTruthy()
+  expect(named('Later')).toBeTruthy()
+})

@@ -16,7 +16,7 @@ Desde la raíz del repositorio:
 ```bash
 npm run native         # la app con recarga en caliente (usa el puerto 1430 para la ventana)
 npm run native:build   # compila la app: en macOS, apps/native/src-tauri/target/release/bundle/macos/doji.app
-npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, rechaza una actualización falsa que no firmó doji, entra con un Google falso, exporta los ajustes, una lista y la imagen del gráfico, vigila una alerta con la ventana oculta y cierra guardando
+npm run smoke:native   # arranca la app compilada con una carpeta de datos de prueba y comprueba que se abre, lee los ajustes, rechaza una actualización falsa que no firmó doji, entra con un Google falso, exporta los ajustes, una lista y la imagen del gráfico, vigila una alerta con la ventana oculta, cierra guardando y, con una versión nueva fingida, reinicia desde la franja de arriba
 npm run smoke:native -- --hidden-minutes=16   # lo mismo, con red y 16 minutos con la ventana oculta: cada minuto Rust tiene que oír precios de Yahoo, y al final una alerta tiene que llegar a un Telegram de prueba
 ```
 
@@ -73,7 +73,7 @@ Variables de entorno, para quien desarrolla y prueba:
 
 - `DOJI_DATA_DIR=/ruta/completa`: usa esa carpeta en vez de la de arriba. Tiene que ser una ruta completa.
 - `DOJI_OFFLINE=1`: no pide nada fuera (Yahoo, Telegram ni las fuentes de reserva).
-- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo), `login on|off` (como la casilla de abrir al iniciar el ordenador), `google` (como «Sign in with Google») y `click <botón>` (pulsa ese botón de la página, por su nombre o su texto, por ejemplo `click Export settings`). Lo usa `npm run smoke:native`.
+- `DOJI_TEST_HOOKS=1`: abre la ventana oculta y obedece órdenes por la entrada estándar, una por línea: `close` (como el botón rojo: oculta la ventana), `show` (como «Open doji»), `quit` (como «Quit doji»), `prices SIMBOLO=PRECIO …` (da esos precios a las alertas como si los hubiera dicho Yahoo), `login on|off` (como la casilla de abrir al iniciar el ordenador), `google` (como «Sign in with Google»), `update <versión>` (avisa de esa versión como si acabara de instalarse, sin descargar ni instalar nada) y `click <botón>` (pulsa ese botón o enlace de la página, por su nombre o su texto, por ejemplo `click Export settings`). Lo usa `npm run smoke:native`.
 - `DOJI_SAVE_DIR=/ruta/completa`: solo con `DOJI_TEST_HOOKS=1`: guarda ahí los archivos que se exportan, sin abrir el diálogo de guardar.
 - `DOJI_TELEGRAM_API=http://127.0.0.1:puerto`: manda los avisos de Telegram a esa dirección en vez de a `api.telegram.org`. Solo vale con `DOJI_TEST_HOOKS=1`.
 - `DOJI_UPDATES_URL=http://127.0.0.1:puerto/latest.json`: busca actualizaciones en ese servidor, de inmediato, en vez de en GitHub, aunque esté `DOJI_OFFLINE`, y acepta `http`. Solo vale con `DOJI_TEST_HOOKS=1`; sin `DOJI_UPDATES_URL`, `DOJI_TEST_HOOKS=1` no busca actualizaciones. La firma se comprueba igual.
@@ -145,12 +145,14 @@ Deja de escuchar cuando ha contestado la vuelta buena, cuando se cancela o se ci
 La app instalada se actualiza sola con el [actualizador de Tauri](https://v2.tauri.app/plugin/updater/) (`src-tauri/src/updates.rs`). Busca `https://github.com/dojicharts/doji/releases/latest/download/latest.json` un minuto después de arrancar y cada 6 horas. Una release con sufijo (`v0.2.0-prueba`) es prerelease y esa dirección nunca la sirve.
 
 - Solo instala lo que firmó doji: la clave pública está en `tauri.conf.json` y la privada solo en los secretos de GitHub Actions. Además, la firma lleva la versión que anuncia (`requireSignedVersion`), así que no se puede ofrecer una versión vieja con la firma de otra.
-- En macOS (`.app`) y con el `.AppImage` la instala nada más descargarla: la app sigue funcionando y la versión nueva se abre la próxima vez.
-- En Windows (instalador NSIS), con el `.deb` y con el `.rpm` instalar interrumpe (el instalador de Windows cierra doji; el `.deb` y el `.rpm` piden la contraseña de administrador), así que la deja descargada y la instala al salir con «Quit doji» desde el icono de la bandeja, cuando la página ya ha guardado. En Windows doji no se vuelve a abrir solo; con el `.deb` y el `.rpm` la ventana se oculta mientras el sistema pide la contraseña. Cuando hay una así lista, una notificación del sistema lo dice.
+- En macOS (`.app`) y con el `.AppImage` la instala nada más descargarla: la app sigue funcionando y la versión nueva se abre cuando vuelve a arrancar.
+- En Windows (instalador NSIS), con el `.deb` y con el `.rpm` instalar interrumpe (el instalador de Windows cierra doji; el `.deb` y el `.rpm` piden la contraseña de administrador), así que la deja descargada y la instala al reiniciar o al salir con «Quit doji» desde el icono de la bandeja, cuando la página ya ha guardado. Al salir, en Windows doji no se vuelve a abrir solo; con el `.deb` y el `.rpm` la ventana se oculta mientras el sistema pide la contraseña.
+- Cuando una versión queda instalada o lista, una notificación del sistema lo dice, con el texto que toca a cada caso y en el idioma de la app, y la barra de arriba enseña una franja con «What's new», «Restart» y una × (`packages/ui/components/TopBar/UpdateNotice.tsx`). El enlace a las notas se forma con la versión, que va firmada, y no con las `notes` de `latest.json`, que no.
+- «Restart» sigue el camino de «Quit doji», instala lo que estuviera pendiente y vuelve a abrir doji con la ventana: repite los argumentos del arranque menos `--hidden`. En Windows lo vuelve a abrir el instalador; en los demás, doji. Con el `.deb` y el `.rpm`, si la instalación falla (por ejemplo, no das la contraseña), doji se abre igual, en la versión que tenía. En Windows solo se vuelve a abrir si el instalador termina bien o si no llega a lanzarse: si se cancela o falla una vez lanzado, doji se queda cerrado.
 - Una copia que no viene de un instalador (el binario suelto) comprueba la firma y no instala nada. En Linux, como el binario suelto no tiene paquete y la release no ofrece una actualización genérica, ni siquiera la encuentra: imprime `updates: check failed: …` cada 6 horas.
 - No busca nada en `npm run native`, con `DOJI_OFFLINE=1` ni con `DOJI_TEST_HOOKS=1` (salvo `DOJI_UPDATES_URL`).
-- La ventana no puede buscar ni instalar actualizaciones: no tiene ningún permiso del actualizador y solo lo hace Rust.
-- Lo cuenta en la salida: `updates: off (<motivo>)`, `updates: up to date (<versión>)`, `updates: <versión> found (running <versión>)`, `updates: <versión> installed, opens next time`, `updates: <versión> ready, installs on quit`, `updates: installing <versión> before quitting`, `updates: <versión> installed`, `updates: <versión> rejected: <motivo>`, `updates: <versión> not installed: <motivo>`, `updates: <versión> verified, not installed: <motivo>`, `updates: notification failed: <motivo>` y `updates: check failed: <motivo>`.
+- La ventana no puede buscar ni instalar actualizaciones: no tiene ningún permiso del actualizador y solo lo hace Rust. Solo puede preguntar qué versión espera un reinicio, pedirlo y dar los textos de la notificación.
+- Lo cuenta en la salida: `updates: off (<motivo>)`, `updates: up to date (<versión>)`, `updates: <versión> found (running <versión>)`, `updates: <versión> installed, opens next time`, `updates: <versión> ready, installs on quit`, `updates: installing <versión> before quitting`, `updates: <versión> installed`, `updates: restarting into <versión>`, `updates: <versión> rejected: <motivo>`, `updates: <versión> not installed: <motivo>`, `updates: <versión> verified, not installed: <motivo>`, `updates: notification failed: <motivo>` y `updates: check failed: <motivo>`.
 - Si una instalación falla (por ejemplo, el archivo está en una carpeta de solo lectura o no das la contraseña), no lo reintenta hasta la próxima vez que abras doji.
 - La 0.1.0 no trae el actualizador: pasar de ella a la primera versión que lo trae se hace a mano, descargando el instalador.
 
@@ -167,7 +169,7 @@ En la web, `packages/ui` sigue descargando como siempre: solo usa `saveFile` si 
 
 ## Cómo cierra
 
-Solo «Quit doji» y Cmd+Q salen de verdad: la app no sale de inmediato, avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar. Al ocultar la ventana la página también guarda lo pendiente, porque ya no puede fiarse de que se despierte.
+Solo «Quit doji», Cmd+Q y «Restart» (arriba) salen de verdad: la app no sale de inmediato, avisa a la página, esta guarda lo pendiente (los ajustes y la vista del gráfico) y, cuando la escritura ha terminado, le dice a Rust que salga. Si la página no contesta, sale a los 5 segundos. En macOS, Cmd+Q es un elemento del menú propio, porque el de serie sale sin preguntar. Al ocultar la ventana la página también guarda lo pendiente, porque ya no puede fiarse de que se despierte.
 
 ## Seguridad
 
@@ -182,12 +184,11 @@ Limitaciones conocidas, sin incidencia propia:
 
 - En Windows y Linux, el puente de las aplicaciones de IA y la ventana dormida no se han probado en sistemas reales ([#61](https://github.com/dojicharts/doji/issues/61)); `npm run smoke:native` pasa los pasos de MCP en el workflow de publicación.
 - En GNOME, el icono de la bandeja necesita la extensión AppIndicator.
-- Con el `.deb` o el `.rpm`, la actualización pide la contraseña de administrador al salir con «Quit doji»; si no la das, vuelve a pedirla en la siguiente salida tras otra búsqueda.
-- El aviso de que hay una actualización lista sale en inglés.
+- Con el `.deb` o el `.rpm`, la actualización pide la contraseña de administrador al reiniciar o al salir con «Quit doji»; si no la das, vuelve a pedirla la próxima vez que reinicies o salgas, tras otra búsqueda.
 - En Mac, la actualización puede no instalarse si la app se abre desde el `.dmg` o desde Descargas (macOS la ejecuta desde una copia aislada): lo reintenta la próxima vez que abras doji. Si la app instalada no es tuya (la instaló otra cuenta de administrador), el sistema pide la contraseña de administrador un minuto después de abrir doji.
 - En Windows, las notificaciones salen con el nombre de doji solo si está instalado con el instalador (su acceso directo del menú Inicio le da a Windows el identificador de la app). El `.exe` compilado a mano las manda desde `target\release` como «Windows PowerShell», y copiado a otra carpeta no las enseña. Falta verlas en un Windows de verdad ([#61](https://github.com/dojicharts/doji/issues/61)).
 - El aviso de Telegram una sola vez entre varios ordenadores con Drive no llega a la app: Rust lo manda directamente, así que con la misma alerta en otro ordenador con Drive el aviso puede llegar dos veces.
 - Con el idioma en español, el texto de las notificaciones de alertas del sistema sigue en inglés, igual que los menús que macOS pone a la app por defecto (Edit, Window…); el menú de la bandeja y «Quit doji» sí cambian de idioma.
 - Con la ventana abierta hay dos conexiones con Yahoo: la de la página, para enseñar los precios, y la de Rust, para las alertas.
-- Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q y «Quit doji» esperan.
+- Una salida ordenada por el sistema (Salir desde el Dock, cerrar la sesión, Monitor de Actividad) no espera a que se guarde: solo Cmd+Q, «Quit doji» y «Restart» esperan.
 - Las claves no están en el llavero del sistema.

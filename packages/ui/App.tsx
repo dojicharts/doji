@@ -70,6 +70,7 @@ import { usePrefetchHistories } from './hooks/usePrefetchHistories'
 import { useQuotes } from './hooks/useQuotes'
 import { useWatchlistSort } from './hooks/useWatchlistSort'
 import { useListImport } from './hooks/useListImport'
+import { useNewVersion } from './hooks/useNewVersion'
 import { useSaveFile } from './hooks/useSaveFile'
 import { useReplay } from './hooks/useReplay'
 import { useShortcuts } from './hooks/useShortcuts'
@@ -150,6 +151,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const livePrice = useLivePrice(history, quotes[state.symbol])
   const { fired, dismiss } = useAlerts({ onFired: refresh })
   const askToNotify = useAskToNotify()
+  const newVersion = useNewVersion()
   const listImport = useListImport((id, name, items) => dispatch({ type: 'createWatchlistWith', id, name, items }))
   const profile = useCompanyProfile(state.symbol, panels.open === 'company')
   const news = useNews(state.symbol, panels.open === 'news')
@@ -294,6 +296,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           language={state.language}
           indicators={state.indicators}
           notice={said(t, shownNotice(saidByAccount ? null : notice, saidByAccount ? false : unsaved, barShowsDrive ? null : drive.notice, yahooNotice ?? fxNotice))}
+          update={newVersion.version ? { version: newVersion.version, restarting: newVersion.restarting, onRestart: newVersion.restart, onDismiss: newVersion.dismiss } : null}
           drive={{ status: drive.status, news: driveNews.news, onSeen: newsSeen }}
           accountHidden={account.hidden}
           onAccountHidden={account.setHidden}
@@ -568,6 +571,10 @@ export const App = () => {
 
   useEffect(() => {
     desktop?.menuTexts({ open: t('native.menu.open'), quit: t('native.menu.quit') }).catch(() => undefined)
+    // The title keeps its {version}, which the app fills in when it notifies.
+    desktop?.updates
+      ?.texts({ title: t('update.ready'), installed: t('native.update.installed'), onQuit: t('native.update.onQuit'), password: t('native.update.password') })
+      .catch(() => undefined)
   }, [desktop, t])
 
   const screen = () => {

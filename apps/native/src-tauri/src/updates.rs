@@ -1,11 +1,14 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
+use serde::Deserialize;
 use tauri::utils::config::BundleType;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use crate::closing;
+use crate::data::FileError;
 use crate::window::held;
 
 const FIRST_CHECK: Duration = Duration::from_secs(60);
@@ -77,10 +80,35 @@ fn when_to_install(bundle: Option<BundleType>) -> When {
     }
 }
 
+// What the notification of a new version says, in the language the page gives: English until it does.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Texts {
+    // Holds {version}.
+    title: String,
+    installed: String,
+    on_quit: String,
+    password: String,
+}
+
+impl Default for Texts {
+    fn default() -> Self {
+        Self {
+            title: "doji {version} is ready".to_string(),
+            installed: "Restart doji to use it.".to_string(),
+            on_quit: "It installs when you restart doji or quit it from its icon.".to_string(),
+            password: "Your system will ask for your password.".to_string(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Updates {
     ready: Mutex<Option<(Update, Vec<u8>)>>,
     handled: Mutex<Option<String>>,
+    // The version the running app is behind: installed already, or ready to install.
+    waiting: Mutex<Option<String>>,
+    texts: Mutex<Texts>,
 }
 
 impl Updates {
@@ -102,6 +130,19 @@ impl Updates {
 
     fn take_ready(&self) -> Option<(Update, Vec<u8>)> {
         held(&self.ready).take()
+    }
+
+    fn waiting(&self) -> Option<String> {
+        held(&self.waiting).clone()
+    }
+
+    fn wait_for(&self, version: &str) {
+        *held(&self.waiting) = Some(version.to_string());
+    }
+
+    fn to_restart_into(&self) -> Result<String, FileError> {
+        self.waiting()
+            .ok_or_else(|| FileError::refused("no update is waiting"))
     }
 }
 
@@ -156,6 +197,7 @@ async fn check(app: &AppHandle) {
             Ok(()) => {
                 updates.mark_handled(&version);
                 println!("updates: {version} installed, opens next time");
+                announce(app, &version, &When::Now);
             }
             Err(error) => {
                 updates.mark_handled(&version);
@@ -166,7 +208,7 @@ async fn check(app: &AppHandle) {
             updates.keep_ready(update, bytes);
             updates.mark_handled(&version);
             println!("updates: {version} ready, installs on quit");
-            tell(app, &version);
+            announce(app, &version, &When::OnQuit);
         }
         When::Never => println!(
             "updates: {version} verified, not installed: this copy was not installed by an installer"
@@ -174,32 +216,67 @@ async fn check(app: &AppHandle) {
     }
 }
 
-fn tell(app: &AppHandle, version: &str) {
-    let mut body = "It installs when you quit doji from its icon.".to_string();
-    if cfg!(target_os = "linux") {
-        body.push_str(" Your system will ask for your password.");
-    }
-    let shown = app
-        .notification()
-        .builder()
-        .title(format!("doji {version} is ready"))
-        .body(body)
-        .show();
+// Tells that a version waits for a restart: to the page, which shows it in the top bar, and to the system.
+fn announce(app: &AppHandle, version: &str, when: &When) {
+    app.state::<Updates>().wait_for(version);
+    let _ = app.emit_to("main", "doji:update-ready", ());
+    tell(app, version, when);
+}
+
+fn notice(texts: &Texts, version: &str, when: &When, asks_password: bool) -> (String, String) {
+    let title = texts.title.replace("{version}", version);
+    let body = match when {
+        When::OnQuit if asks_password => format!("{} {}", texts.on_quit, texts.password),
+        When::OnQuit => texts.on_quit.clone(),
+        _ => texts.installed.clone(),
+    };
+    (title, body)
+}
+
+fn tell(app: &AppHandle, version: &str, when: &When) {
+    let texts = held(&app.state::<Updates>().texts).clone();
+    // Installing a package of a Linux distribution asks for the password.
+    let (title, body) = notice(&texts, version, when, cfg!(target_os = "linux"));
+    let shown = app.notification().builder().title(title).body(body).show();
     if let Err(error) = shown {
         println!("updates: notification failed: {error}");
     }
 }
 
-pub fn install_on_quit(app: &AppHandle) {
+// What the order of the test runs does: tells of a version as if it had just been installed, installing nothing.
+pub fn pretend(app: &AppHandle, version: &str) {
+    announce(app, version, &When::Now);
+}
+
+pub fn install_ready(app: &AppHandle, restart: bool) {
     let Some((update, bytes)) = app.state::<Updates>().take_ready() else {
         return;
     };
     let version = update.version.clone();
     println!("updates: installing {version} before quitting");
-    match update.restart_after_install(false).install(&bytes) {
+    // On Windows the installer ends this process, so it is the installer that opens doji again.
+    match update.restart_after_install(restart).install(&bytes) {
         Ok(()) => println!("updates: {version} installed"),
         Err(error) => println!("updates: {version} not installed: {error}"),
     }
+}
+
+#[tauri::command]
+pub fn update_waiting(updates: State<'_, Updates>) -> Option<String> {
+    updates.waiting()
+}
+
+#[tauri::command]
+pub fn update_texts(updates: State<'_, Updates>, texts: Texts) {
+    *held(&updates.texts) = texts;
+}
+
+#[tauri::command]
+pub fn update_restart(app: AppHandle) -> Result<(), FileError> {
+    let version = app.state::<Updates>().to_restart_into()?;
+    println!("updates: restarting into {version}");
+    closing::restart(&app);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -406,5 +483,63 @@ mod tests {
     #[test]
     fn should_have_nothing_to_install_when_no_update_is_ready() {
         assert!(Updates::default().take_ready().is_none());
+    }
+
+    fn texts() -> Texts {
+        Texts {
+            title: "doji {version} está lista".to_string(),
+            installed: "Instalada.".to_string(),
+            on_quit: "Al salir.".to_string(),
+            password: "Contraseña.".to_string(),
+        }
+    }
+
+    #[test]
+    fn should_word_the_notification_for_each_way_of_installing() {
+        let title = "doji 0.5.0 está lista".to_string();
+        for (when, asks_password, body) in [
+            (When::Now, false, "Instalada."),
+            (When::Now, true, "Instalada."),
+            (When::OnQuit, false, "Al salir."),
+            (When::OnQuit, true, "Al salir. Contraseña."),
+        ] {
+            assert_eq!(
+                notice(&texts(), "0.5.0", &when, asks_password),
+                (title.clone(), body.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn should_start_with_the_english_texts_of_the_interface() {
+        let en: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../packages/shared/i18n/en.json")).unwrap();
+        let start = Texts::default();
+        assert_eq!(start.title, en["update.ready"]);
+        assert_eq!(start.installed, en["native.update.installed"]);
+        assert_eq!(start.on_quit, en["native.update.onQuit"]);
+        assert_eq!(start.password, en["native.update.password"]);
+    }
+
+    #[test]
+    fn should_read_the_texts_the_page_gives() {
+        let given: Texts = serde_json::from_value(serde_json::json!({
+            "title": "t", "installed": "i", "onQuit": "q", "password": "p"
+        }))
+        .unwrap();
+        assert_eq!(given.on_quit, "q");
+    }
+
+    #[test]
+    fn should_not_restart_when_no_update_is_waiting() {
+        let updates = Updates::default();
+        assert_eq!(updates.waiting(), None);
+        assert_eq!(
+            updates.to_restart_into(),
+            Err(FileError::refused("no update is waiting"))
+        );
+        updates.wait_for("0.5.0");
+        assert_eq!(updates.waiting(), Some("0.5.0".to_string()));
+        assert_eq!(updates.to_restart_into(), Ok("0.5.0".to_string()));
     }
 }

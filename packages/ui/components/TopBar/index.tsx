@@ -18,6 +18,7 @@ import { ChoiceMenu } from './ChoiceMenu'
 import { AreaIcon, BarsIcon, BaselineIcon, CandlesIcon, CaretIcon, LineIcon } from './chartIcons'
 import { moveInMenu, stopsOf } from './menuKeys'
 import * as Styles from './styles'
+import { type NewVersion, UpdateNotice } from './UpdateNotice'
 
 type TopBarProps = {
   symbol: string
@@ -26,6 +27,8 @@ type TopBarProps = {
   language: LanguageChoice
   indicators: Indicators
   notice: string | null
+  // The new version of the desktop app that waits for a restart.
+  update?: NewVersion | null
   driveAsking?: boolean
   onDriveStatus?: (status: GoogleStatus) => void
   // How Google Drive stands, for the account at the end of the bar, and what it did to the settings, not seen yet.
@@ -139,6 +142,7 @@ export const TopBar = ({
   language,
   indicators,
   notice,
+  update = null,
   driveAsking,
   onDriveStatus,
   drive,
@@ -300,6 +304,11 @@ export const TopBar = ({
     settingsRef.current?.focus()
   }
 
+  const dismissUpdate = () => {
+    update?.onDismiss()
+    settingsRef.current?.focus()
+  }
+
   const openSettings = () => {
     setOpenMenu(null)
     setSettingsOpen(true)
@@ -321,7 +330,7 @@ export const TopBar = ({
 
   return (
     <Styles.Bar $account={showsAccount}>
-      <Styles.Main $account={showsAccount}>
+      <Styles.Main $account={showsAccount} $update={update !== null}>
         <Styles.Brand aria-label="doji" title="doji">
           <Logo size={22} />
         </Styles.Brand>
@@ -418,8 +427,9 @@ export const TopBar = ({
         </Styles.MenuAnchor>
         </Styles.Menus>
         <Styles.Spacer />
+        {update && <UpdateNotice {...update} onDismiss={dismissUpdate} besideNotice={notice !== null} />}
         {(notice || words) && (
-          <Styles.Notices $words={words !== null} $notice={notice !== null}>
+          <Styles.Notices $words={words !== null} $notice={notice !== null} $update={update !== null}>
             {notice && (
               <Styles.Warning role="status" title={notice}>
                 {notice}
