@@ -1,7 +1,7 @@
 const POLL_MS = 100
 
-const find = (name: string): HTMLButtonElement | undefined =>
-  [...document.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === name || button.textContent?.trim() === name)
+const find = (name: string): HTMLElement | undefined =>
+  [...document.querySelectorAll<HTMLElement>('button, a')].find((button) => button.getAttribute('aria-label') === name || button.textContent?.trim() === name)
 
 export const pressButton = (name: string, limitMs = 3000): Promise<boolean> =>
   new Promise((done) => {

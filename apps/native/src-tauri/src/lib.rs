@@ -11,6 +11,8 @@ mod saving;
 mod updates;
 mod window;
 
+use std::ffi::OsString;
+
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
@@ -60,6 +62,20 @@ fn starts_hidden() -> bool {
     test_hooks_on() || login::started_hidden(std::env::args())
 }
 
+fn without_hidden(args: Vec<OsString>) -> Vec<OsString> {
+    args.into_iter()
+        .filter(|arg| *arg != *login::HIDDEN_FLAG)
+        .collect()
+}
+
+// A restart repeats the arguments of this process, and one started at login was told to stay hidden: whoever asks
+// for the restart is using the window. Tauri manages an Env of its own later, and only the first one is kept.
+fn env_for_restart() -> tauri::Env {
+    let mut env = tauri::Env::default();
+    env.args_os = without_hidden(env.args_os);
+    env
+}
+
 fn on_run(app: &tauri::AppHandle, event: tauri::RunEvent) {
     #[cfg(target_os = "macos")]
     if let tauri::RunEvent::Reopen { .. } = event {
@@ -91,6 +107,7 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![login::HIDDEN_FLAG]),
         ))
+        .manage(env_for_restart())
         .manage(data::DataFolder::default())
         .manage(closing::Closing::default())
         .manage(window::Tray::default())
@@ -124,6 +141,9 @@ pub fn run() {
             google::google_return_close,
             google::google_return_answer,
             saving::save_file,
+            updates::update_waiting,
+            updates::update_texts,
+            updates::update_restart,
             mcp::mcp_open,
             mcp::mcp_take,
             mcp::mcp_answer,
@@ -199,6 +219,19 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn should_restart_with_every_argument_but_the_one_that_hides_the_window() {
+        let given = ["/Applications/doji", "--hidden", "--other", "--hidden-not"]
+            .map(OsString::from)
+            .to_vec();
+        assert_eq!(
+            without_hidden(given),
+            ["/Applications/doji", "--other", "--hidden-not"]
+                .map(OsString::from)
+                .to_vec()
+        );
     }
 
     #[test]

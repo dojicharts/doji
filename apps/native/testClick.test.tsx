@@ -19,6 +19,14 @@ test('Should press a button by its label, and by its text', async () => {
   expect(pressed).toEqual(['icon', ' Export settings '])
 })
 
+test('Should press a link by its text', async () => {
+  const pressed = vi.fn((event: Event) => event.preventDefault())
+  add('<a href="https://example.com/notes">What\'s new</a>')
+  document.querySelector('a')?.addEventListener('click', pressed)
+  expect(await pressButton("What's new")).toBe(true)
+  expect(pressed).toHaveBeenCalledTimes(1)
+})
+
 test('Should wait for a button that appears later', async () => {
   vi.useFakeTimers()
   const pressed = vi.fn()

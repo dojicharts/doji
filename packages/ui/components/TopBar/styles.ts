@@ -13,6 +13,11 @@ const COMPACT = '@media (max-width: 990px)'
 const WIDE = '@media (min-width: 601px)'
 // Up to here «Sign in» would take room that icons of the bar need: the cloud says it alone.
 const UNLABELLED = '@media (max-width: 840px)'
+// While a new version is told, the bar is drawn closer below the width the app opens with, so that the telling
+// fits down to 1024 px, the narrowest window of the app; at 1280 px no icon moves.
+const UPDATE_COMPACT = '@media (max-width: 1279px)'
+// Up to here the words about a new version would leave a red notice too narrow to read.
+const UPDATE_SHORT = '@media (max-width: 1160px)'
 const TIGHT = '@media (max-width: 740px)'
 
 export const Bar = styled.header<{ $account?: boolean }>`
@@ -71,9 +76,29 @@ export const Caret = styled.span`
   flex: none;
 `
 
+// The bar with its buttons and groups nearer each other.
+const closer = css`
+  gap: ${SPACE.half}px;
+
+  & > button,
+  & > div > button,
+  & > ${Menus} > div > button {
+    padding-left: ${SPACE.xs}px;
+    padding-right: ${SPACE.xs}px;
+  }
+
+  & > ${Menus} {
+    gap: ${SPACE.half}px;
+  }
+
+  & > ${Divider} {
+    margin: 0 1px;
+  }
+`
+
 // All of the bar but the account. It is never clipped, which would cut its menus too: what does not fit runs under
 // the account, which lies over it.
-export const Main = styled.div<{ $account?: boolean }>`
+export const Main = styled.div<{ $account?: boolean; $update?: boolean }>`
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -82,25 +107,18 @@ export const Main = styled.div<{ $account?: boolean }>`
   height: 100%;
 
   ${(props) =>
+    props.$update &&
+    css`
+      ${UPDATE_COMPACT} {
+        ${closer}
+      }
+    `}
+
+  ${(props) =>
     props.$account &&
     css`
       ${COMPACT} {
-        gap: ${SPACE.half}px;
-
-        & > button,
-        & > div > button,
-        & > ${Menus} > div > button {
-          padding-left: ${SPACE.xs}px;
-          padding-right: ${SPACE.xs}px;
-        }
-
-        & > ${Menus} {
-          gap: ${SPACE.half}px;
-        }
-
-        & > ${Divider} {
-          margin: 0 1px;
-        }
+        ${closer}
       }
 
       ${TIGHT} {
@@ -151,8 +169,17 @@ export const Spacer = styled.div`
 // more, so that no icon moves with the state: the notice gives way down to an ellipsis, and then the words go to a
 // second line, out of sight, as the mark of the account still says it. Without them, the notice is a part of the bar
 // like any other.
-export const Notices = styled.div<{ $words: boolean; $notice: boolean }>`
+export const Notices = styled.div<{ $words: boolean; $notice: boolean; $update?: boolean }>`
   display: contents;
+
+  /* Beside the telling of a new version, which keeps its size, the red notice is what gives way. */
+  ${(props) =>
+    props.$update &&
+    css`
+      ${Warning} {
+        flex-shrink: 1000;
+      }
+    `}
 
   ${(props) =>
     props.$words &&
@@ -618,4 +645,62 @@ export const AccountAction = styled(MenuAction)<{ $muted?: boolean; $danger?: bo
         display: none;
       }
     `}
+`
+
+// A new version waiting for a restart. Good news, so not in the colour of the notices.
+export const Update = styled.div<{ $besideNotice: boolean }>`
+  display: flex;
+  flex: 0 ${(props) => (props.$besideNotice ? 0 : 1000)} auto;
+  align-items: center;
+  gap: ${SPACE.sm}px;
+  min-width: 0;
+  padding: 0 ${SPACE.xs}px;
+`
+
+export const UpdateText = styled.div<{ $besideNotice: boolean }>`
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+  ${font('body')}
+
+  & > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & > a {
+    align-self: flex-start;
+    max-width: 100%;
+    color: ${(props) => props.theme.ui.accent};
+    ${font('small')}
+  }
+
+  ${(props) =>
+    props.$besideNotice &&
+    css`
+      ${UPDATE_SHORT} {
+        display: none;
+      }
+    `}
+`
+
+export const UpdateActions = styled.div`
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: ${SPACE.half}px;
+`
+
+export const UpdateRestart = styled(ActionButton)`
+  height: 24px;
+  padding: 0 ${SPACE.sm}px;
+`
+
+export const UpdateDismiss = styled(Button)`
+  height: 24px;
+  min-width: 22px;
+  padding: 0;
 `

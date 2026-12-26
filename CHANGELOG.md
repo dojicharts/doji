@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- La app de escritorio avisa en la barra de arriba cuando hay una versión nueva lista, con un botón para reiniciar en el acto y un enlace a lo que trae; en Mac y con el AppImage sale también la notificación del sistema, y el aviso está en tu idioma.
 - Con la lista ordenada por una columna, las filas ya no cambian de sitio solas cuando cambian los precios: se recolocan al pulsar la cabecera y, si todo está ya en su sitio, ese clic invierte el orden.
 
 ## 0.4.0 (06/12/2026)

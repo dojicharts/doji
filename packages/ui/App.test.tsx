@@ -504,20 +504,60 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await waitFor(async () => expect((await kept()).language).toBe('system'))
   })
 
-  test('Should tell the desktop app the texts of its menus, again when the language changes', async () => {
+  test('Should tell the desktop app the texts of its menus and notification, again when the language changes', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
     const test = await prepare()
     const menuTexts = vi.fn(async () => undefined)
-    const desktop = { startAtLogin: { get: async () => false, set: async () => false }, menuTexts }
+    const texts = vi.fn(async () => undefined)
+    const updates = { waiting: async () => null, onWaiting: () => () => undefined, restart: async () => undefined, texts }
+    const desktop = { startAtLogin: { get: async () => false, set: async () => false }, menuTexts, updates }
     render(
       <DojiProvider value={{ ...test.client, desktop }}>
         <App />
       </DojiProvider>,
     )
     await waitFor(() => expect(menuTexts).toHaveBeenLastCalledWith({ open: 'Open doji', quit: 'Quit doji' }))
+    expect(texts).toHaveBeenLastCalledWith({
+      title: 'doji {version} is ready',
+      installed: 'Restart doji to use it.',
+      onQuit: 'It installs when you restart doji or quit it from its icon.',
+      password: 'Your system will ask for your password.',
+    })
     await test.user.click(await screen.findByRole('button', { name: 'Settings' }))
     await test.user.click(screen.getByRole('radio', { name: 'Español' }))
     await waitFor(() => expect(menuTexts).toHaveBeenLastCalledWith({ open: 'Abrir doji', quit: 'Salir de doji' }))
+    expect(texts).toHaveBeenLastCalledWith({
+      title: 'doji {version} está lista',
+      installed: 'Reinicia doji para usarla.',
+      onQuit: 'Se instala al reiniciar doji o al salir desde su icono.',
+      password: 'Tu sistema te pedirá la contraseña.',
+    })
+  })
+
+  test.each([
+    ['a new version waits', '0.5.0', 1],
+    ['none does', null, 0],
+  ])('Should show the notice of the desktop app in the top bar only when %s', async (_name, version, shown) => {
+    const test = await prepare()
+    const waiting = vi.fn(async () => version)
+    const restart = vi.fn(async () => undefined)
+    const updates = {
+      waiting,
+      onWaiting: (hear: () => void) => {
+        hear()
+        return () => undefined
+      },
+      restart,
+      texts: async () => undefined,
+    }
+    test.show({ ...test.client, desktop: { startAtLogin: { get: async () => false, set: async (on) => on }, menuTexts: async () => undefined, updates } })
+    await screen.findByRole('button', { name: 'Settings' })
+    await waitFor(() => expect(waiting).toHaveBeenCalled())
+    await act(async () => undefined)
+    expect(screen.queryAllByText('doji 0.5.0 is ready')).toHaveLength(shown)
+    if (shown === 0) return
+    await test.user.click(screen.getByRole('button', { name: 'Restart' }))
+    expect(restart).toHaveBeenCalledTimes(1)
   })
 
   test('Should find a symbol, add it to the list and keep it', async () => {

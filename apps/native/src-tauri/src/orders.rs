@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::alerts::Alerts;
-use crate::{closing, login, window};
+use crate::{closing, login, updates, window};
 
 #[derive(Debug, PartialEq)]
 pub enum Order {
@@ -12,6 +12,7 @@ pub enum Order {
     Login(bool),
     SignIn,
     Click(String),
+    Update(String),
 }
 
 impl Order {
@@ -27,6 +28,7 @@ impl Order {
             "show" => Order::Show,
             "quit" => Order::Quit,
             "google" => Order::SignIn,
+            "update" => Order::Update(words.next()?.to_string()),
             "login" => match words.next()? {
                 "on" => Order::Login(true),
                 "off" => Order::Login(false),
@@ -70,6 +72,7 @@ fn run(app: &AppHandle, order: Order) {
         Order::Click(name) => {
             let _ = app.emit_to("main", "doji:test-click", name);
         }
+        Order::Update(version) => updates::pretend(app, &version),
         Order::Login(on) => match login::set(app, on) {
             Ok(now) => println!("start at login: {}", if now { "on" } else { "off" }),
             Err(error) => println!("start at login failed: {}", error.message()),
@@ -103,6 +106,16 @@ mod tests {
     fn should_parse_the_google_order() {
         assert_eq!(Order::parse("google"), Some(Order::SignIn));
         assert_eq!(Order::parse("google now"), None);
+    }
+
+    #[test]
+    fn should_parse_the_order_that_pretends_a_new_version() {
+        assert_eq!(
+            Order::parse("update 99.0.0"),
+            Some(Order::Update("99.0.0".to_string()))
+        );
+        assert_eq!(Order::parse("update"), None);
+        assert_eq!(Order::parse("update a b"), None);
     }
 
     #[test]

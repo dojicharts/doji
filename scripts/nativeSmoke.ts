@@ -408,6 +408,15 @@ const talkToAiAfterHiding = async (): Promise<void> => {
   console.log('al abrir la ventana la IA vuelve a recibir respuesta')
 }
 
+// The app that another program started is closed by its process, as its output is not read.
+const closeReopened = async (pid: number, which: string): Promise<void> => {
+  process.kill(pid)
+  const started = Date.now()
+  while (isAlive(pid) && Date.now() - started < CLOSE_LIMIT_MS * 2) await sleep(POLL_MS)
+  if (isAlive(pid)) fail(`${which} (${pid}) no terminó`)
+  held.reopened = null
+}
+
 const openedByAi = async (): Promise<void> => {
   const client = await connectAi()
   held.ai = client
@@ -419,12 +428,62 @@ const openedByAi = async (): Promise<void> => {
   console.log('con la app cerrada, el puente la abre oculta y la IA recibe sus listas, con la que creó antes incluida')
   await client.close()
   held.ai = null
-  process.kill(file.pid)
-  const started = Date.now()
-  while (isAlive(file.pid) && Date.now() - started < CLOSE_LIMIT_MS * 2) await sleep(POLL_MS)
-  if (isAlive(file.pid)) fail(`la app que abrió el puente (${file.pid}) no terminó`)
-  held.reopened = null
+  await closeReopened(file.pid, 'la app que abrió el puente')
   console.log('la app que abrió el puente se cierra sin dejar nada en marcha')
+}
+
+const startApp = (args: string[] = []): ChildProcess => {
+  ended.exit = null
+  const started = spawn(app, args, { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  child = started
+  createInterface({ input: started.stderr as NodeJS.ReadableStream }).on('line', (line) => errors.push(line))
+  createInterface({ input: started.stdout as NodeJS.ReadableStream }).on('line', (line) => {
+    output.push(line)
+    for (const look of [...heard]) look()
+  })
+  started.on('exit', (code, signal) => {
+    ended.exit = { code, signal }
+    for (const look of [...heard]) look()
+  })
+  return started
+}
+
+// The new version is pretended: nothing is downloaded or installed, and the app restarts into itself.
+const restartForNewVersion = async (lists: number): Promise<void> => {
+  const mark = output.length
+  // As one opened when the computer starts: the copy that the restart opens has to come with its window.
+  const running = startApp(['--hidden'])
+  await waitFor((line) => line === `doji ready: settings with ${lists} lists`, 'que la app volviera a abrirse', START_LIMIT_MS, mark)
+  order(`update ${NEWER_VERSION}`)
+  // Only on Mac is it known that the system takes a click made by the page as one that may open a link.
+  if (process.platform === 'darwin') {
+    order("click What's new")
+    const notes = `opened outside: https://github.com/dojicharts/doji/releases/tag/v${NEWER_VERSION}`
+    await waitFor((line) => line === notes, `que «What's new» abriera las notas de la ${NEWER_VERSION}`, CLOSE_LIMIT_MS, mark)
+    console.log(`«What's new» abre en el navegador del sistema las notas de la ${NEWER_VERSION}`)
+  }
+  order('click Restart')
+  await waitFor((line) => line === `updates: restarting into ${NEWER_VERSION}`, 'que «Restart» pidiera el reinicio', CLOSE_LIMIT_MS, mark)
+  await waitFor((line) => line === 'doji closed after saving', 'que la app guardara antes de reiniciar', CLOSE_LIMIT_MS, mark)
+  const gone = await keptWithin(async () => ended.exit !== null, CLOSE_LIMIT_MS)
+  if (gone === null) fail(`la app no salió para reiniciar en ${CLOSE_LIMIT_MS / 1000} s`)
+  if (ended.exit?.code !== 0) fail(`la app salió para reiniciar con el código ${ended.exit?.code} y la señal ${ended.exit?.signal}`)
+  const back = await keptWithin(async () => {
+    const { pid } = await doorFile()
+    if (pid === running.pid || !(await isApp(pid))) return false
+    held.reopened = pid
+    return true
+  }, START_LIMIT_MS)
+  if (back === null || held.reopened === null) fail(`la app no volvió a abrirse tras «Restart» en ${START_LIMIT_MS / 1000} s`)
+  // Windows' tasklist does not give the arguments of a process.
+  if (process.platform !== 'win32') {
+    const command = await commandOf(held.reopened)
+    if (command.includes('--hidden')) fail(`la app reabierta conserva --hidden y saldría sin ventana (${command})`)
+    console.log('la copia reabierta ya no lleva --hidden, aunque la anterior arrancó con él')
+  }
+  if ((await savedState()).watchlists?.length !== lists) fail('los ajustes no siguen enteros tras reiniciar')
+  console.log(`«Restart» guarda lo pendiente, sale y vuelve a abrir la app, con los ajustes enteros, en ${back} ms`)
+  await closeReopened(held.reopened, 'la app reabierta')
 }
 
 const fileHash = async (): Promise<string> => createHash('sha256').update(await readFile(app)).digest('hex')
@@ -605,18 +664,7 @@ try {
   const appBefore = await fileHash()
   if (long) env.DOJI_TELEGRAM_API = await startTelegram()
   else env.DOJI_OFFLINE = '1'
-  child = spawn(app, [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
-  const running = child
-  createInterface({ input: running.stderr as NodeJS.ReadableStream }).on('line', (line) => errors.push(line))
-  const lines = createInterface({ input: running.stdout as NodeJS.ReadableStream })
-  lines.on('line', (line) => {
-    output.push(line)
-    for (const look of [...heard]) look()
-  })
-  running.on('exit', (code, signal) => {
-    ended.exit = { code, signal }
-    for (const look of [...heard]) look()
-  })
+  const running = startApp()
 
   const folder = (await waitFor((line) => line.startsWith('data in '), 'la carpeta de datos', START_LIMIT_MS)).slice('data in '.length)
   if ((await realpath(folder)) !== (await realpath(dir))) fail(`la app usa ${folder} y no la carpeta de prueba ${dir}`)
@@ -719,8 +767,9 @@ try {
   if ((await fileHash()) !== appBefore) fail('el archivo de la app cambió durante la prueba')
   console.log('el archivo de la app no cambió')
   await openedByAi()
+  await restartForNewVersion(expected + 1)
   if (long) console.log(`resumen de la ventana oculta:\n${table.join('\n')}`)
-  console.log('todo correcto: la app arranca, rechaza una actualización que no es de doji, entra con Google, exporta, contesta a la IA por MCP, vigila con la ventana oculta, avisa, usa la carpeta de prueba, cierra guardando y la IA la abre si está cerrada')
+  console.log('todo correcto: la app arranca, rechaza una actualización que no es de doji, entra con Google, exporta, contesta a la IA por MCP, vigila con la ventana oculta, avisa, usa la carpeta de prueba, cierra guardando, la IA la abre si está cerrada y se reinicia cuando hay una versión nueva')
 } catch (error) {
   console.error(`falló la prueba de la app de escritorio: ${error instanceof Error ? error.message : String(error)}`)
   if (output.length > 0) console.error(`lo que imprimió la app:\n${output.join('\n')}`)
@@ -728,7 +777,10 @@ try {
   process.exitCode = 1
 } finally {
   await held.ai?.close().catch(() => undefined)
-  if (held.reopened !== null && isAlive(held.reopened) && (await isApp(held.reopened))) process.kill(held.reopened)
+  // mcp.json names an app that another program or a restart opened, even if the run failed before noting it.
+  for (const pid of new Set([held.reopened, (await doorFile().catch(() => null))?.pid])) {
+    if (pid && isAlive(pid) && (await isApp(pid))) process.kill(pid)
+  }
   await stopChild()
   servers.forEach((server) => server.close())
   await rm(dir, { recursive: true, force: true })
