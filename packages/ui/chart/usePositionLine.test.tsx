@@ -36,3 +36,18 @@ test('Should add the line, keep its gain up to date and take it away with the po
   rerender({ holding: undefined, price: 60 })
   expect(main.removePriceLine).toHaveBeenCalledWith(line)
 })
+
+test('Should leave the line alone while nothing it shows changes', () => {
+  const line = { applyOptions: vi.fn() }
+  const main = { createPriceLine: vi.fn(() => line), removePriceLine: vi.fn() }
+  const handles = { main, isAlive: () => true } as unknown as ChartHandles
+  const holding = { quantity: 100, price: 50 }
+  const { rerender } = renderHook((price: number) => usePositionLine({ handles, holding, price, currency: 'USD', colors: { ...colors } }), {
+    initialProps: 55,
+  })
+  line.applyOptions.mockClear()
+  rerender(55)
+  expect(line.applyOptions).not.toHaveBeenCalled()
+  rerender(56)
+  expect(line.applyOptions).toHaveBeenCalledTimes(1)
+})

@@ -17,7 +17,7 @@ export const useOpenGaps = ({ handles, bars, settings, colors }: UseOpenGapsArgs
   useEffect(() => {
     latest.current = { gaps, colors }
     primitiveRef.current?.redraw()
-  })
+  }, [gaps, colors.up, colors.down])
 
   useEffect(() => {
     if (!settings.visible || !main || !chart) return undefined

@@ -37,7 +37,7 @@ export const useVolumeProfile = ({ handles, bars, settings, colors }: UseVolumeP
   useEffect(() => {
     latest.current = { bars, rows: settings.rows, colors }
     primitiveRef.current?.redraw()
-  })
+  }, [bars, settings.rows, colors.up, colors.down, colors.poc])
 
   useEffect(() => {
     if (!settings.visible || !main || !chart) return undefined

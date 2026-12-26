@@ -64,7 +64,7 @@ export const useDivergences = ({ handles, bars, visible, rsiLength, colors }: Us
   useEffect(() => {
     latest.current = { divergences, colors }
     redrawRef.current.forEach((redraw) => redraw())
-  })
+  }, [divergences, colors.up, colors.down])
 
   useEffect(() => {
     if (!visible || !chart) return undefined

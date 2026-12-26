@@ -21,7 +21,7 @@ export const useEarningsMarks = ({ handles, earnings, dividends, colors }: UseEa
   useEffect(() => {
     latest.current = { handles, earnings, dividends, colors }
     primitiveRef.current?.redraw()
-  })
+  }, [handles, earnings, dividends, colors.past, colors.next, colors.background, colors.text, colors.beat, colors.miss])
 
   useEffect(() => {
     if (!main || !chart) return undefined

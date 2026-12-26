@@ -23,16 +23,24 @@ const settings = { visible: true, perSide: 3 }
 const lines: Drawing[] = []
 const handles = () => ({ main: { attachPrimitive: vi.fn(), detachPrimitive: vi.fn() }, isAlive: () => true }) as unknown as ChartHandles
 
-test('Should work the levels out again only when the bars change', () => {
+test('Should work the levels out and repaint them only when the bars or the colour change', () => {
   const given = handles()
-  const { rerender } = renderHook((now: History) => useLevels({ handles: given, history: now, settings, lines, color: '#fff' }), {
-    initialProps: history,
-  })
+  const { rerender } = renderHook(
+    (now: { history: History; color: string }) => useLevels({ handles: given, history: now.history, settings, lines, color: now.color }),
+    { initialProps: { history, color: '#fff' } },
+  )
+  primitive.redraw.mockClear()
   computed.mockClear()
 
-  rerender({ ...history, fetchedAt: '2026-01-02T20:00:15.000Z' })
+  rerender({ history: { ...history, fetchedAt: '2026-01-02T20:00:15.000Z' }, color: '#fff' })
   expect(computed).not.toHaveBeenCalled()
+  expect(primitive.redraw).not.toHaveBeenCalled()
 
-  rerender({ ...history, bars: [...history.bars] })
+  const next = { ...history, bars: [...history.bars] }
+  rerender({ history: next, color: '#fff' })
   expect(computed).toHaveBeenCalledTimes(1)
+  expect(primitive.redraw).toHaveBeenCalledTimes(1)
+
+  rerender({ history: next, color: '#000' })
+  expect(primitive.redraw).toHaveBeenCalledTimes(2)
 })

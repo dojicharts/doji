@@ -37,7 +37,7 @@ export const useLevels = ({ handles, history, settings, lines, color }: UseLevel
   useEffect(() => {
     latest.current = { prices, color }
     primitiveRef.current?.redraw()
-  })
+  }, [prices, color])
 
   useEffect(() => {
     if (!settings.visible || !main) return undefined
