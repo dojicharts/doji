@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Bar } from '../../shared/types'
 import { addWeekdays } from '../../shared/dates'
-import { buildSeriesData, hoverAt } from './seriesData'
+import { buildSeriesData, hoverAt, tickSeriesData } from './seriesData'
 
 const colors = { volumeUp: 'up', volumeDown: 'down' }
 
@@ -190,4 +190,45 @@ test('Should read the studies under the cursor', () => {
   expect(hoverAt(out, 0)?.volumeMa).toBeNull()
   expect(hoverAt(out, 0)?.bands).toEqual({ basis: null, upper: null, lower: null })
   expect(hoverAt(buildSeriesData(rising, 'D', 14, colors), 5)).toMatchObject({ volumeMa: null, bands: null, macd: null })
+})
+
+const drift = Array.from({ length: 260 }, (_, i) =>
+  bar(addWeekdays('2026-01-05', i), 100 + Math.sin(i / 7) * 9, 112 + Math.sin(i / 7) * 9, 90 + Math.sin(i / 5) * 9, 100 + Math.sin(i / 3) * 9, 1000 + (i % 13) * 50),
+)
+const tickColors = { volumeUp: 'up', volumeDown: 'down', up: 'rise', down: 'fall' }
+const averages = [{ length: 20 }, { length: 50 }, { length: 200, kind: 'ema' as const }]
+const everyStudy = { volumeMa: 20, bollinger: { length: 20, multiplier: 2 }, macd: { fast: 12, slow: 26, signal: 9 } }
+
+const moved = (bars: Bar[]): Bar[] => {
+  const last = bars[bars.length - 1]
+  return [...bars.slice(0, -1), { ...last, close: last.close * 1.07, high: last.high * 1.1, volume: last.volume + 500 }]
+}
+
+const appended = (bars: Bar[]): Bar[] => [...bars, { ...bars[bars.length - 1], time: '2027-03-01', close: 70, low: 60 }]
+
+test.each([
+  ['every study', drift, averages, everyStudy],
+  ['no studies', drift, [], {}],
+  ['only the average of the volume', drift, [], { volumeMa: 20 }],
+  ['only the bands', drift, [], { bollinger: everyStudy.bollinger }],
+  ['only the MACD', drift, [], { macd: everyStudy.macd }],
+  ['fewer bars than the averages', drift.slice(0, 12), averages, everyStudy],
+  ['one bar', drift.slice(0, 1), averages, everyStudy],
+])('Should give from a live price the same series as building them all again, with %s', (_what, bars, lines, studies) => {
+  const base = buildSeriesData(bars, 'D', 14, tickColors, lines, studies)
+
+  for (const next of [moved(bars), appended(bars)]) {
+    expect(tickSeriesData(base, next, 14, tickColors, lines, studies)).toStrictEqual(buildSeriesData(next, 'D', 14, tickColors, lines, studies))
+  }
+})
+
+test('Should keep the points of the history, and leave them as they were', () => {
+  const base = buildSeriesData(drift, 'D', 14, tickColors, averages, everyStudy)
+  const before = structuredClone(base)
+
+  const next = tickSeriesData(base, moved(drift), 14, tickColors, averages, everyStudy)
+
+  expect(next.candles[0]).toBe(base.candles[0])
+  expect(next.smas[0][100]).toBe(base.smas[0][100])
+  expect(base).toEqual(before)
 })
