@@ -47,7 +47,6 @@ import { tabTitle } from './domain/tabTitle'
 import { newsText } from './domain/driveLook'
 import { METRIC_FIELDS, allSymbols, filterItems } from './domain/filters'
 import { onlyFlagged } from './domain/flags'
-import { nextSort, sortItems } from './domain/watchlistSort'
 import { adjustLinesForSplits } from './domain/splits'
 import { LanguageProvider, useLanguage, useT } from './i18n/LanguageContext'
 import { type Message, said } from './i18n/message'
@@ -69,6 +68,7 @@ import { useHistory } from './hooks/useHistory'
 import { useLivePrice } from './hooks/useLivePrice'
 import { usePrefetchHistories } from './hooks/usePrefetchHistories'
 import { useQuotes } from './hooks/useQuotes'
+import { useWatchlistSort } from './hooks/useWatchlistSort'
 import { useListImport } from './hooks/useListImport'
 import { useSaveFile } from './hooks/useSaveFile'
 import { useReplay } from './hooks/useReplay'
@@ -131,7 +131,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const everySymbol = useMemo(() => allSymbols(state.watchlists), [state.watchlists])
   const scopeItems = everywhere ? everySymbol : list.items
   const scopeSymbols = symbolsOf(scopeItems).map((item) => item.symbol)
-  const metrics = useWatchMetrics(scopeSymbols, {
+  const { metrics, loaded: metricsLoaded } = useWatchMetrics(scopeSymbols, {
     enabled: columns.some((column) => column !== 'earnings') || fields.some((field) => METRIC_FIELDS.includes(field)),
     withLevel: columns.includes('level') || fields.includes('level'),
     everyList: everywhere,
@@ -145,7 +145,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const viewEarnings = everywhere ? calendar.earnings : listEarnings.earnings
   const filteredItems = filter ? filterItems(scopeItems, filter, { metrics, earnings: viewEarnings, today }) : list.items
   const extraSymbols = everywhere ? symbolsOf(filteredItems).slice(0, MAX_EXTRA_QUOTES).map((item) => item.symbol) : NO_FIELDS
-  const { quotes: tracked, live } = useQuotes([...new Set([...listSymbols, ...extraSymbols, state.symbol])])
+  const { quotes: tracked, live, loaded: quotesLoaded } = useQuotes([...new Set([...listSymbols, ...extraSymbols, state.symbol])])
   const quotes = useMemo(() => freshQuotes(tracked, history), [tracked, history])
   const livePrice = useLivePrice(history, quotes[state.symbol])
   const { fired, dismiss } = useAlerts({ onFired: refresh })
@@ -154,13 +154,24 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const profile = useCompanyProfile(state.symbol, panels.open === 'company')
   const news = useNews(state.symbol, panels.open === 'news')
   const symbolEarnings = useEarnings(state.symbol)
-  const sortedItems = sortItems(filteredItems, quotes, state.watchlistSort, {
-    metrics,
-    earnings: viewEarnings,
-    flags: state.flags,
-    holdings: state.holdings,
+  // Prices are asked for the rows a filter over every watchlist keeps, which are known once its data is.
+  const filterLoaded =
+    !everywhere || ((metricsLoaded || !fields.some((field) => METRIC_FIELDS.includes(field))) && (calendar.pending === 0 || !fields.includes('earningsDays')))
+  const { shown: shownItems, sortBy } = useWatchlistSort({
+    listId: list.id,
+    view: everywhere ? `all:${JSON.stringify(filter.conditions)}` : 'list',
+    items: scopeItems,
+    visible: state.onlyFlagged ? onlyFlagged(filteredItems, state.flags) : filteredItems,
+    sort: state.watchlistSort,
+    quotes,
+    extras: { metrics, earnings: viewEarnings, flags: state.flags, holdings: state.holdings },
+    loaded: {
+      quotes: quotesLoaded && filterLoaded,
+      metrics: metricsLoaded,
+      earnings: (everywhere ? calendar : listEarnings).pending === 0,
+    },
+    onSort: (sort) => dispatch({ type: 'setWatchlistSort', sort }),
   })
-  const shownItems = state.onlyFlagged ? onlyFlagged(sortedItems, state.flags) : sortedItems
   const shownSymbols = symbolsOf(shownItems).map((item) => item.symbol)
   const soon = useMemo(() => earningsSoon(listEarnings.earnings, today), [listEarnings.earnings, today])
   const drawings = state.lines[state.symbol] ?? NO_DRAWINGS
@@ -396,7 +407,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
           <Watchlist
             items={shownItems}
             sort={state.watchlistSort}
-            onSort={(column) => dispatch({ type: 'setWatchlistSort', sort: nextSort(state.watchlistSort, column) })}
+            onSort={sortBy}
             header={
               <ListPicker
                 lists={state.watchlists}

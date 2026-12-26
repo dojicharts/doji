@@ -324,6 +324,15 @@ test('Should sort the watchlist and stop sorting it', () => {
   expect(activeWatchlist(sortedBy).items).toEqual(activeWatchlist(base).items)
 })
 
+test('Should keep the settings as they are when the sort does not change', () => {
+  const sortedBy = appReducer(base, { type: 'setWatchlistSort', sort: { column: 'change', direction: 'desc' } })
+  expect(appReducer(sortedBy, { type: 'setWatchlistSort', sort: { column: 'change', direction: 'desc' } })).toBe(sortedBy)
+  const unsorted = { ...base, watchlistSort: null }
+  expect(appReducer(unsorted, { type: 'setWatchlistSort', sort: null })).toBe(unsorted)
+  expect(appReducer(sortedBy, { type: 'setWatchlistSort', sort: { column: 'change', direction: 'asc' } })).not.toBe(sortedBy)
+  expect(appReducer(sortedBy, { type: 'setWatchlistSort', sort: { column: 'last', direction: 'desc' } })).not.toBe(sortedBy)
+})
+
 test('Should put an icon on a watchlist, change it and take it away', () => {
   const id = base.watchlists[0].id
   const withIcon = appReducer(base, { type: 'setWatchlistIcon', id, icon: '🏦' })

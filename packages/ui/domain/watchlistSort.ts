@@ -1,4 +1,4 @@
-import { isSection } from '../../shared/listItems'
+import { isSection, symbolsOf } from '../../shared/listItems'
 import { displaySymbol } from '../../shared/symbols'
 import type { SymbolMetrics } from '../../shared/symbolMetrics'
 import { FLAG_COLORS } from '../../shared/flags'
@@ -54,13 +54,8 @@ const sortBlock = (block: SymbolInfo[], quotes: Record<string, Quote>, sort: Wat
   )
 }
 
-export const sortItems = (
-  items: ListItem[],
-  quotes: Record<string, Quote>,
-  sort: WatchlistSort | null,
-  extras: SortExtras = NO_EXTRAS,
-): ListItem[] => {
-  if (!sort) return items
+// Each run of symbols between two sections, arranged on its own with the sections left where they are.
+const bySection = (items: ListItem[], arrange: (block: SymbolInfo[]) => SymbolInfo[]): ListItem[] => {
   const out: ListItem[] = []
   let block: SymbolInfo[] = []
   items.forEach((item) => {
@@ -68,14 +63,55 @@ export const sortItems = (
       block.push(item)
       return
     }
-    out.push(...sortBlock(block, quotes, sort, extras), item)
+    out.push(...arrange(block), item)
     block = []
   })
-  return [...out, ...sortBlock(block, quotes, sort, extras)]
+  return [...out, ...arrange(block)]
+}
+
+export const sortItems = (
+  items: ListItem[],
+  quotes: Record<string, Quote>,
+  sort: WatchlistSort | null,
+  extras: SortExtras = NO_EXTRAS,
+): ListItem[] => (sort ? bySection(items, (block) => sortBlock(block, quotes, sort, extras)) : items)
+
+export const orderOf = (items: ListItem[]): string[] => symbolsOf(items).map((item) => item.symbol)
+
+// The rows of an order taken before, whatever their values are now. Those it does not know go last, as the user has them.
+export const inOrder = (items: ListItem[], order: string[]): ListItem[] => {
+  const places = new Map(order.map((symbol, place) => [symbol, place]))
+  const placeOf = (item: SymbolInfo): number => places.get(item.symbol) ?? order.length
+  return bySection(items, (block) => [...block].sort((a, b) => placeOf(a) - placeOf(b)))
 }
 
 export const nextSort = (current: WatchlistSort | null, column: SortColumn): WatchlistSort | null => {
   const first = ASCENDING_FIRST.includes(column) ? 'asc' : 'desc'
   if (current?.column !== column) return { column, direction: first }
   return current.direction === first ? { column, direction: first === 'asc' ? 'desc' : 'asc' } : null
+}
+
+// A click on the header of the sorted column puts the rows shown back in their places first, and only moves on once they are.
+export const sortAfterClick = (
+  current: WatchlistSort | null,
+  column: SortColumn,
+  shown: ListItem[],
+  quotes: Record<string, Quote>,
+  extras: SortExtras = NO_EXTRAS,
+): WatchlistSort | null => {
+  if (current?.column === column) {
+    const sorted = orderOf(sortItems(shown, quotes, current, extras))
+    if (orderOf(shown).some((symbol, place) => symbol !== sorted[place])) return current
+  }
+  return nextSort(current, column)
+}
+
+export type SortData = { quotes: boolean; metrics: boolean; earnings: boolean }
+
+const METRIC_COLUMNS: SortColumn[] = ['rsi', 'fromHigh', 'relVolume', 'level']
+
+export const hasDataFor = (column: SortColumn, loaded: SortData): boolean => {
+  if (column === 'symbol' || column === 'flag') return true
+  if (column === 'earnings') return loaded.earnings
+  return METRIC_COLUMNS.includes(column) ? loaded.metrics : loaded.quotes
 }

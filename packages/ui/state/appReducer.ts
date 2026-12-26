@@ -229,6 +229,11 @@ const setFlag = (state: AppState, symbol: string, color: FlagColor | null): AppS
   return { ...state, flags: color ? { ...others, [symbol]: color } : others }
 }
 
+const setWatchlistSort = (state: AppState, watchlistSort: WatchlistSort | null): AppState => {
+  const same = state.watchlistSort?.column === watchlistSort?.column && state.watchlistSort?.direction === watchlistSort?.direction
+  return same ? state : { ...state, watchlistSort }
+}
+
 const setWatchlistColumns = (state: AppState, raw: WatchColumn[]): AppState => {
   const watchlistColumns = toWatchColumns(raw)
   const added = watchlistColumns.length - state.watchlistColumns.length
@@ -315,7 +320,7 @@ export const appReducer = (state: AppState, action: Action): AppState => {
   if (action.type === 'setNote') return setNote(state, action.symbol, action.text)
   if (action.type === 'toggleSecondChart') return toggleSecondChart(state)
   if (action.type === 'setSecondChart') return setSecondChart(state, action.timeframe)
-  if (action.type === 'setWatchlistSort') return { ...state, watchlistSort: action.sort }
+  if (action.type === 'setWatchlistSort') return setWatchlistSort(state, action.sort)
   if (action.type === 'setWatchlistColumns') return setWatchlistColumns(state, action.columns)
   if (action.type === 'setFlag') return setFlag(state, action.symbol, action.color)
   if (action.type === 'saveFilter') return saveFilter(state, action.filter)

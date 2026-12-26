@@ -1,12 +1,12 @@
 // The whole interface over a doji, through each of its two clients. Only the chart is left out: it needs a canvas.
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import spark from '../core/provider/__fixtures__/spark.json'
 import { todayIso } from '../shared/dates'
-import { type AppState, DEFAULT_STATE, type Drawing, type History, type HorizontalLine } from '../shared/types'
+import { type AppState, DEFAULT_STATE, type Drawing, type History, type HorizontalLine, type LiveTick, type Quote } from '../shared/types'
 import { DojiProvider } from './api/DojiContext'
-import type { DojiClient } from './api/client'
+import type { DojiClient, EarningsCalendarAnswer, WatchMetricsAnswer } from './api/client'
 import { App } from './App'
 import { formatPrice } from './chart/format'
 import { leaveFor } from './domain/leaveFor'
@@ -111,6 +111,362 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     expect(row('KO Inc.').getAttribute('aria-current')).toBe('true')
     await waitFor(() => expect(document.title).toContain(`KO ${formatPrice(POLLED_PRICE, 'KO')}`))
   })
+
+  test('Should keep sorted rows still until the same header is clicked and restore the sort after changing lists', async () => {
+    const saved: AppState = {
+      ...DEFAULT_STATE,
+      ...list('AAPL', 'KO', 'PEP'),
+      watchlistSort: { column: 'change', direction: 'desc' },
+      watchlists: [
+        { id: 'mine', name: 'Mine', items: ['AAPL', 'KO', 'PEP'].map((symbol) => ({ symbol, name: `${symbol} Inc.`, exchange: 'NASDAQ' })) },
+        { id: 'other', name: 'Other', items: ['KO', 'MSFT'].map((symbol) => ({ symbol, name: `${symbol} Inc.`, exchange: 'NASDAQ' })) },
+      ],
+    }
+    const prepared = await prepare(saved)
+    const changeBySymbol: Record<string, number> = { AAPL: 1, KO: 2, PEP: 3, MSFT: 4 }
+    let holdQuotes = false
+    const pendingQuotes: ((quotes: Quote[]) => void)[] = []
+    let receiveTicks: ((ticks: LiveTick[]) => void) | null = null
+    const deterministicQuotes = (symbols: string[]): Promise<Quote[]> => {
+      const quotes = symbols.map((symbol) => ({ symbol, price: 100, change: 0, changePercent: changeBySymbol[symbol] ?? 0 }))
+      return holdQuotes ? new Promise((resolve) => pendingQuotes.push(resolve)) : Promise.resolve(quotes)
+    }
+    const client = {
+      ...prepared.client,
+      getQuotes: deterministicQuotes,
+      openTicks: (_symbols: string[], onTicks: (ticks: LiveTick[]) => void) => {
+        receiveTicks = onTicks
+        return () => { receiveTicks = null }
+      },
+    }
+    prepared.show(client)
+    const { user, kept } = prepared
+    const shown = () => [...document.querySelectorAll('aside button[title]')]
+      .map((element) => (element as HTMLElement).title)
+      .filter((title) => title.endsWith('Inc.'))
+    const header = await screen.findByRole('button', { name: /Sort by Chg%/ })
+    await waitFor(() => expect(shown()).toHaveLength(3))
+    await waitFor(() => expect(shown()).toEqual(['PEP Inc.', 'KO Inc.', 'AAPL Inc.']))
+    expect(header.getAttribute('aria-label')).toBe('Sort by Chg%, highest first')
+
+    expect(row('PEP Inc.').textContent).toContain('3.00%')
+    const frozenOrder = shown()
+    const oldKoRow = row('KO Inc.').textContent
+    await act(async () => receiveTicks?.([{ symbol: 'KO', price: 150, change: 50, changePercent: 8, time: Date.now(), session: 'regular', volume: null }]))
+    await waitFor(() => expect(row('KO Inc.').textContent).not.toBe(oldKoRow))
+    expect(shown()).toEqual(frozenOrder)
+    expect(header.getAttribute('aria-label')).toBe('Sort by Chg%, highest first')
+    await user.click(header)
+    await waitFor(() => expect(shown()).toEqual(['KO Inc.', 'PEP Inc.', 'AAPL Inc.']))
+    expect(header.getAttribute('aria-label')).toBe('Sort by Chg%, highest first')
+    await user.click(header)
+    await waitFor(() => expect(shown()).toEqual(['AAPL Inc.', 'PEP Inc.', 'KO Inc.']))
+    expect(header.getAttribute('aria-label')).toBe('Sort by Chg%, lowest first')
+    await user.click(header)
+    await waitFor(() => expect(shown()).toEqual(['AAPL Inc.', 'KO Inc.', 'PEP Inc.']))
+    expect(header.getAttribute('aria-label')).toBe('Sort by Chg%')
+    await user.click(header)
+    await waitFor(() => expect(shown()).toEqual(['KO Inc.', 'PEP Inc.', 'AAPL Inc.']))
+    expect(header.getAttribute('aria-label')).toBe('Sort by Chg%, highest first')
+    await waitFor(async () => expect((await kept()).watchlistSort).toEqual({ column: 'change', direction: 'desc' }))
+
+    holdQuotes = true
+    await user.click(screen.getByRole('button', { name: /watchlists/i }))
+    await user.click(screen.getByText('Other'))
+    await waitFor(() => expect(shown().slice().sort()).toEqual(['KO Inc.', 'MSFT Inc.']))
+    expect(shown()).toEqual(['KO Inc.', 'MSFT Inc.'])
+    expect(await screen.findByText('chart of AAPL · 0 alerts')).toBeTruthy()
+    await waitFor(() => expect(pendingQuotes.length).toBeGreaterThan(0))
+    expect(shown()).toEqual(['KO Inc.', 'MSFT Inc.'])
+    holdQuotes = false
+    pendingQuotes.splice(0).forEach((resolve) => resolve([
+      { symbol: 'KO', price: 100, change: 0, changePercent: 2 },
+      { symbol: 'MSFT', price: 100, change: 0, changePercent: 4 },
+      { symbol: 'AAPL', price: 100, change: 0, changePercent: 1 },
+    ]))
+    await waitFor(() => expect(shown()).toEqual(['MSFT Inc.', 'KO Inc.']))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sort by Chg%, highest first' })).toBeTruthy())
+  }, 15_000)
+
+  // doji whose polled prices are those of `changes`, the change of the day of each symbol over a close of 100. The chart's
+  // symbol takes its price from its history too, so the tests that sort keep it out of their lists.
+  const priced = async (over: Partial<AppState>, changes: Record<string, number>, client: Partial<DojiClient> = {}) => {
+    const test = await prepare(over)
+    const getQuotes = vi.fn(async (symbols: string[]): Promise<Quote[]> =>
+      symbols.map((symbol) => {
+        const change = changes[symbol] ?? 0
+        return { symbol, price: 100 + change, change, changePercent: change }
+      }),
+    )
+    test.show({ ...test.client, getQuotes, ...client })
+    return { ...test, getQuotes }
+  }
+
+  // The rows of the list from the top, the sections among them.
+  const sequence = (): string =>
+    [...document.querySelectorAll('aside li button[aria-label^="Remove "]')]
+      .map((remove) => (remove.getAttribute('aria-label') ?? '').replace(/^Remove section (.*)$/, '[$1]').replace('Remove ', ''))
+      .join(' ')
+
+  const listed = (...symbols: string[]) => symbols.map((symbol) => ({ symbol, name: `${symbol} Inc.`, exchange: 'NYSE' }))
+
+  const rows = (expected: string) => waitFor(() => expect(sequence()).toBe(expected))
+
+  // Filtered over every watchlist, the rows have no button to remove them.
+  const titles = (): string =>
+    [...document.querySelectorAll('aside li button[title$="Inc."]')].map((found) => found.getAttribute('title')?.replace(' Inc.', '')).join(' ')
+
+  const measured = (rsi: number) => ({ rsi, fromHighPercent: -1, volumeRatio: 1, level: null, changePercent: 0, vsSma50Percent: 0, vsSma200Percent: 0 })
+
+  const measuring =
+    (strengths: Record<string, number>): DojiClient['getWatchMetrics'] =>
+    async (symbols) => ({ metrics: Object.fromEntries(symbols.map((symbol) => [symbol, measured(strengths[symbol] ?? 0)])), pending: 0 })
+
+  // Answers that wait until the test gives them, in the order they were asked for.
+  const held = <Answer,>() => {
+    const asked: ((answer: Answer) => void)[] = []
+    return { asked, ask: () => new Promise<Answer>((resolve) => asked.push(resolve)) }
+  }
+
+  const inDays = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
+  const reporting = (days: Record<string, number>): EarningsCalendarAnswer['earnings'] =>
+    Object.fromEntries(Object.entries(days).map(([symbol, ahead]) => [symbol, { past: [], next: inDays(ahead), nextIsEstimate: false }]))
+
+  // A new price over the live channel, which reopens as the symbols change. The polled one follows once it is seen.
+  const livePrice = async (quote: (symbol: string, price: number) => void, changes: Record<string, number>, symbol: string, change: number) => {
+    await waitFor(() => {
+      quote(symbol, 100 + change)
+      const shown = screen.getByRole('button', { name: `Remove ${symbol}` }).closest('li')?.textContent
+      expect(shown).toContain((100 + change).toFixed(2))
+      expect(shown).toContain(`${change.toFixed(2)}%`)
+    })
+    changes[symbol] = change
+  }
+
+  const applyFilter = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    await user.click(screen.getByRole('menuitemradio', { name }))
+  }
+
+  test('Should keep prices coming, and the rows in place, while the list is filtered, changed and swapped', async () => {
+    const changes: Record<string, number> = { KO: 1, PEP: 2, MSFT: 3, NVDA: 4, APLE: 0, IBM: 5 }
+    const { user, quote } = await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [
+          { id: 'mine', name: 'Mine', items: [...listed('KO', 'PEP'), { kind: 'section', id: 'tech', title: 'Tech' }, ...listed('MSFT', 'NVDA')] },
+          { id: 'other', name: 'Other', items: listed('IBM', 'KO') },
+        ],
+        activeWatchlistId: 'mine',
+        watchlistSort: { column: 'change', direction: 'desc' },
+        flags: { MSFT: 'red' },
+      },
+      changes,
+    )
+    const live = (symbol: string, change: number) => livePrice(quote, changes, symbol, change)
+    const toggleOnlyFlagged = async () => {
+      await user.click(screen.getByRole('button', { name: 'Columns' }))
+      await user.click(screen.getByRole('checkbox', { name: 'Only flagged symbols' }))
+      await user.keyboard('{Escape}')
+    }
+    const open = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Watchlists' }))
+      await user.click(screen.getByText(name))
+    }
+
+    await rows('PEP KO [Tech] NVDA MSFT')
+    await live('KO', 8)
+    expect(sequence()).toBe('PEP KO [Tech] NVDA MSFT')
+
+    await toggleOnlyFlagged()
+    await rows('[Tech] MSFT')
+    await live('MSFT', 6)
+    await toggleOnlyFlagged()
+    await rows('PEP KO [Tech] NVDA MSFT')
+
+    await user.click(screen.getByRole('button', { name: 'Remove PEP' }))
+    await rows('KO [Tech] NVDA MSFT')
+    await live('MSFT', 9)
+    expect(sequence()).toBe('KO [Tech] NVDA MSFT')
+
+    await user.click(screen.getByRole('button', { name: 'Add symbol' }))
+    await user.type(screen.getByPlaceholderText('Search symbol or company'), 'apple')
+    await user.click(await screen.findByRole('option', { name: /APLE/ }))
+    await user.keyboard('{Escape}')
+    await rows('KO [Tech] NVDA MSFT APLE')
+    await live('APLE', 20)
+    expect(sequence()).toBe('KO [Tech] NVDA MSFT APLE')
+
+    await user.click(screen.getByRole('button', { name: 'Sort by Chg%, highest first' }))
+    await rows('KO [Tech] APLE MSFT NVDA')
+    expect(screen.getByRole('button', { name: 'Sort by Chg%, highest first' })).toBeTruthy()
+
+    await open('Other')
+    await rows('KO IBM')
+    await live('IBM', 30)
+    expect(sequence()).toBe('KO IBM')
+    changes.NVDA = 50
+    await open('Mine')
+    await rows('KO [Tech] NVDA APLE MSFT')
+    await live('APLE', 60)
+    expect(sequence()).toBe('KO [Tech] NVDA APLE MSFT')
+  }, 30_000)
+
+  test('Should wait for the rows of a filter over every watchlist before freezing their order', async () => {
+    const metrics = held<WatchMetricsAnswer>()
+    const { getQuotes } = await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [
+          { id: 'mine', name: 'Mine', items: listed('KO', 'PEP') },
+          { id: 'other', name: 'Other', items: listed('MSFT', 'NVDA') },
+        ],
+        activeWatchlistId: 'mine',
+        watchlistSort: { column: 'change', direction: 'desc' },
+        filters: [{ id: 'weak', name: 'Weak', scope: 'all', conditions: [{ field: 'rsi', op: 'below', value: 50 }] }],
+        activeFilterId: 'weak',
+      },
+      { KO: 1, PEP: 2, MSFT: 3, NVDA: 4 },
+      { getWatchMetrics: metrics.ask },
+    )
+    // The prices of the list arrive while the filter still has no rows.
+    await waitFor(() => expect(metrics.asked).toHaveLength(1))
+    await waitFor(() => expect(getQuotes).toHaveBeenCalled())
+    await act(async () => getQuotes.mock.results[0]?.value)
+    await act(async () => metrics.asked[0]({ metrics: Object.fromEntries(['KO', 'PEP', 'MSFT', 'NVDA'].map((symbol) => [symbol, measured(30)])), pending: 0 }))
+    await waitFor(() => expect(titles().split(' ')).toHaveLength(4))
+    await waitFor(() => expect(screen.getByTitle('KO Inc.').textContent).toContain('101.00'))
+    await waitFor(() => expect(screen.getByTitle('NVDA Inc.').textContent).toContain('104.00'))
+    expect(titles()).toBe('NVDA MSFT PEP KO')
+  }, 15_000)
+
+  test('Should sort a filter over every watchlist again once it is edited', async () => {
+    const { user } = await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [
+          { id: 'mine', name: 'Mine', items: listed('KO', 'PEP') },
+          { id: 'other', name: 'Other', items: listed('MSFT', 'NVDA') },
+        ],
+        activeWatchlistId: 'mine',
+        watchlistSort: { column: 'change', direction: 'desc' },
+        filters: [{ id: 'weak', name: 'Weak', scope: 'all', conditions: [{ field: 'rsi', op: 'below', value: 30 }] }],
+        activeFilterId: 'weak',
+      },
+      { KO: 1, PEP: 2, MSFT: 3, NVDA: 4 },
+      { getWatchMetrics: measuring({ KO: 20, PEP: 20, MSFT: 40, NVDA: 40 }) },
+    )
+    await waitFor(() => expect(titles()).toBe('PEP KO'))
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Edit filter' }))
+    await user.clear(screen.getByLabelText('Value'))
+    await user.type(screen.getByLabelText('Value'), '50')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByTitle('NVDA Inc.').textContent).toContain('104.00'))
+    await waitFor(() => expect(titles()).toBe('NVDA MSFT PEP KO'))
+  }, 15_000)
+
+  test('Should wait for the days to earnings of every row of a filter over every watchlist before freezing their order', async () => {
+    const calendar = held<EarningsCalendarAnswer>()
+    const { getQuotes } = await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [
+          { id: 'mine', name: 'Mine', items: listed('KO', 'PEP') },
+          { id: 'other', name: 'Other', items: listed('MSFT', 'NVDA') },
+        ],
+        activeWatchlistId: 'mine',
+        watchlistSort: { column: 'change', direction: 'desc' },
+        filters: [{ id: 'soon', name: 'Soon', scope: 'all', conditions: [{ field: 'earningsDays', op: 'below', value: 100 }] }],
+        activeFilterId: 'soon',
+      },
+      { KO: 1, PEP: 2, MSFT: 3, NVDA: 4 },
+      { getEarningsCalendar: calendar.ask },
+    )
+    await waitFor(() => expect(calendar.asked).toHaveLength(1))
+    await waitFor(() => expect(getQuotes).toHaveBeenCalled())
+    await act(async () => getQuotes.mock.results[0]?.value)
+    await act(async () => calendar.asked[0]({ earnings: reporting({ KO: 30, PEP: 30, MSFT: 30, NVDA: 30 }), pending: 0 }))
+    await waitFor(() => expect(screen.getByTitle('NVDA Inc.').textContent).toContain('104.00'))
+    expect(titles()).toBe('NVDA MSFT PEP KO')
+  }, 15_000)
+
+  test('Should wait for the RSI of every row before freezing the order by it', async () => {
+    const metrics = held<WatchMetricsAnswer>()
+    await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [{ id: 'mine', name: 'Mine', items: listed('KO', 'PEP', 'MSFT', 'NVDA') }],
+        activeWatchlistId: 'mine',
+        watchlistColumns: ['rsi'],
+        watchlistSort: { column: 'rsi', direction: 'desc' },
+      },
+      {},
+      { getWatchMetrics: metrics.ask },
+    )
+    await waitFor(() => expect(metrics.asked).toHaveLength(1))
+    await act(async () => metrics.asked[0]({ metrics: { MSFT: measured(60) }, pending: 3 }))
+    await rows('MSFT KO PEP NVDA')
+    // It asks again a few seconds later, while the server says some are pending.
+    await waitFor(() => expect(metrics.asked).toHaveLength(2))
+    await act(async () => metrics.asked[1]({ metrics: { KO: measured(30), PEP: measured(40), MSFT: measured(60), NVDA: measured(70) }, pending: 0 }))
+    await rows('NVDA MSFT PEP KO')
+  }, 15_000)
+
+  test('Should wait for the earnings dates of every row before freezing the order by them', async () => {
+    const calendar = held<EarningsCalendarAnswer>()
+    await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [{ id: 'mine', name: 'Mine', items: listed('KO', 'PEP', 'MSFT', 'NVDA') }],
+        activeWatchlistId: 'mine',
+        watchlistColumns: ['earnings'],
+        watchlistSort: { column: 'earnings', direction: 'asc' },
+      },
+      {},
+      { getEarningsCalendar: calendar.ask },
+    )
+    await waitFor(() => expect(calendar.asked).toHaveLength(1))
+    await act(async () => calendar.asked[0]({ earnings: reporting({ MSFT: 40 }), pending: 3 }))
+    await rows('MSFT KO PEP NVDA')
+    await waitFor(() => expect(calendar.asked).toHaveLength(2))
+    await act(async () => calendar.asked[1]({ earnings: reporting({ KO: 30, PEP: 20, MSFT: 40, NVDA: 10 }), pending: 0 }))
+    await rows('NVDA PEP KO MSFT')
+  }, 15_000)
+
+  test('Should keep the rows a saved filter hides in their places', async () => {
+    const changes: Record<string, number> = { KO: 1, PEP: 2, MSFT: 3, NVDA: 4 }
+    const { user, quote } = await priced(
+      {
+        symbol: 'AAPL',
+        watchlists: [{ id: 'mine', name: 'Mine', items: listed('KO', 'PEP', 'MSFT', 'NVDA') }],
+        activeWatchlistId: 'mine',
+        watchlistSort: { column: 'change', direction: 'desc' },
+        filters: [{ id: 'weak', name: 'Weak', scope: 'list', conditions: [{ field: 'rsi', op: 'below', value: 50 }] }],
+        activeFilterId: 'weak',
+      },
+      changes,
+      { getWatchMetrics: measuring({ KO: 20, PEP: 60, MSFT: 20, NVDA: 60 }) },
+    )
+    const clearFilter = async () => {
+      await user.click(screen.getByRole('button', { name: 'Filter' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Clear filter' }))
+    }
+    await rows('MSFT KO')
+    await clearFilter()
+    await rows('NVDA MSFT PEP KO')
+
+    // A click with the filter on places the hidden rows too.
+    await applyFilter(user, 'Weak')
+    await rows('MSFT KO')
+    await livePrice(quote, changes, 'KO', 8)
+    expect(sequence()).toBe('MSFT KO')
+    await user.click(screen.getByRole('button', { name: 'Sort by Chg%, highest first' }))
+    await rows('KO MSFT')
+    await clearFilter()
+    await rows('KO NVDA MSFT PEP')
+  }, 15_000)
 
   test('Should open in Spanish when the system asks for it, and set the language of the page', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['es-ES', 'en'])

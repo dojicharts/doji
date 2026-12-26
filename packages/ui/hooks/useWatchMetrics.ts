@@ -15,10 +15,11 @@ export const useWatchMetrics = (
   { enabled, withLevel, everyList = false }: MetricsWanted,
   fetchMetrics?: (symbols: string[], withLevel: boolean, everyList?: boolean) => Promise<WatchMetricsAnswer>,
   delays: Delays = DELAYS,
-): Record<string, SymbolMetrics> => {
+): { metrics: Record<string, SymbolMetrics>; loaded: boolean } => {
   const doji = useDoji()
   const askMetrics = fetchMetrics ?? doji.getWatchMetrics
-  const [answer, setAnswer] = useState<{ key: string; metrics: Record<string, SymbolMetrics> } | null>(null)
+  // `loaded` once the server had every history asked for. It stays so while the server refreshes them.
+  const [answer, setAnswer] = useState<{ key: string; metrics: Record<string, SymbolMetrics>; loaded: boolean } | null>(null)
   const fetchRef = useRef(askMetrics)
   const key = [...new Set(symbols)].sort().join(',')
   const asked = `${key}|${withLevel}|${everyList}`
@@ -36,7 +37,7 @@ export const useWatchMetrics = (
         .current(key.split(','), withLevel, everyList)
         .then((next) => {
           if (!active) return
-          setAnswer({ key: asked, metrics: next.metrics })
+          setAnswer((last) => ({ key: asked, metrics: next.metrics, loaded: next.pending === 0 || (last?.key === asked && last.loaded) }))
           timer = setTimeout(ask, next.pending > 0 ? delays.soon : delays.later)
         })
         .catch(() => {
@@ -50,5 +51,6 @@ export const useWatchMetrics = (
     }
   }, [enabled, key, withLevel, everyList, asked, delays.soon, delays.later])
 
-  return enabled && answer?.key === asked ? answer.metrics : NO_METRICS
+  const current = enabled && answer?.key === asked ? answer : null
+  return { metrics: current?.metrics ?? NO_METRICS, loaded: current?.loaded ?? false }
 }

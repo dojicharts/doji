@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Quote } from '../../shared/types'
+import type { LiveTick, Quote } from '../../shared/types'
 import type { OpenTicks } from '../api/client'
 import { useDoji } from '../api/DojiContext'
 import { EMPTY_BOOK, type QuoteBook, applyPolled, applyTicks, isLive, quietSymbols } from '../domain/liveQuotes'
 
-type Quotes = { quotes: Record<string, Quote>; live: boolean }
+// `loaded` says that the prices of the symbols asked for now are in: each one has had a price, or an answer
+// brought none that was missing, as happens with a symbol nobody has a price for.
+type Quotes = { quotes: Record<string, Quote>; live: boolean; loaded: boolean }
 
 const REFRESH_MS = 15_000
 const FULL_REFRESH_EVERY = 4
@@ -20,6 +22,7 @@ export const useQuotes = (
   const listen = openStream ?? doji.openTicks
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [live, setLive] = useState(false)
+  const [loadedKey, setLoadedKey] = useState('')
   const bookRef = useRef<QuoteBook>(EMPTY_BOOK)
   const fetchRef = useRef(ask)
   const openRef = useRef(listen)
@@ -36,14 +39,32 @@ export const useQuotes = (
     let issued = 0
     const appliedFor = new Map<string, number>()
     let cycle = 0
+    setLoadedKey('')
     let closeStream: (() => void) | null = null
     const list = key.split(',')
+    const priced = new Set<string>()
+    let pricedAtLastAnswer: number | null = null
     const isWanted = (): boolean => background || document.visibilityState === 'visible'
 
     const keep = (book: QuoteBook): void => {
       bookRef.current = book
       setQuotes(book.quotes)
       setLive(isLive(book, list, Date.now()))
+    }
+
+    // A backup brings a long list in rounds and a request can fail, so one answer is not always all of them.
+    const answered = (): void => {
+      const count = list.filter((symbol) => priced.has(symbol)).length
+      if (count === list.length || (count > 0 && count === pricedAtLastAnswer)) setLoadedKey(key)
+      pricedAtLastAnswer = count
+    }
+
+    // Live prices count too, once a first request has ended: they may be all there is while the requests fail.
+    const ticked = (ticks: LiveTick[]): void => {
+      ticks.forEach(({ symbol }) => {
+        if (bookRef.current.quotes[symbol]) priced.add(symbol)
+      })
+      if (pricedAtLastAnswer !== null && list.every((symbol) => priced.has(symbol))) setLoadedKey(key)
     }
 
     const load = (wanted: string[]): void => {
@@ -54,18 +75,25 @@ export const useQuotes = (
       fetchRef
         .current(wanted)
         .then((received) => {
+          if (!active) return
+          received.forEach((quote) => priced.add(quote.symbol))
+          answered()
           const newest = received.filter((quote) => (appliedFor.get(quote.symbol) ?? 0) < order)
-          if (!active || newest.length === 0) return
+          if (newest.length === 0) return
           newest.forEach((quote) => appliedFor.set(quote.symbol, order))
           keep(applyPolled(bookRef.current, newest, sentAt))
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (active) answered()
+        })
     }
 
     const syncStream = (): void => {
       if (isWanted() && !closeStream) {
         closeStream = openRef.current(list, (ticks) => {
-          if (active) keep(applyTicks(bookRef.current, ticks, Date.now()))
+          if (!active) return
+          keep(applyTicks(bookRef.current, ticks, Date.now()))
+          ticked(ticks)
         })
         return
       }
@@ -92,5 +120,5 @@ export const useQuotes = (
     }
   }, [key, background])
 
-  return { quotes, live }
+  return { quotes, live, loaded: key !== '' && loadedKey === key }
 }
