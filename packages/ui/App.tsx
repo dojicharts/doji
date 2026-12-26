@@ -41,7 +41,7 @@ import { freshQuotes } from './domain/liveBar'
 import { newId } from './domain/newId'
 import { replayBars } from './domain/replay'
 import { mergeShown, visibleLines } from './domain/visibleLines'
-import { euroLive } from './domain/euroView'
+import { euroExtended, euroLive } from './domain/euroView'
 import { convertHistory, fxPairOf } from '../shared/currency'
 import { tabTitle } from './domain/tabTitle'
 import { newsText } from './domain/driveLook'
@@ -149,6 +149,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const { quotes: tracked, live, loaded: quotesLoaded } = useQuotes([...new Set([...listSymbols, ...extraSymbols, state.symbol])])
   const quotes = useMemo(() => freshQuotes(tracked, history), [tracked, history])
   const livePrice = useLivePrice(history, quotes[state.symbol])
+  const extended = quotes[state.symbol]?.extended ?? null
   const { fired, dismiss } = useAlerts({ onFired: refresh })
   const askToNotify = useAskToNotify()
   const newVersion = useNewVersion()
@@ -250,6 +251,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
     [viewed, replayAt],
   )
   const shownLive = inEuros && fx && fxBars ? euroLive(livePrice, fxBars, fx.factor) : livePrice
+  const shownExtended = inEuros && fx && fxBars ? euroExtended(extended, fxBars, fx.factor) : extended
   const chartProps = {
     symbol: state.symbol,
     status,
@@ -258,6 +260,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
     indicators: state.indicators,
     settings: state.chart,
     live: replay.status === 'off' ? shownLive : null,
+    extended: replay.status === 'off' ? shownExtended : null,
     asOf: replayAt,
     onPickBar: replay.status === 'picking' ? replayer.pick : undefined,
     lines: shownLines,

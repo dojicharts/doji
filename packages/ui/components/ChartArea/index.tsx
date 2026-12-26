@@ -1,6 +1,6 @@
 import { type RefObject, useState } from 'react'
 import { displaySymbol } from '../../../shared/symbols'
-import type { ChartSettings, Drawing, DrawingKind, History, Indicators, LineLook, ScaleMode, Timeframe, Holding } from '../../../shared/types'
+import type { ChartSettings, Drawing, DrawingKind, ExtendedQuote, History, Indicators, LineLook, ScaleMode, Timeframe, Holding } from '../../../shared/types'
 import { ChartView } from '../../chart/ChartView'
 import type { LivePrice } from '../../domain/liveBar'
 import { useT } from '../../i18n/LanguageContext'
@@ -16,6 +16,7 @@ type ChartAreaProps = {
   indicators: Indicators
   settings: ChartSettings
   live?: LivePrice | null
+  extended?: ExtendedQuote | null
   viewId?: string
   asOf?: string | null
   onPickBar?: (time: string) => void
@@ -50,6 +51,7 @@ export const ChartArea = ({
   indicators,
   settings,
   live = null,
+  extended = null,
   viewId = 'main',
   asOf = null,
   onPickBar,
@@ -100,6 +102,7 @@ export const ChartArea = ({
         indicators={indicators}
         settings={settings}
         live={live}
+        extended={loading ? null : extended}
         viewId={viewId}
         asOf={asOf}
         onPickBar={onPickBar}

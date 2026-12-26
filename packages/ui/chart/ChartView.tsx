@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
-import type { ChartSettings, Dividend, Drawing, DrawingKind, History, Holding, Indicators, LineLook, ScaleMode, Timeframe } from '../../shared/types'
+import type { ChartSettings, Dividend, Drawing, DrawingKind, ExtendedQuote, History, Holding, Indicators, LineLook, ScaleMode, Timeframe } from '../../shared/types'
 import { changedLook, kindOf } from '../domain/lineLooks'
 import type { LivePrice } from '../domain/liveBar'
 import { dividendsAsOf, earningsAsOf } from '../domain/replay'
@@ -32,6 +32,7 @@ import { usePickBar } from './usePickBar'
 import { useChart } from './useChart'
 import { useDrawing } from './useDrawing'
 import { useEarningsMarks } from './useEarningsMarks'
+import { useExtendedLine } from './useExtendedLine'
 import { LEVEL_LOOK } from './levelsPrimitive'
 import { useLevels } from './useLevels'
 import { useVolumeProfile } from './useVolumeProfile'
@@ -42,6 +43,7 @@ type ChartViewProps = {
   indicators: Indicators
   settings: ChartSettings
   live?: LivePrice | null
+  extended?: ExtendedQuote | null
   viewId?: string
   asOf?: string | null
   onPickBar?: (time: string, timeframe: Timeframe) => void
@@ -76,6 +78,7 @@ export const ChartView = ({
   indicators,
   settings,
   live = null,
+  extended = null,
   viewId = 'main',
   asOf = null,
   onPickBar,
@@ -168,6 +171,14 @@ export const ChartView = ({
     price: live?.price ?? data.bars.at(-1)?.close ?? null,
     currency,
     colors: { up: theme.chart.up, down: theme.chart.down },
+  })
+  useExtendedLine({
+    handles,
+    extended: asOf ? null : extended,
+    symbol: history.info.symbol,
+    scale: settings.scale,
+    lastIndex: data.bars.length - 1,
+    colors: { pre: theme.ui.preMarket, post: theme.ui.postMarket },
   })
   useEarningsMarks({
     handles,
