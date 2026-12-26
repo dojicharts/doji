@@ -38,7 +38,9 @@ Casi todo se midió antes del último arreglo (que un indicador recién encendid
 | JavaScript de la app (KB) | 871 | 872 | igual |
 | Peticiones al arrancar y en 60 s | | | las mismas |
 
-Pasar el ratón salió peor en la sesión de los gestos, sin llegar a superar la variación entre repeticiones. En una sesión anterior no cambiaba (365 → 359 ms). Al repetir los gestos con el equipo muy cargado (carga 15) las variaciones fueron tan grandes que no dicen nada (pasar el ratón 546 → 416 ms, arrastrar 1.032 → 1.068), así que no se sabe si es real, y la bajada al arrastrar tampoco se confirmó ahí.
+Pasar el ratón salió peor en la sesión de los gestos: en las 5 parejas y con rangos que no se tocan, aunque la diferencia no llega a superar la regla. En una sesión anterior no cambiaba (365 → 359 ms). Al repetir los gestos con el equipo muy cargado (carga entre 5 y 19 durante la sesión) las medianas no sirven (pasar el ratón 546 → 416 ms, arrastrar 1.032 → 1.068), pero pareja a pareja «después» gastó más al pasar el ratón en 3 de 5 y menos al arrastrar en 4 de 5, entre un 18 % y un 33 %.
+
+En esos gestos doji no trabaja más: en una cuenta aparte en Chrome (no está en `npm run perf`), con los mismos movimientos y sin ningún refresco dentro, las operaciones de dibujo son las mismas antes y después (224.677 al pasar el ratón y 1.141.276 al arrastrar), y los componentes dibujados son los mismos al pasar el ratón y un 76 % menos al arrastrar.
 
 ### Escritorio (macOS)
 
@@ -65,7 +67,7 @@ La última de esas repeticiones se midió con el equipo muy cargado, y de ahí l
 
 **Lo que empeora en el escritorio.**
 
-- **Arrastrar.** El procesador de la página sube: las tres repeticiones de «después» quedan por encima de las tres de «antes» (la regla lo daría por variación porque una salió muy alta). En la primera sesión subía un 7 %, y frente a la app sin la mejora 2, un 9 % (en las dos había un refresco mezclado en el gesto). En Chrome, en cambio, baja. Los fotogramas no cambian (17 ms de mediana) y no se ha averiguado la causa.
+- **Arrastrar.** El procesador de la página sube: «después» gastó más que su «antes» en las 13 parejas medidas, contando las dos descartadas y las 3 en las que el «antes» era la app sin la mejora 2. En la primera sesión subía un 7 %, y frente a la app sin la mejora 2, un 9 % (en las dos había un refresco mezclado en el gesto, pero en la segunda las dos apps pagaban lo mismo por él), así que al menos una parte apunta a la 2. Los fotogramas no cambian (17 ms de mediana). En Chrome, en cambio, baja, y allí doji no dibuja más que antes; no se ha averiguado por qué WebKit gasta más.
 - **El proceso de la app** con precios solo de otros símbolos subió unos 5 ms por segundo en la primera sesión. Al comparar la app sin la mejora 2 con la final dio 26,1 (25,5–26,8) frente a 27,4 (27,4–28,1), así que la 2 puede tener parte. La sesión de los gestos no lo repitió (22,2 → 22,9).
 
 **La memoria** de la página varía demasiado entre sesiones para concluir nada: solo una de las tres rondas de la primera sesión superaba la variación (−17 %), y la misma app final dio en otra sesión una mediana por encima de la de «antes». El proceso de red de WebKit usó unos 2,4 MB más en la primera sesión y no en la de los gestos.
@@ -79,6 +81,8 @@ npm run perf -- --only live,renders --runs 5   # solo algunas cosas
 ```
 
 Ninguna de las dos usa tu carpeta de datos ni el puerto de doji: levantan lo suyo en una carpeta temporal y un puerto libre. La de escritorio compila una app aparte (`doji-perf`, con su propio identificador) y abre su ventana, que tiene que quedar a la vista hasta que termine: si se tapa, la pasada falla y hay que repetirla.
+
+Con `--out <fichero>.json`, lo medido se guarda tras cada escenario (en el escritorio, tras cada repetición). Úsalo en las pasadas largas: si un gesto falla porque un refresco cayó dentro, no se pierde lo anterior y basta medir lo que falte, por ejemplo `npm run perf -- --only gestures,memory,requests,sizes --out resto.json`.
 
 Para comparar dos versiones, construye cada una dos veces (la segunda sin minificar, que es la que cuenta los componentes), mide las dos alternándolas, una repetición de cada vez para que vivan las mismas condiciones, y junta los resultados:
 
@@ -117,7 +121,7 @@ El mercado es simulado, con una semilla fija: 100 símbolos (`P001`…`P100`), u
 
 ## Mejoras aplicadas
 
-Una mejora se aplica solo si su cifra principal mejora al menos un 5 %, la diferencia supera la variación entre repeticiones y ninguna otra empeora más que su variación. Cada una se midió contra la anterior, con 5 repeticiones alternadas, en Chrome. En el escritorio no se midieron una a una, y en el total hay [dos cifras que no la cumplen](#escritorio-macos): arrastrar y el proceso de la app. Se dejan porque no se pierde ningún fotograma, lo que cuestan son milisegundos frente a lo que se ahorra en reposo y al cambiar de símbolo, y no se sabe qué mejora las causa. Después se corrigió un fallo de la 2: al encender un indicador, su dibujo podía no aparecer hasta que otra cosa repintara el gráfico (no cambia las cifras fuera de su variación).
+Una mejora se aplica solo si su cifra principal mejora al menos un 5 %, la diferencia supera la variación entre repeticiones y ninguna otra empeora más que su variación. Cada una se midió contra la anterior, con 5 repeticiones alternadas, en Chrome. En el escritorio no se midieron una a una, y en el total hay [dos cifras que no la cumplen](#escritorio-macos): arrastrar y el proceso de la app. Se dejan como excepción porque no se pierde ningún fotograma y lo que cuestan son milisegundos frente a lo que se ahorra en reposo y al cambiar de símbolo. Lo de arrastrar apunta, al menos en parte, a la 2, que con la regla aplicada también al escritorio no la cumpliría; la subida del proceso de la app no se repitió en la segunda sesión y no se sabe de qué viene. Después se corrigió un fallo de la 2: al encender un indicador, su dibujo podía no aparecer hasta que otra cosa repintara el gráfico (no cambia las cifras fuera de su variación).
 
 ### 1. El gráfico se queda como está si el refresco trae el mismo histórico
 
