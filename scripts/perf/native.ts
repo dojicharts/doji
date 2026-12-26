@@ -187,6 +187,8 @@ const measure = async (app: string): Promise<void> => {
         const only = start === 'again' || values.only === 'start'
         await writeFile(join(data, MODE_FILE), JSON.stringify({ mode: only ? 'start' : 'all' }))
         const launched = await launch(app, data)
+        // A covered window is one WebKit neither draws nor keeps time for: nothing measured in it can be compared.
+        if (launched.told.metrics['check.visible'] === 0) throw new Error('The window was out of sight: keep it in view and run it again')
         const ready = launched.told.phases.find((phase) => phase.name === 'ready')!
         add(report, `start.${start} usable ms`, ready.at - launched.launchedAt)
         if (launched.readyLineMs !== null) add(report, `start.${start} doji ready ms`, launched.readyLineMs)
