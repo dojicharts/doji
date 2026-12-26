@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- doji gasta menos procesador, sobre todo con listas largas: casi nada mientras no se mueve ningún precio, algo menos cuando llegan en vivo, y vuelve antes a una acción que ya habías visto. Se ve y se actualiza igual que siempre.
 - El precio de antes de abrir y de después de cerrar la bolsa se ve también en el gráfico: una línea con su precio y su porcentaje en el eje, naranja o azul según la sesión, que se mueve en vivo y se quita al abrir el mercado.
 - La app de escritorio avisa en la barra de arriba cuando hay una versión nueva lista, con un botón para reiniciar en el acto y un enlace a lo que trae; en Mac y con el AppImage sale también la notificación del sistema, y el aviso está en tu idioma.
 - Con la lista ordenada por una columna, las filas ya no cambian de sitio solas cuando cambian los precios: se recolocan al pulsar la cabecera y, si todo está ya en su sitio, ese clic invierte el orden.

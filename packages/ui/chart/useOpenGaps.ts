@@ -17,7 +17,7 @@ export const useOpenGaps = ({ handles, bars, settings, colors }: UseOpenGapsArgs
   useEffect(() => {
     latest.current = { gaps, colors }
     primitiveRef.current?.redraw()
-  })
+  }, [gaps, colors.up, colors.down])
 
   useEffect(() => {
     if (!settings.visible || !main || !chart) return undefined
@@ -33,6 +33,8 @@ export const useOpenGaps = ({ handles, bars, settings, colors }: UseOpenGapsArgs
     main.attachPrimitive(primitive)
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw)
     primitiveRef.current = primitive
+    // Attaching does not repaint the chart, and the effect above ran before there was anything to repaint.
+    redraw()
     return () => {
       primitiveRef.current = null
       if (!handles?.isAlive()) return

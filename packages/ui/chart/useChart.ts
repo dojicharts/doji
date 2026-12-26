@@ -18,7 +18,7 @@ import {
   type Time,
   createChart,
 } from 'lightweight-charts'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { type Language, localeOf } from '../../shared/i18n/languages'
 import type {
   Bar,
@@ -39,7 +39,7 @@ import { formatWithPrecision, priceFormatOf } from './priceFormat'
 import { type PriceRange, type ViewStore, captureView, restoredWithin, sharedViewStore, viewKey } from './savedViews'
 import { createBandPrimitive } from './bandPrimitive'
 import { type HoverStore, createHoverStore } from './hoverStore'
-import { type SeriesData, buildSeriesData } from './seriesData'
+import { type SeriesData, buildSeriesData, tickSeriesData } from './seriesData'
 import { type TimeIndex, createTimeIndex } from './timeIndex'
 import { initialRange, rangeAfterTimeframeChange } from './visibleRange'
 
@@ -484,49 +484,49 @@ export const useChart = ({
   const invertScale = settings.invert
   const cursorMode = settings.cursor
 
-  const build = useCallback(
-    (bars: Bar[]) =>
-      buildSeriesData(
-        bars,
-        timeframe,
-        rsiLength,
-        { volumeUp: theme.chart.volumeUp, volumeDown: theme.chart.volumeDown, up: theme.chart.up, down: theme.chart.down },
-        averagesKey
-          ? averagesKey.split(',').map((entry) => {
-              const [kind, length] = entry.split(':')
-              return kind === 'ema' ? { length: Number(length), kind: 'ema' as const } : { length: Number(length) }
-            })
-          : [],
-        {
-          volumeMa: volumeMaVisible ? volumeMaLength : undefined,
-          bollinger: bandsVisible ? { length: bandsLength, multiplier: bandsMultiplier } : undefined,
-          macd: macdVisible ? { fast: macdFast, slow: macdSlow, signal: macdSignal } : undefined,
-        },
-      ),
-    [
-      timeframe,
-      rsiLength,
-      theme,
-      averagesKey,
-      volumeMaVisible,
-      volumeMaLength,
-      bandsVisible,
-      bandsLength,
-      bandsMultiplier,
-      macdVisible,
-      macdFast,
-      macdSlow,
-      macdSignal,
-    ],
-  )
-  const baseData = useMemo(() => build(history.bars), [build, history.bars])
+  const recipe = useMemo(() => {
+    const colors = { volumeUp: theme.chart.volumeUp, volumeDown: theme.chart.volumeDown, up: theme.chart.up, down: theme.chart.down }
+    const averages = averagesKey
+      ? averagesKey.split(',').map((entry) => {
+          const [kind, length] = entry.split(':')
+          return kind === 'ema' ? { length: Number(length), kind: 'ema' as const } : { length: Number(length) }
+        })
+      : []
+    const studies = {
+      volumeMa: volumeMaVisible ? volumeMaLength : undefined,
+      bollinger: bandsVisible ? { length: bandsLength, multiplier: bandsMultiplier } : undefined,
+      macd: macdVisible ? { fast: macdFast, slow: macdSlow, signal: macdSignal } : undefined,
+    }
+    const full = (bars: Bar[]) => buildSeriesData(bars, timeframe, rsiLength, colors, averages, studies)
+    return {
+      full,
+      // A week or a month has its bars gathered from the daily ones, so there they are all built again.
+      tick: (base: SeriesData, bars: Bar[]) =>
+        timeframe === 'D' ? tickSeriesData(base, bars, rsiLength, colors, averages, studies) : full(bars),
+    }
+  }, [
+    timeframe,
+    rsiLength,
+    theme,
+    averagesKey,
+    volumeMaVisible,
+    volumeMaLength,
+    bandsVisible,
+    bandsLength,
+    bandsMultiplier,
+    macdVisible,
+    macdFast,
+    macdSlow,
+    macdSignal,
+  ])
+  const baseData = useMemo(() => recipe.full(history.bars), [recipe, history.bars])
   const liveBars = useMemo(
     () => withLivePrice(history, live),
     [history, live?.symbol, live?.price, live?.time, live?.day, live?.volume, live?.high, live?.low],
   )
   const data = useMemo(
-    () => (liveBars === history.bars ? baseData : build(liveBars)),
-    [build, baseData, liveBars, history.bars],
+    () => (liveBars === history.bars ? baseData : recipe.tick(baseData, liveBars)),
+    [recipe, baseData, liveBars, history.bars],
   )
   const dataRef = useRef(data)
 

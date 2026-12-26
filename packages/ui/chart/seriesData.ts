@@ -75,11 +75,27 @@ export const hoverAt = (data: SeriesData, index: number): HoverValues | null => 
   }
 }
 
-const toPoints = (bars: Bar[], values: (number | null)[]): ValuePoint[] =>
-  bars.map((bar, index) => {
-    const value = values[index]
-    return value === null ? { time: bar.time } : { time: bar.time, value }
-  })
+const pointAt = (bars: Bar[], values: (number | null)[], index: number): ValuePoint => {
+  const value = values[index]
+  return value === null ? { time: bars[index].time } : { time: bars[index].time, value }
+}
+
+const toPoints = (bars: Bar[], values: (number | null)[]): ValuePoint[] => bars.map((_bar, index) => pointAt(bars, values, index))
+
+const toCandle = ({ time, open, high, low, close }: Bar) => ({ time, open, high, low, close })
+
+const toClose = ({ time, close }: Bar) => ({ time, value: close })
+
+const toVolume = (bar: Bar, colors: SeriesColors) => ({
+  time: bar.time,
+  value: bar.volume,
+  color: bar.close >= bar.open ? colors.volumeUp : colors.volumeDown,
+})
+
+const toHistogram = (point: ValuePoint, colors: SeriesColors): ColoredPoint => {
+  if (point.value === undefined) return point
+  return { ...point, color: point.value < 0 ? (colors.down ?? colors.volumeDown) : (colors.up ?? colors.volumeUp) }
+}
 
 const toBands = (bars: Bar[], closes: number[], study: Studies['bollinger']): BandsData | null => {
   if (!study) return null
@@ -90,14 +106,10 @@ const toBands = (bars: Bar[], closes: number[], study: Studies['bollinger']): Ba
 const toMacd = (bars: Bar[], closes: number[], study: Studies['macd'], colors: SeriesColors): MacdData | null => {
   if (!study) return null
   const values = macd(closes, study.fast, study.slow, study.signal)
-  const rising = colors.up ?? colors.volumeUp
-  const falling = colors.down ?? colors.volumeDown
   return {
     line: toPoints(bars, values.macd),
     signal: toPoints(bars, values.signal),
-    histogram: toPoints(bars, values.histogram).map((point) =>
-      point.value === undefined ? point : { ...point, color: point.value < 0 ? falling : rising },
-    ),
+    histogram: toPoints(bars, values.histogram).map((point) => toHistogram(point, colors)),
   }
 }
 
@@ -114,13 +126,9 @@ export const buildSeriesData = (
   const rsiValues = rsi(closes, rsiLength)
   return {
     bars,
-    candles: bars.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })),
-    closes: bars.map((bar) => ({ time: bar.time, value: bar.close })),
-    volume: bars.map((bar) => ({
-      time: bar.time,
-      value: bar.volume,
-      color: bar.close >= bar.open ? colors.volumeUp : colors.volumeDown,
-    })),
+    candles: bars.map(toCandle),
+    closes: bars.map(toClose),
+    volume: bars.map((bar) => toVolume(bar, colors)),
     volumeMa: studies.volumeMa
       ? toPoints(
           bars,
@@ -135,5 +143,58 @@ export const buildSeriesData = (
     smas: averages.map(({ length, kind }) => toPoints(bars, kind === 'ema' ? ema(closes, length) : sma(closes, length))),
     bands: toBands(bars, closes, studies.bollinger),
     macd: toMacd(bars, closes, studies.macd, colors),
+  }
+}
+
+// A live price only changes the last daily bar, so only the last point of each series is new: the others are those
+// already built for the history, instead of as many new objects as it has bars, several times a second.
+export const tickSeriesData = (
+  base: SeriesData,
+  bars: Bar[],
+  rsiLength: number,
+  colors: SeriesColors,
+  averages: AverageSpec[] = [],
+  studies: Studies = {},
+): SeriesData => {
+  const last = bars.length - 1
+  const closes = bars.map((bar) => bar.close)
+  const rsiValues = rsi(closes, rsiLength)
+  const ending = <T,>(points: T[], point: T): T[] => {
+    const next = points.slice()
+    next[last] = point
+    return next
+  }
+  const line = (points: ValuePoint[], values: (number | null)[]) => ending(points, pointAt(bars, values, last))
+  const bands = studies.bollinger && bollinger(closes, studies.bollinger.length, studies.bollinger.multiplier)
+  const waves = studies.macd && macd(closes, studies.macd.fast, studies.macd.slow, studies.macd.signal)
+  return {
+    bars,
+    candles: ending(base.candles, toCandle(bars[last])),
+    closes: ending(base.closes, toClose(bars[last])),
+    volume: ending(base.volume, toVolume(bars[last], colors)),
+    volumeMa: studies.volumeMa
+      ? line(
+          base.volumeMa,
+          sma(
+            bars.map((bar) => bar.volume),
+            studies.volumeMa,
+          ),
+        )
+      : [],
+    rsi: line(base.rsi, rsiValues),
+    rsiMa: line(base.rsiMa, sma(rsiValues, RSI_MA_LENGTH)),
+    smas: averages.map(({ length, kind }, index) => line(base.smas[index], kind === 'ema' ? ema(closes, length) : sma(closes, length))),
+    bands:
+      bands && base.bands
+        ? { basis: line(base.bands.basis, bands.basis), upper: line(base.bands.upper, bands.upper), lower: line(base.bands.lower, bands.lower) }
+        : null,
+    macd:
+      waves && base.macd
+        ? {
+            line: line(base.macd.line, waves.macd),
+            signal: line(base.macd.signal, waves.signal),
+            histogram: ending(base.macd.histogram, toHistogram(pointAt(bars, waves.histogram, last), colors)),
+          }
+        : null,
   }
 }

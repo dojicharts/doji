@@ -37,7 +37,7 @@ export const useVolumeProfile = ({ handles, bars, settings, colors }: UseVolumeP
   useEffect(() => {
     latest.current = { bars, rows: settings.rows, colors }
     primitiveRef.current?.redraw()
-  })
+  }, [bars, settings.rows, colors.up, colors.down, colors.poc])
 
   useEffect(() => {
     if (!settings.visible || !main || !chart) return undefined
@@ -48,6 +48,8 @@ export const useVolumeProfile = ({ handles, bars, settings, colors }: UseVolumeP
     main.attachPrimitive(primitive)
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw)
     primitiveRef.current = primitive
+    // Attaching does not repaint the chart, and the effect above ran before there was anything to repaint.
+    redraw()
     return () => {
       primitiveRef.current = null
       if (!handles?.isAlive()) return

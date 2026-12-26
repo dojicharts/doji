@@ -1,4 +1,4 @@
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type ReactNode, memo, useEffect, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
 import type { Translate } from '../../../shared/i18n/translate'
 import { isSection } from '../../../shared/listItems'
@@ -71,6 +71,9 @@ const sortLabel = (column: SortColumn, label: string, sort: WatchlistSort | null
   const direction = column === 'symbol' ? t(sort.direction === 'asc' ? 'watchlist.direction.symbolAsc' : 'watchlist.direction.symbolDesc') : t(`watchlist.direction.${sort.direction}`)
   return t('watchlist.sortByDirection', { label, direction })
 }
+
+// With every price of the list, only the rows whose own data changed are rendered again.
+const MemoRow = memo(SymbolRow)
 
 const keyOf = (item: ListItem): string => (isSection(item) ? `section:${item.id}` : item.symbol)
 
@@ -226,7 +229,7 @@ export const Watchlist = ({
                 onRemove={() => onRemoveSection(item.id)}
               />
             ) : (
-              <SymbolRow
+              <MemoRow
                 item={item}
                 quote={quotes[item.symbol]}
                 active={item.symbol === activeSymbol}
@@ -236,9 +239,9 @@ export const Watchlist = ({
                 earnings={earnings[item.symbol.toUpperCase()]}
                 flag={flags[item.symbol] ?? null}
                 holding={holdings[item.symbol]}
-                onFlag={onFlag ? (color) => onFlag(item.symbol, color) : undefined}
-                onSelect={() => onSelect(item.symbol)}
-                onRemove={filtered === 'all' ? undefined : () => onRemove(item.symbol)}
+                onFlag={onFlag}
+                onSelect={onSelect}
+                onRemove={filtered === 'all' ? undefined : onRemove}
               />
             )}
           </Styles.Row>

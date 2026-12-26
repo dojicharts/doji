@@ -22,7 +22,9 @@
     "native": "npm run dev -w apps/native",
     "native:build": "npm run build:app -w apps/native",
     "smoke:native": "tsx scripts/nativeSmoke.ts",
-    "release": "node scripts/release.ts"
+    "release": "node scripts/release.ts",
+    "perf": "tsx scripts/perf/web.ts",
+    "perf:native": "tsx scripts/perf/native.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

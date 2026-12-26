@@ -34,6 +34,18 @@ vi.mock('./chart/ChartView', () => ({
   ),
 }))
 
+// The real logo, noting each time it is drawn: a row of the list draws its own once for each time it is rendered.
+const drawn = vi.hoisted(() => [] as string[])
+vi.mock('./components/SymbolLogo', async (original) => {
+  const { SymbolLogo } = await original<typeof import('./components/SymbolLogo')>()
+  return {
+    SymbolLogo: (props: { symbol: string; size?: number }) => {
+      drawn.push(props.symbol)
+      return <SymbolLogo {...props} />
+    },
+  }
+})
+
 // jsdom goes nowhere.
 vi.mock('./domain/leaveFor', () => ({ leaveFor: vi.fn() }))
 
@@ -199,6 +211,30 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await waitFor(() => expect(shown()).toEqual(['MSFT Inc.', 'KO Inc.']))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sort by Chg%, highest first' })).toBeTruthy())
   }, 15_000)
+
+  test('Should render again only the row of the symbol that has a new live price', async () => {
+    const prepared = await prepare(list('AAPL', 'KO', 'PEP'))
+    let receiveTicks: ((ticks: LiveTick[]) => void) | null = null
+    prepared.show({
+      ...prepared.client,
+      getQuotes: async (symbols: string[]): Promise<Quote[]> => symbols.map((symbol) => ({ symbol, price: 100, change: 0, changePercent: 0 })),
+      openTicks: (_symbols: string[], onTicks: (ticks: LiveTick[]) => void) => {
+        receiveTicks = onTicks
+        return () => {
+          receiveTicks = null
+        }
+      },
+    })
+    await waitFor(() => expect(row('PEP Inc.').textContent).toContain('100.00'))
+    await waitFor(() => expect(receiveTicks).not.toBeNull())
+    await screen.findByText('chart of AAPL · 0 alerts')
+
+    drawn.length = 0
+    await act(async () => receiveTicks?.([{ symbol: 'KO', price: 150, change: 50, changePercent: 50, time: Date.now(), session: 'regular', volume: null }]))
+    await waitFor(() => expect(row('KO Inc.').textContent).toContain('150.00'))
+
+    expect(drawn).toEqual(['KO'])
+  })
 
   test('Should give the chart the extended price of its symbol, moving with the Ext column while the sorted rows stay still', async () => {
     const prepared = await prepare({ ...list('AAPL', 'KO', 'PEP'), watchlistSort: { column: 'ext', direction: 'desc' } })

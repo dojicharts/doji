@@ -21,9 +21,9 @@ type SymbolRowProps = {
   earnings?: Earnings
   flag?: FlagColor | null
   holding?: Holding
-  onFlag?: (color: FlagColor | null) => void
-  onSelect: () => void
-  onRemove?: () => void
+  onFlag?: (symbol: string, color: FlagColor | null) => void
+  onSelect: (symbol: string) => void
+  onRemove?: (symbol: string) => void
 }
 
 const MISSING = '—'
@@ -62,7 +62,7 @@ export const SymbolRow = ({
 
   return (
     <>
-      <Styles.RowButton type="button" title={item.name} aria-current={active ? 'true' : undefined} $extra={extra} onClick={onSelect}>
+      <Styles.RowButton type="button" title={item.name} aria-current={active ? 'true' : undefined} $extra={extra} onClick={() => onSelect(item.symbol)}>
         <Styles.Symbol>
           <SymbolLogo symbol={item.symbol} />
           <Styles.Ticker>{displaySymbol(item.symbol)}</Styles.Ticker>
@@ -107,9 +107,9 @@ export const SymbolRow = ({
           )
         })}
       </Styles.RowButton>
-      {onFlag && <FlagPicker symbol={item.symbol} flag={flag} onFlag={onFlag} />}
+      {onFlag && <FlagPicker symbol={item.symbol} flag={flag} onFlag={(color) => onFlag(item.symbol, color)} />}
       {onRemove && (
-        <Styles.RemoveButton type="button" aria-label={t('watchlist.removeSymbol', { symbol: displaySymbol(item.symbol) })} onClick={onRemove}>
+        <Styles.RemoveButton type="button" aria-label={t('watchlist.removeSymbol', { symbol: displaySymbol(item.symbol) })} onClick={() => onRemove(item.symbol)}>
           ×
         </Styles.RemoveButton>
       )}

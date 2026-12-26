@@ -5,6 +5,8 @@ import type { Language } from '../../shared/i18n/languages'
 import { DEFAULT_STATE, type History } from '../../shared/types'
 import { LanguageProvider } from '../i18n/LanguageContext'
 import { themes } from '../theme/tokens'
+import { keepHistory } from '../domain/keepHistory'
+import type { LivePrice } from '../domain/liveBar'
 import { createViewStore } from './savedViews'
 import { useChart } from './useChart'
 
@@ -42,15 +44,16 @@ const fakeChart = () => {
   }
   paneAt(0)
   const scale = { applyOptions: () => undefined, options: () => ({ autoScale: true }), getVisibleRange: () => null, setVisibleRange: () => undefined }
-  const created: { options: unknown; pane: number; applyOptions: ReturnType<typeof vi.fn> }[] = []
+  type Created = { options: unknown; pane: number; applyOptions: ReturnType<typeof vi.fn>; setData: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> }
+  const created: Created[] = []
   const addSeries = (_kind: unknown, options: unknown, pane = 0) => {
     const own = paneAt(pane)
-    const applyOptions = vi.fn()
-    created.push({ options, pane, applyOptions })
+    const [applyOptions, setData, update] = [vi.fn(), vi.fn(), vi.fn()]
+    created.push({ options, pane, applyOptions, setData, update })
     return {
       applyOptions,
-      setData: () => undefined,
-      update: () => undefined,
+      setData,
+      update,
       createPriceLine: () => undefined,
       attachPrimitive: () => undefined,
       setSeriesOrder: () => undefined,
@@ -279,4 +282,33 @@ test('Should show again what is no longer hidden and hide the volume, the bands 
   expect(hidden).toHaveLength(4)
   // The RSI and its average and the three of the MACD.
   expect(visible.length).toBeGreaterThanOrEqual(5)
+})
+
+test('Should give the series their data again only when the bars change, and a live price only as its last point', () => {
+  const { chart, created } = fakeChart()
+  fake.create = () => chart
+  const container = document.createElement('div')
+  const views = createViewStore(null)
+  const { rerender } = renderHook(
+    (given: { history: History; live: LivePrice | null }) => {
+      const value = useChart({ ...given, timeframe: 'D', theme: themes.midnight, settings: DEFAULT_STATE.chart, indicators, views })
+      value.containerRef.current = container
+      return value
+    },
+    { initialProps: { history, live: null as LivePrice | null } },
+  )
+  const times = () => created.reduce((sum, series) => sum + series.setData.mock.calls.length, 0)
+  const first = times()
+
+  const same = keepHistory(history, { ...history, bars: history.bars.map((bar) => ({ ...bar })), fetchedAt: '2026-11-27T20:00:15.000Z' })
+  rerender({ history: same, live: null })
+  expect(times()).toBe(first)
+
+  const live = { symbol: 'AAPL', price: 2.5, time: Date.parse('2026-11-27T20:00:20.000Z'), day: '2026-11-27', volume: null }
+  rerender({ history: same, live })
+  expect(times()).toBe(first)
+  expect(created.map((series) => series.update.mock.calls.at(-1)?.[0])).toContainEqual({ time: '2026-11-27', open: 2, high: 3, low: 2, close: 2.5 })
+
+  rerender({ history: { ...same, bars: [...same.bars, { time: '2026-11-30', open: 3, high: 4, low: 3, close: 4, volume: 3 }] }, live })
+  expect(times()).toBeGreaterThan(first)
 })

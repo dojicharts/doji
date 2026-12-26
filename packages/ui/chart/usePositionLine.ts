@@ -40,7 +40,7 @@ export const usePositionLine = ({ handles, holding, price, currency, colors }: U
   useEffect(() => {
     latest.current = { price, currency, colors, t }
     if (lineRef.current && holding) lineRef.current.applyOptions(positionLineOptions(holding, price, currency, colors, t))
-  })
+  }, [holding, price, currency, colors.up, colors.down, t])
 
   useEffect(() => {
     if (!main || quantity === null || average === null) return undefined
