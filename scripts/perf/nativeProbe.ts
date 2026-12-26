@@ -82,9 +82,12 @@ const gestures = async (): Promise<void> => {
   const box = find('.tv-lightweight-charts').getBoundingClientRect()
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 4]
   const measure = async (name: string, act: () => Promise<void>) => {
+    await probe.betweenRefreshes()
+    const asked = probe.refreshes()
     probe.watchFrames()
     await phase(`gesture ${name}`, act)
     const frames = probe.frames()
+    if (probe.refreshes() !== asked) throw new Error(`A refresh fell inside the ${name} gesture: run it again`)
     told.metrics[`gestures.${name} frame median ms`] = frames.median
     told.metrics[`gestures.${name} frame p95 ms`] = frames.p95
   }

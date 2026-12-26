@@ -6,7 +6,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import sirv from 'sirv'
 import { DEFAULT_APIS, createDoji } from '../../packages/core/createDoji'
@@ -17,8 +17,9 @@ import { createNodeClock } from '../../apps/server/node/clock'
 import { createNodeFiles } from '../../apps/server/node/files'
 import { createNodeSecrets } from '../../apps/server/node/secrets'
 import { createRequestListener } from '../../apps/server/requestListener'
+import { built, oneOf } from './args'
 import { type TickMode, createMarket } from './market'
-import { type Profile, perfState } from './state'
+import { PROFILES, perfState } from './state'
 
 // Yahoo does not answer at once either.
 const ANSWER_MS = 20
@@ -32,6 +33,7 @@ const { values } = parseArgs({
     serve: { type: 'boolean', default: false },
   },
 })
+const dist = built('dist', values.dist, 'index.html')
 
 const market = createMarket()
 
@@ -57,7 +59,7 @@ const openSocket: OpenSocket = () => {
 }
 
 const dir = values.data ?? (await mkdtemp(join(tmpdir(), 'doji-perf-')))
-await writeFile(join(dir, 'state.json'), JSON.stringify(perfState(market, values.profile as Profile, values.timeframe as Timeframe)))
+await writeFile(join(dir, 'state.json'), JSON.stringify(perfState(market, oneOf('profile', values.profile, PROFILES), oneOf<Timeframe>('timeframe', values.timeframe, ['D', 'W', 'M']))))
 
 const doji = createDoji(
   {
@@ -79,7 +81,7 @@ const doji = createDoji(
 )
 
 // Served as apps/server does, so that what changes there is measured too.
-const serveStatic = sirv(resolve(values.dist), { single: true, dev: true })
+const serveStatic = sirv(dist, { single: true, dev: true })
 const listener = createRequestListener({ doji, serveStatic, isBuilt: () => true })
 
 const server = createServer((req, res) => {

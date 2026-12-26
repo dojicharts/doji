@@ -4,7 +4,8 @@ import { normalizeState } from '../../packages/shared/normalizeState'
 import { type AppState, DEFAULT_STATE, type Timeframe } from '../../packages/shared/types'
 import { type Market, PERF_ACTIVE, PERF_SYMBOLS, nameOf } from './market'
 
-export type Profile = 'full' | 'series'
+export const PROFILES = ['full', 'series'] as const
+export type Profile = (typeof PROFILES)[number]
 
 const SECTION_EVERY = 20
 const HOLDINGS = 20

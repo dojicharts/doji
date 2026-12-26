@@ -17,6 +17,10 @@ export type Probe = {
   renders: () => Renders
   watchFrames: () => void
   frames: () => Frames
+  // Resolves just after the app's next refresh, with time to spare before the one after it.
+  betweenRefreshes: () => Promise<void>
+  // How many times the app has refreshed what it shows.
+  refreshes: () => number
 }
 
 export const installProbe = (): void => {
@@ -78,7 +82,44 @@ export const installProbe = (): void => {
   let watching = 0
   let observer: PerformanceObserver | null = null
 
+  // The app asks for the history of the chart and the quotes again every 15 s, which costs more than some of the
+  // gestures that are measured: its timers are followed, so that a gesture can be made between two refreshes.
+  const REFRESH_MS = 15_000
+  const SETTLE_MS = 1500
+  const FREE_MS = 4000
+  const due = new Map<number, number>()
+  let refreshed = 0
+  let refreshedAt = 0
+  const every = window.setInterval.bind(window)
+  const stopEvery = window.clearInterval.bind(window)
+  window.setInterval = ((handler: (...args: unknown[]) => void, ms?: number, ...args: unknown[]): number => {
+    if (ms !== REFRESH_MS) return every(handler, ms, ...args)
+    const timer: number = every(() => {
+      due.set(timer, performance.now() + REFRESH_MS)
+      refreshed += 1
+      refreshedAt = performance.now()
+      handler(...args)
+    }, ms)
+    due.set(timer, performance.now() + REFRESH_MS)
+    return timer
+  }) as typeof window.setInterval
+  window.clearInterval = ((timer?: number): void => {
+    if (timer !== undefined) due.delete(timer)
+    stopEvery(timer)
+  }) as typeof window.clearInterval
+
   const probe: Probe = {
+    betweenRefreshes: async () => {
+      const seen = refreshed
+      const limit = performance.now() + 4 * REFRESH_MS
+      for (;;) {
+        const now = performance.now()
+        if (refreshed > seen && now - refreshedAt >= SETTLE_MS && Math.min(...due.values()) - now >= FREE_MS) return
+        if (now > limit) throw new Error('The app did not refresh as expected')
+        await new Promise((wake) => setTimeout(wake, 100))
+      }
+    },
+    refreshes: () => refreshed,
     countRenders: () => {
       Object.assign(counted, { commits: 0, renders: 0, by: {} })
       counting = true

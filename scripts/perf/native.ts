@@ -5,10 +5,12 @@
 //   npm run perf:native                          does both, in a temporary folder
 // CARGO_TARGET_DIR keeps what Rust compiles from one build to the next.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, platform, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { built, oneOf, runsAsked } from './args'
 import { createMarket } from './market'
 import { MODE_FILE, PHASES_FILE, type Phases } from './page'
 import { type Report, add, machine, save, summarize } from './report'
@@ -57,6 +59,15 @@ const build = async (into: string): Promise<string> => {
   return app
 }
 
+const running = new Set<ChildProcess>()
+const scratch = new Set<string>()
+// Also when it is stopped halfway, with Ctrl+C: the app is closed before what it wrote is taken away.
+process.on('exit', () => {
+  running.forEach((child) => child.kill('SIGKILL'))
+  scratch.forEach((folder) => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }))
+})
+;['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((signal) => process.on(signal, () => process.exit(1)))
+
 type Processes = Record<string, number>
 
 const webKitProcesses = (): Map<number, string> => {
@@ -96,8 +107,7 @@ const launch = async (app: string, data: string): Promise<Launched> => {
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   const exited = new Promise<void>((done) => child.once('exit', () => done()))
-  const stop = () => child.kill('SIGKILL')
-  process.once('exit', stop)
+  running.add(child)
   let readyLineMs: number | null = null
   child.stdout!.on('data', (chunk: Buffer) => {
     if (readyLineMs === null && chunk.toString().includes('doji ready')) readyLineMs = Date.now() - launchedAt
@@ -135,7 +145,7 @@ const launch = async (app: string, data: string): Promise<Launched> => {
     await Promise.race([exited, sleep(10_000)])
   } finally {
     if (child.exitCode === null) child.kill('SIGKILL')
-    process.removeListener('exit', stop)
+    running.delete(child)
   }
   return { told, usage, readyLineMs, launchedAt }
 }
@@ -164,9 +174,11 @@ const notePhases = (report: Report, { told, usage }: Launched): void => {
 const measure = async (app: string): Promise<void> => {
   const report: Report = { meta: machine(), metrics: {} }
   const market = createMarket()
-  const runs = Number(values.runs)
+  report.meta.app = app
+  WEBKIT_FOLDERS.forEach((folder) => scratch.add(folder))
   for (let i = 0; i < runs; i += 1) {
     const data = await mkdtemp(join(tmpdir(), 'doji-perf-native-'))
+    scratch.add(data)
     await Promise.all(WEBKIT_FOLDERS.map((folder) => rm(folder, { recursive: true, force: true })))
     try {
       await writeFile(join(data, 'state.json'), JSON.stringify(perfState(market, 'full')))
@@ -196,12 +208,16 @@ const measure = async (app: string): Promise<void> => {
   }
 }
 
+const runs = runsAsked(values.runs)
+if (values.only !== undefined) oneOf('only', values.only, ['start'])
+
 if (values.build) {
   console.log(await build(values.build))
 } else if (values.app) {
-  await measure(resolve(values.app))
+  await measure(built('app', values.app, 'Contents/MacOS/doji'))
 } else {
   const folder = await mkdtemp(join(tmpdir(), 'doji-perf-build-'))
+  scratch.add(folder)
   try {
     await measure(await build(folder))
   } finally {

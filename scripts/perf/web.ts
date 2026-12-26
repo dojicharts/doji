@@ -3,7 +3,7 @@
 //                   [--dist <built app>] [--readable <app built without minifying, for the renders>]
 // Without --dist it builds both into a temporary folder: dist/ is left alone.
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,9 +11,11 @@ import { parseArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import type { Browser, CDPSession, Page } from 'playwright-core'
 import { launchBrowser } from '../browser'
+import { built, oneOf, runsAsked } from './args'
 import { PERF_SYMBOLS, nameOf } from './market'
 import { type Probe, installProbe, isReady } from './page'
 import { type Report, add, machine, save, summarize } from './report'
+import { PROFILES } from './state'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const SCENARIOS = ['start', 'idle', 'live', 'live-quiet', 'renders', 'switch', 'gestures', 'memory', 'requests', 'sizes'] as const
@@ -34,7 +36,8 @@ const { values } = parseArgs({
     out: { type: 'string' },
   },
 })
-const runs = Number(values.runs)
+const runs = runsAsked(values.runs)
+oneOf('profile', values.profile, PROFILES)
 const wanted: Scenario[] = values.only ? (values.only.split(',') as Scenario[]) : [...SCENARIOS]
 const unknown = wanted.filter((name) => !SCENARIOS.includes(name))
 if (unknown.length > 0) throw new Error(`Unknown scenario: ${unknown.join(', ')}. There are ${SCENARIOS.join(', ')}`)
@@ -44,6 +47,7 @@ const sleep = (ms: number): Promise<void> => new Promise((wake) => setTimeout(wa
 const run = (args: string[]): Promise<void> =>
   new Promise((done, failed) => {
     const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] })
+    children.add(child)
     child.on('exit', (code) => (code === 0 ? done() : failed(new Error(`${args.join(' ')} ended with ${code}`))))
   })
 
@@ -61,10 +65,19 @@ type Stats = {
 
 type Server = { url: string; ask: (query?: string) => Promise<Stats>; stop: () => Promise<void> }
 
+const given = {
+  dist: values.dist === undefined ? null : built('dist', values.dist, 'index.html'),
+  readable: values.readable === undefined ? null : built('readable', values.readable, 'index.html'),
+}
+
 const work = await mkdtemp(join(tmpdir(), 'doji-perf-'))
 const children = new Set<ChildProcess>()
-process.on('exit', () => children.forEach((child) => child.kill()))
-;['SIGINT', 'SIGTERM'].forEach((signal) => process.on(signal, () => process.exit(1)))
+// Also when it is stopped halfway, with Ctrl+C: what it started and what it wrote go with it.
+process.on('exit', () => {
+  children.forEach((child) => child.kill())
+  rmSync(work, { recursive: true, force: true, maxRetries: 5 })
+})
+;['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((signal) => process.on(signal, () => process.exit(1)))
 
 const startServer = async (dist: string): Promise<Server> => {
   const data = await mkdtemp(join(work, 'data-'))
@@ -259,10 +272,13 @@ const gestures = async (dist: string): Promise<void> => {
       const box = (await page.locator('.tv-lightweight-charts').first().boundingBox())!
       const [left, x, y] = [box.x, box.x + box.width / 2, box.y + box.height / 4]
       const measure = async (name: string, act: () => Promise<void>) => {
+        await probeOf(page, 'betweenRefreshes')
+        const asked = await probeOf<number>(page, 'refreshes')
         const before = (await metrics()).TaskDuration
         await probeOf(page, 'watchFrames')
         await act()
         const frames = await probeOf<{ median: number; p95: number; longTasks: number }>(page, 'frames')
+        if ((await probeOf<number>(page, 'refreshes')) !== asked) throw new Error(`A refresh fell inside the ${name} gesture: run it again`)
         add(report, `gestures.${name} task ms`, ((await metrics()).TaskDuration - before) * 1000)
         add(report, `gestures.${name} frame median ms`, frames.median)
         add(report, `gestures.${name} frame p95 ms`, frames.p95)
@@ -384,8 +400,9 @@ const sizes = async (dist: string): Promise<void> => {
 }
 
 try {
-  const dist = values.dist ? resolve(values.dist) : await buildInto(join(work, 'dist'))
-  const readable = wanted.includes('renders') ? (values.readable ? resolve(values.readable) : await buildInto(join(work, 'readable'), ['--minify', 'false'])) : ''
+  const dist = given.dist ?? (await buildInto(join(work, 'dist')))
+  const readable = wanted.includes('renders') ? (given.readable ?? (await buildInto(join(work, 'readable'), ['--minify', 'false']))) : ''
+  report.meta.app = given.dist ?? 'built from the tree of the tool'
   browser = await launchBrowser()
   report.meta.chrome = browser.version()
   report.meta.profile = values.profile

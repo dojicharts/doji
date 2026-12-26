@@ -75,7 +75,8 @@ const asked = (command: string, args: string[]): string => {
 // What the numbers depend on, apart from the code.
 export const machine = (): Record<string, string> => ({
   date: new Date().toISOString(),
-  commit: asked('git', ['rev-parse', '--short', 'HEAD']),
+  // Of the measuring scripts: the app that was measured may be another, told in `app`.
+  'tool commit': asked('git', ['rev-parse', '--short', 'HEAD']),
   system: platform() === 'darwin' ? `macOS ${asked('sw_vers', ['-productVersion'])}` : `${platform()} ${release()}`,
   node: process.version,
   power: platform() === 'darwin' ? (asked('pmset', ['-g', 'batt']).split('\n')[0] ?? 'unknown') : 'unknown',
