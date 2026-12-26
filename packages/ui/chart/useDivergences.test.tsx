@@ -81,3 +81,16 @@ test('Should repaint only when the divergences or their colours change', () => {
   rerender({ bars: [...bars], up: '#00f' })
   expect(painted.redraw).toHaveBeenCalledTimes(4)
 })
+
+test('Should ask for a repaint when the divergences are switched on, as attaching them does not repaint', () => {
+  const handles = handlesWith(true)
+  const { rerender } = renderHook(
+    (visible: boolean) => useDivergences({ handles, bars, visible, rsiLength: 14, colors: { up: '#0f0', down: '#f00' } }),
+    { initialProps: false },
+  )
+  painted.redraw.mockClear()
+
+  rerender(true)
+
+  expect(painted.redraw).toHaveBeenCalledTimes(2)
+})

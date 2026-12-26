@@ -44,3 +44,16 @@ test('Should work the levels out and repaint them only when the bars or the colo
   rerender({ history: next, color: '#000' })
   expect(primitive.redraw).toHaveBeenCalledTimes(2)
 })
+
+test('Should ask for a repaint when the levels are switched on, as attaching them does not repaint', () => {
+  const given = handles()
+  const { rerender } = renderHook(
+    (visible: boolean) => useLevels({ handles: given, history, settings: { ...settings, visible }, lines, color: '#fff' }),
+    { initialProps: false },
+  )
+  primitive.redraw.mockClear()
+
+  rerender(true)
+
+  expect(primitive.redraw).toHaveBeenCalled()
+})

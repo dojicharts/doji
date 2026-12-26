@@ -39,6 +39,8 @@ export const useEarningsMarks = ({ handles, earnings, dividends, colors }: UseEa
     main.attachPrimitive(primitive)
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw)
     primitiveRef.current = primitive
+    // Attaching does not repaint the chart, and the effect above ran before there was anything to repaint.
+    redraw()
     return () => {
       primitiveRef.current = null
       if (!handles?.isAlive()) return

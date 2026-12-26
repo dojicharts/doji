@@ -44,6 +44,8 @@ export const useLevels = ({ handles, history, settings, lines, color }: UseLevel
     const primitive = createLevelsPrimitive({ prices: () => latest.current.prices, color: () => latest.current.color })
     main.attachPrimitive(primitive)
     primitiveRef.current = primitive
+    // Attaching does not repaint the chart, and the effect above ran before there was anything to repaint.
+    primitive.redraw()
     return () => {
       primitiveRef.current = null
       if (!handles?.isAlive()) return

@@ -35,3 +35,11 @@ test('Should repaint only when the chart, its marks or their colours change', ()
   rerender({ handles: { ...given }, dividends: [...dividends], beat: '#7' })
   expect(primitive.redraw).toHaveBeenCalledTimes(3)
 })
+
+test('Should ask for a repaint once the marks are attached, as attaching them does not repaint', () => {
+  primitive.redraw.mockClear()
+
+  renderHook(() => useEarningsMarks({ handles: handles(), earnings: null, dividends, colors }))
+
+  expect(primitive.redraw).toHaveBeenCalled()
+})

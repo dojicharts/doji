@@ -41,6 +41,8 @@ const attach = (
   const redraw = () => primitive.redraw()
   series.attachPrimitive(primitive)
   chart.timeScale().subscribeVisibleLogicalRangeChange(redraw)
+  // Attaching does not repaint the chart, and nothing else may ask for it.
+  redraw()
   return {
     redraw,
     detach: () => {

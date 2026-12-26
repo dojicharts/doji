@@ -31,3 +31,16 @@ test('Should repaint only when the gaps or their colours change', () => {
   rerender({ bars: [...bars], up: '#00f' })
   expect(primitive.redraw).toHaveBeenCalledTimes(2)
 })
+
+test('Should ask for a repaint when the gaps are switched on, as attaching them does not repaint', () => {
+  const given = handles()
+  const { rerender } = renderHook(
+    (visible: boolean) => useOpenGaps({ handles: given, bars, settings: { ...settings, visible }, colors: { up: '#0f0', down: '#f00' } }),
+    { initialProps: false },
+  )
+  primitive.redraw.mockClear()
+
+  rerender(true)
+
+  expect(primitive.redraw).toHaveBeenCalled()
+})

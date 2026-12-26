@@ -33,3 +33,17 @@ test('Should repaint only when the bars, the rows or the colours change', () => 
   rerender({ bars: [...bars], rows: 30, poc: '#000' })
   expect(primitive.redraw).toHaveBeenCalledTimes(3)
 })
+
+test('Should ask for a repaint when the profile is switched on, as attaching it does not repaint', () => {
+  const given = handles()
+  const colors = { up: '#0f0', down: '#f00', poc: '#fff' }
+  const { rerender } = renderHook(
+    (visible: boolean) => useVolumeProfile({ handles: given, bars, settings: { visible, rows: 24 }, colors }),
+    { initialProps: false },
+  )
+  primitive.redraw.mockClear()
+
+  rerender(true)
+
+  expect(primitive.redraw).toHaveBeenCalled()
+})
