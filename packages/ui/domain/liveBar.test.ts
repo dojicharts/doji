@@ -50,6 +50,11 @@ test('Should read the live price of a quote with the day it belongs to in its ex
   )
 })
 
+test('Should leave the extended price out of the live price, so that the candles stay those of the regular session', () => {
+  const quote: Quote = { symbol: 'AAPL', price: 103, change: 1, changePercent: 1, time: MIDDAY, timezone: 'America/New_York', volume: 6_000 }
+  expect(livePriceOf({ ...quote, extended: { session: 'post', price: 130, changePercent: 26.21 } })).toEqual(livePriceOf(quote))
+})
+
 test('Should have no live price without a quote, its time or its time zone', () => {
   const quote: Quote = { symbol: 'AAPL', price: 103, change: 1, changePercent: 1, time: MIDDAY, timezone: 'America/New_York' }
   expect(livePriceOf(undefined)).toBeNull()

@@ -2,14 +2,17 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'styled-components'
 import { expect, test, vi } from 'vitest'
-import { DEFAULT_STATE, type History, type TrendLine } from '../../../shared/types'
+import { DEFAULT_STATE, type ExtendedQuote, type History, type TrendLine } from '../../../shared/types'
 import type { Tool } from '../../state/appReducer'
 import { themes } from '../../theme/tokens'
 import { ChartArea } from '.'
 
 vi.mock('../../chart/ChartView', () => ({
-  ChartView: ({ history, lines, tool }: { history: History; lines: TrendLine[]; tool: Tool }) => (
-    <div>{`gráfico de ${history.info.symbol} · ${lines.length} líneas · ${tool}`}</div>
+  ChartView: ({ history, lines, tool, extended }: { history: History; lines: TrendLine[]; tool: Tool; extended?: ExtendedQuote | null }) => (
+    <>
+      <div>{`gráfico de ${history.info.symbol} · ${lines.length} líneas · ${tool}`}</div>
+      {extended && <div>{`fuera de horario a ${extended.price}`}</div>}
+    </>
   ),
 }))
 
@@ -39,6 +42,7 @@ type Props = {
   history?: History | null
   errorCode?: string | null
   tool?: Tool
+  extended?: ExtendedQuote
 }
 
 const setup = (initial: Props = {}) => {
@@ -61,6 +65,7 @@ const setup = (initial: Props = {}) => {
         onLook={() => undefined}
         onToolDone={() => undefined}
         onRetry={onRetry}
+        extended={props.extended}
       />
     </ThemeProvider>
   )
@@ -102,6 +107,15 @@ test('Should keep the previous chart on screen, without its lines or tools, whil
   update({ symbol: 'MSFT', status: 'loading', history: null })
   expect(screen.getByText('gráfico de AAPL · 0 líneas · cursor')).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('Loading MSFT…')
+})
+
+test('Should hand the chart its extended price, but not over the previous one while the next symbol loads', () => {
+  const extended: ExtendedQuote = { session: 'pre', price: 231.1, changePercent: 0.76 }
+  const { update } = setup({ extended })
+  expect(screen.getByText('fuera de horario a 231.1')).toBeTruthy()
+  update({ symbol: 'MSFT', status: 'loading', history: null, extended })
+  expect(screen.getByText(/gráfico de AAPL/)).toBeTruthy()
+  expect(screen.queryByText(/fuera de horario/)).toBeNull()
 })
 
 test('Should switch to the new chart when its data arrives', () => {

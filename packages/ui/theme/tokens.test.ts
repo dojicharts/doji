@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { translator } from '../../shared/i18n/translate'
 import { PALETTES } from '../../shared/palettes'
 import type { ThemeName } from '../../shared/types'
+import { readableTextOn } from './alpha'
 import { RADIUS, SPACE, THEME_OPTIONS, TYPE, font, themes } from './tokens'
 
 const TRADINGVIEW_BLUE = '#2962FF'
@@ -88,6 +89,13 @@ const contrastOf = (foreground: string, background: string): number => {
   const [lighter, darker] = [luminanceOf(over), luminanceOf(behind)].sort((first, second) => second - first)
   return (lighter + 0.05) / (darker + 0.05)
 }
+
+test('Should give the label of the extended price WCAG AA contrast in every theme and session', () => {
+  THEME_OPTIONS.forEach(({ name }) => {
+    const { preMarket, postMarket } = themes[name].ui
+    ;[preMarket, postMarket].forEach((colour) => expect(contrastOf(readableTextOn(colour), colour), `${name} ${colour}`).toBeGreaterThanOrEqual(4.5))
+  })
+})
 
 test('Should give every theme a veil that matches its chart', () => {
   expect(themes.doji.ui.veil).toBe('rgba(21, 20, 18, 0.6)')

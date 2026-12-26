@@ -4,20 +4,32 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import spark from '../core/provider/__fixtures__/spark.json'
 import { todayIso } from '../shared/dates'
-import { type AppState, DEFAULT_STATE, type Drawing, type History, type HorizontalLine, type LiveTick, type Quote } from '../shared/types'
+import { type AppState, DEFAULT_STATE, type Drawing, type ExtendedQuote, type History, type HorizontalLine, type LiveTick, type Quote } from '../shared/types'
 import { DojiProvider } from './api/DojiContext'
 import type { DojiClient, EarningsCalendarAnswer, WatchMetricsAnswer } from './api/client'
 import { App } from './App'
-import { formatPrice } from './chart/format'
+import { formatPercent, formatPrice } from './chart/format'
 import { leaveFor } from './domain/leaveFor'
 import { CONNECTIONS, type Connected, OVER_HTTP } from './test/connections'
 import { BACKUP_KEY, FINNHUB_PRICE, GOOGLE_EMAIL, LOGO_PNG, LOGO_SYMBOL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from './test/dojis'
 
 vi.mock('./chart/ChartView', () => ({
-  ChartView: ({ history, lines }: { history: History; lines: Drawing[] }) => (
+  ChartView: ({
+    history,
+    lines,
+    extended,
+    onPickBar,
+  }: {
+    history: History
+    lines: Drawing[]
+    extended?: ExtendedQuote | null
+    onPickBar?: (time: string) => void
+  }) => (
     <>
+      {onPickBar && <button onClick={() => onPickBar(history.bars.at(-2)?.time ?? '')}>pick a bar</button>}
       <div>{`chart of ${history.info.symbol} · ${lines.filter((line) => 'alert' in line && line.alert).length} alerts`}</div>
       {history.source && <div>{`data from ${history.source}`}</div>}
+      {extended && <output aria-label="extended price">{`${extended.session} ${formatPrice(extended.price)} ${formatPercent(extended.changePercent)}`}</output>}
     </>
   ),
 }))
@@ -186,6 +198,86 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     ]))
     await waitFor(() => expect(shown()).toEqual(['MSFT Inc.', 'KO Inc.']))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sort by Chg%, highest first' })).toBeTruthy())
+  }, 15_000)
+
+  test('Should give the chart the extended price of its symbol, moving with the Ext column while the sorted rows stay still', async () => {
+    const prepared = await prepare({ ...list('AAPL', 'KO', 'PEP'), watchlistSort: { column: 'ext', direction: 'desc' } })
+    const extendedBySymbol: Record<string, ExtendedQuote> = {
+      AAPL: { session: 'pre', price: 101, changePercent: 1 },
+      KO: { session: 'pre', price: 103, changePercent: 3 },
+      PEP: { session: 'pre', price: 102, changePercent: 2 },
+    }
+    let receiveTicks: ((ticks: LiveTick[]) => void) | null = null
+    prepared.show({
+      ...prepared.client,
+      getQuotes: async (symbols: string[]): Promise<Quote[]> =>
+        symbols.map((symbol) => ({ symbol, price: 100, change: 0, changePercent: 0, extended: extendedBySymbol[symbol] ?? null })),
+      openTicks: (_symbols: string[], onTicks: (ticks: LiveTick[]) => void) => {
+        receiveTicks = onTicks
+        return () => {
+          receiveTicks = null
+        }
+      },
+    })
+    const tick = async (session: LiveTick['session'], price: number) =>
+      act(async () => receiveTicks?.([{ symbol: 'AAPL', price, change: 0, changePercent: 0, time: Date.now(), session, volume: null }]))
+    const chart = () => screen.queryByRole('status', { name: 'extended price' })?.textContent ?? null
+    const ext = () => row('AAPL Inc.').children[3].textContent
+
+    await waitFor(() => expect(sequence()).toBe('KO PEP AAPL'))
+    await waitFor(() => expect(chart()).toBe('pre 101.00 +1.00%'))
+    expect(ext()).toBe('+1.00%')
+
+    await tick('pre', 110)
+    await waitFor(() => expect(chart()).toBe('pre 110.00 +10.00%'))
+    expect(ext()).toBe('+10.00%')
+    expect(sequence()).toBe('KO PEP AAPL')
+
+    await tick('regular', 110)
+    await waitFor(() => expect(chart()).toBeNull())
+    expect(ext()).toBe('—')
+    expect(sequence()).toBe('KO PEP AAPL')
+
+    await prepared.user.click(row('KO Inc.'))
+    expect(await screen.findByText('chart of KO · 0 alerts')).toBeTruthy()
+    await waitFor(() => expect(chart()).toBe('pre 103.00 +3.00%'))
+  }, 15_000)
+
+  // The chart of AAPL, with a price before the open 1 % over its close.
+  const extendedChart = async (over: Partial<AppState>, client: (given: DojiClient) => Partial<DojiClient> = () => ({})) => {
+    const test = await prepare({ ...list('AAPL'), ...over })
+    test.show({
+      ...test.client,
+      getQuotes: async (symbols: string[]): Promise<Quote[]> =>
+        symbols.map((symbol) => ({ symbol, price: 100, change: 0, changePercent: 0, extended: { session: 'pre', price: 101, changePercent: 1 } })),
+      ...client(test.client),
+    })
+    return { ...test, chart: () => screen.queryByRole('status', { name: 'extended price' })?.textContent ?? null }
+  }
+
+  test('Should keep the extended price off the chart while replaying, and give it back on leaving', async () => {
+    const { user, chart } = await extendedChart({})
+    await waitFor(() => expect(chart()).toBe('pre 101.00 +1.00%'))
+    await user.click(screen.getByRole('button', { name: 'Replay' }))
+    expect(chart()).toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'pick a bar' }))
+    expect(await screen.findByRole('button', { name: 'Exit replay' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'pick a bar' })).toBeNull()
+    expect(chart()).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Exit replay' }))
+    await waitFor(() => expect(chart()).toBe('pre 101.00 +1.00%'))
+  }, 15_000)
+
+  test('Should give a chart in euros the extended price converted, with the same percent', async () => {
+    const { chart } = await extendedChart({ chart: { ...DEFAULT_STATE.chart, currency: 'EUR' } }, (given) => ({
+      getHistory: async (symbol: string): Promise<History> => {
+        const history = await given.getHistory('AAPL')
+        const rate = { time: '2000-01-03', open: 1.25, high: 1.25, low: 1.25, close: 1.25, volume: 0 }
+        return symbol === 'EURUSD=X' ? { ...history, info: { ...history.info, symbol }, bars: [rate] } : { ...history, currency: 'USD' }
+      },
+    }))
+    await waitFor(() => expect(chart()).toBe('pre 80.80 +1.00%'))
+    expect(row('AAPL Inc.').children[3].textContent).toBe('+1.00%')
   }, 15_000)
 
   // doji whose polled prices are those of `changes`, the change of the day of each symbol over a close of 100. The chart's

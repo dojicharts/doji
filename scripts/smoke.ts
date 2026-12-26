@@ -314,6 +314,8 @@ const drawLine = async (box: Box, from: [number, number], to: [number, number]):
   await page.mouse.click(...at(box, ...to))
 }
 
+// The blue of the drawings (#2962FF). Its green stops short of 125 so that the label of the extended price, dark text
+// over the lighter blue of the post-market, is not taken for a drawing.
 const bluePixelNear = (x: number, y: number): Promise<boolean> =>
   page.evaluate(
     ([px, py]) => {
@@ -329,7 +331,7 @@ const bluePixelNear = (x: number, y: number): Promise<boolean> =>
         const pixels = canvas.getContext('2d')?.getImageData(left, top, size, size).data
         if (!pixels) return false
         for (let index = 0; index < pixels.length; index += 4) {
-          if (pixels[index] < 90 && pixels[index + 1] > 60 && pixels[index + 1] < 140 && pixels[index + 2] > 200 && pixels[index + 3] > 200) {
+          if (pixels[index] < 90 && pixels[index + 1] > 60 && pixels[index + 1] < 125 && pixels[index + 2] > 200 && pixels[index + 3] > 200) {
             return true
           }
         }
@@ -358,7 +360,7 @@ const blueCentre = (box: Box): Promise<[number, number] | null> =>
         ?.getImageData(Math.round((left - rect.left) * scale), Math.round((top - rect.top) * scale), columns, rows).data
       if (!pixels) return
       for (let index = 0; index < pixels.length; index += 4) {
-        const blue = pixels[index] < 90 && pixels[index + 1] > 60 && pixels[index + 1] < 140 && pixels[index + 2] > 200 && pixels[index + 3] > 200
+        const blue = pixels[index] < 90 && pixels[index + 1] > 60 && pixels[index + 1] < 125 && pixels[index + 2] > 200 && pixels[index + 3] > 200
         if (blue) found.push([left + ((index / 4) % columns) / scale, top + Math.floor(index / 4 / columns) / scale])
       }
     })
@@ -404,6 +406,8 @@ const hasColor = (box: Box, [red, green, blue]: [number, number, number], tolera
       }),
     { area: box, wanted: [red, green, blue], tolerance },
   )
+
+const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as [number, number, number]
 
 const drag = async (from: [number, number], to: [number, number]): Promise<void> => {
   await page.mouse.move(...from)
@@ -730,6 +734,74 @@ await step('los precios en vivo mueven la lista, la pestaña y la última vela, 
   await page.getByRole('img', { name: 'Prices refresh every 15 seconds' }).waitFor({ timeout: 10_000 })
   check(!((await row('AAPL').textContent()) ?? '').includes(lower.toFixed(2)), 'el precio de prueba sigue en la lista sin el canal en vivo')
   check(!(await legend('1D')).includes(`C${lower.toFixed(2)}`), 'la vela sigue en el precio de prueba sin el canal en vivo')
+})
+
+await step('el precio de fuera de horario sale como una línea con el color de su sesión en los cinco tipos, sin mover las velas, y se quita sin él', async () => {
+  const quotesUrl = /\/api\/quotes\?/
+  let extended: { session: 'pre' | 'post'; percent: number } | null = null
+  const pretend = async (route: Route): Promise<void> => {
+    const address = route.request().url()
+    let known = frozenPrices.get(address)
+    if (!known) {
+      const response = await route.fetch()
+      known = { status: response.status(), body: await response.body(), contentType: response.headers()['content-type'] ?? 'application/json' }
+      if (response.ok()) frozenPrices.set(address, known)
+    }
+    const quotes = JSON.parse(known.body.toString()) as Quote[]
+    await route.fulfill({
+      json: quotes.map((quote) =>
+        quote.symbol !== 'AAPL'
+          ? quote
+          : { ...quote, extended: extended && { session: extended.session, price: quote.price * (1 + extended.percent / 100), changePercent: extended.percent } },
+      ),
+    })
+  }
+  const { preMarket, postMarket } = themes.midnight.ui
+  const legend = async (): Promise<string> => {
+    await page.mouse.move(700, 10)
+    await page.waitForTimeout(400)
+    return (await page.getByText('Apple Inc. · 1D · NASDAQ').locator('..').innerText()).replace(/\s+/g, '')
+  }
+  const show = async (next: typeof extended): Promise<Box> => {
+    extended = next
+    await page.reload()
+    await waitForChart()
+    if (next) {
+      const title = next.session === 'pre' ? /^Pre-market: .+ \(\+3\.00%\)$/ : /^Post-market: .+ \(−30\.00%\)$/
+      await row('AAPL').getByTitle(title).waitFor({ state: 'attached', timeout: 10_000 })
+    } else await changesArrived()
+    await page.mouse.move(700, 10)
+    await page.waitForTimeout(400)
+    return (await panes()).price
+  }
+  const drawn = async (price: Box, colour: string): Promise<boolean> => hasColor(price, rgbOf(colour), EXACT_TOLERANCE)
+  await page.route(quotesUrl, pretend)
+  try {
+    let price = await show(null)
+    check(!(await drawn(price, preMarket)) && !(await drawn(price, postMarket)), 'sin precio fuera de horario hay algo con su color en el gráfico')
+    const without = await legend()
+    price = await show({ session: 'pre', percent: 3 })
+    check(await drawn(price, preMarket), 'no sale la línea del pre-mercado')
+    check(!(await drawn(price, postMarket)), 'sale el color del post-mercado en el pre-mercado')
+    check((await legend()) === without, `la leyenda cambió con el precio del pre-mercado: ${await legend()}`)
+    price = await show({ session: 'post', percent: -30 })
+    check(await drawn(price, postMarket), 'no sale la línea del post-mercado, un 30 % bajo el cierre')
+    check(!(await drawn(price, preMarket)), 'sigue el color del pre-mercado en el post-mercado')
+    check((await legend()) === without, `la leyenda cambió con el precio del post-mercado: ${await legend()}`)
+    for (const type of ['Bars', 'Line', 'Area', 'Baseline', 'Candles']) {
+      await chooseChartType(type)
+      await page.mouse.move(700, 10)
+      await page.waitForTimeout(500)
+      check(await drawn(price, postMarket), `no sale la línea del post-mercado en el tipo ${type}`)
+    }
+    check((await savedState()).chart.type === 'candles', 'no volvió a velas')
+    price = await show(null)
+    check(!(await drawn(price, postMarket)), 'la línea sigue al quedarse sin precio fuera de horario')
+  } finally {
+    await page.unroute(quotesUrl, pretend)
+    await page.reload()
+    await waitForChart()
+  }
 })
 
 await step('cambia a semanal', async () => {
@@ -3714,8 +3786,6 @@ const NEW_THEMES: [ThemeName, string][] = [
   ['nord', 'Nord'],
   ['solarized', 'Solarized'],
 ]
-
-const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as [number, number, number]
 
 await step('el selector ofrece los diez temas, y cada tema nuevo pinta el gráfico con su fondo y sus velas y se guarda', async () => {
   await button('Theme').click()

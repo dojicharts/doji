@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { textOn, withAlpha } from './alpha'
+import { readableTextOn, textOn, withAlpha } from './alpha'
 
 test('Should turn a colour into its translucent version', () => {
   expect(withAlpha('#2962FF', 0.28)).toBe('rgba(41, 98, 255, 0.28)')
@@ -31,4 +31,16 @@ test.each([
 
 test('Should write in white over a colour it cannot read', () => {
   expect(textOn('rgba(1, 2, 3, 0.5)')).toBe('#FFFFFF')
+})
+
+test.each([
+  ['#5B9CF6', '#0E0D0C'],
+  ['#268BD2', '#0E0D0C'],
+  ['#CB4B16', '#FFFFFF'],
+  ['#FF9800', '#0E0D0C'],
+  ['#000000', '#FFFFFF'],
+  ['#FFFFFF', '#0E0D0C'],
+  ['rgba(1, 2, 3, 0.5)', '#FFFFFF'],
+])('Should write over %s in the text with more contrast, %s', (colour, text) => {
+  expect(readableTextOn(colour)).toBe(text)
 })
