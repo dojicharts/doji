@@ -4,7 +4,7 @@ import { todayIso } from '../shared/dates'
 import { type Language, pickLanguage, resolveLanguage } from '../shared/i18n/languages'
 import { translator } from '../shared/i18n/translate'
 import { symbolsOf } from '../shared/listItems'
-import type { AppState, Bar, Drawing, DrawingKind, IndicatorAlert, Indicators, LineLook, SavedFilter, ScaleMode, SymbolInfo } from '../shared/types'
+import type { AppState, Bar, Drawing, DrawingKind, FlagColor, IndicatorAlert, Indicators, LineLook, SavedFilter, ScaleMode, SymbolInfo } from '../shared/types'
 import type { GoogleStatus } from './api/client'
 import { useDoji } from './api/DojiContext'
 import { ChartArea } from './components/ChartArea'
@@ -122,6 +122,10 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const panels = usePanelTabs()
   const screenshotRef = useRef<(() => void) | null>(null)
   const { saveText } = useSaveFile()
+  // The rows of the list are only rendered again when what they are given changes.
+  const selectSymbol = useCallback((symbol: string) => dispatch({ type: 'setSymbol', symbol }), [dispatch])
+  const removeSymbol = useCallback((symbol: string) => dispatch({ type: 'removeFromWatchlist', symbol }), [dispatch])
+  const flagSymbol = useCallback((symbol: string, color: FlagColor | null) => dispatch({ type: 'setFlag', symbol, color }), [dispatch])
   const { status, history, errorCode, retry } = useHistory(state.symbol)
   const list = activeWatchlist(state)
   const listSymbols = symbolsOf(list.items).map((item) => item.symbol)
@@ -434,8 +438,8 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
             quotes={quotes}
             live={live}
             activeSymbol={state.symbol}
-            onSelect={(symbol) => dispatch({ type: 'setSymbol', symbol })}
-            onRemove={(symbol) => dispatch({ type: 'removeFromWatchlist', symbol })}
+            onSelect={selectSymbol}
+            onRemove={removeSymbol}
             onMove={(from, to) => dispatch({ type: 'moveInWatchlist', from, to })}
             onAdd={() => setSearchMode('watchlist')}
             onAddSection={(title) => dispatch({ type: 'addSection', id: newId(), title })}
@@ -465,7 +469,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
               />
             }
             flags={state.flags}
-            onFlag={(symbol, color) => dispatch({ type: 'setFlag', symbol, color })}
+            onFlag={flagSymbol}
             onlyFlagged={state.onlyFlagged}
             onOnlyFlagged={(on) => dispatch({ type: 'setOnlyFlagged', on })}
           />
