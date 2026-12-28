@@ -4,7 +4,7 @@ Qué cambia en cada versión, contado para quien usa doji. El detalle de cada fu
 
 Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
-## Sin publicar
+## 0.5.0 (28/12/2026)
 
 - doji gasta menos procesador, sobre todo con listas largas: casi nada mientras no se mueve ningún precio, algo menos cuando llegan en vivo, y vuelve antes a una acción que ya habías visto. Se ve y se actualiza igual que siempre.
 - El precio de antes de abrir y de después de cerrar la bolsa se ve también en el gráfico: una línea con su precio y su porcentaje en el eje, naranja o azul según la sesión, que se mueve en vivo y se quita al abrir el mercado.
