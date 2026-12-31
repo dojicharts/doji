@@ -29,6 +29,50 @@ test('Should pass candles through without the volume', () => {
   expect(out.bars).toEqual([bar('2026-11-20', 10, 12, 9, 11, 100)])
 })
 
+const candleColors = { ...colors, neutralCandle: '#B5AFA4' }
+const neutral = { color: candleColors.neutralCandle, borderColor: candleColors.neutralCandle, wickColor: candleColors.neutralCandle }
+
+test('Should colour equal opens and closes neutrally even when successive closes fall', () => {
+  const daily = [
+    bar('2025-04-02', 0.92627, 0.92747, 0.91974, 0.92627, 0),
+    bar('2025-04-03', 0.9167, 0.91891, 0.8982, 0.9167, 0),
+    bar('2025-04-04', 0.90549, 0.91201, 0.90029, 0.90549, 0),
+  ]
+  const plain = buildSeriesData(daily, 'D', 2, colors)
+  const out = buildSeriesData(daily, 'D', 2, candleColors)
+  expect(plain.candles).toEqual(daily.map(({ volume, ...ohlc }) => ohlc))
+  expect(out.candles).toEqual(plain.candles.map((candle) => ({ ...candle, ...neutral })))
+  expect(out.bars).toEqual(daily)
+  expect(out.closes).toEqual(plain.closes)
+  expect(out.rsi).toEqual(plain.rsi)
+  expect(hoverAt(out, 2)).toEqual(hoverAt(plain, 2))
+})
+
+test('Should leave direction colours to the theme on both sides of an isolated tie, even for a move below display precision', () => {
+  const daily = [
+    bar('2025-04-02', 1, 1.1, 0.9, 1.000001, 100),
+    bar('2025-04-03', 1, 1, 1, 1, 100),
+    bar('2025-04-04', 1, 1.1, 0.8, 0.9, 100),
+  ]
+  const plain = buildSeriesData(daily, 'D', 2, colors).candles
+  expect(buildSeriesData(daily, 'D', 2, candleColors).candles).toStrictEqual([plain[0], { ...plain[1], ...neutral }, plain[2]])
+})
+
+test('Should set and clear the neutral candle colours as a live close crosses the open', () => {
+  const first = bar('2025-04-02', 10, 12, 9, 10, 100)
+  const last = bar('2025-04-03', 10, 12, 8, 11, 200)
+  let data = buildSeriesData([first, last], 'D', 2, candleColors)
+  const original = data.candles[0]
+  for (const close of [10, 9, 10, 11]) {
+    const bars = [first, { ...last, close }]
+    data = tickSeriesData(data, bars, 2, candleColors)
+    expect(data).toStrictEqual(buildSeriesData(bars, 'D', 2, candleColors))
+    expect(data.candles[0]).toBe(original)
+    const candle = buildSeriesData(bars, 'D', 2, colors).candles[1]
+    expect(data.candles[1]).toStrictEqual(close === last.open ? { ...candle, ...neutral } : candle)
+  }
+})
+
 test('Should offer the closes as a line for chart types that draw one value per bar', () => {
   const daily = [bar('2026-11-19', 10, 12, 9, 11, 100), bar('2026-11-20', 11, 15, 10, 14, 200)]
   expect(buildSeriesData(daily, 'D', 14, colors).closes).toEqual([

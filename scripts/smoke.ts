@@ -560,6 +560,43 @@ await step('la leyenda sigue al cursor y vuelve a la última vela', async () => 
   check(seen.back === seen.resting, `la leyenda no volvió a la última vela: ${seen.resting} → ${seen.back}`)
 })
 
+await step('las velas que cierran donde abrieron se ven neutras entre las verdes y las rojas', async () => {
+  const history = (await (await fetch(`${url}/api/history?symbol=AAPL`)).json()) as History
+  const close = history.bars.at(-1)!.close
+  // Keep the live day and give the preceding candles long wicks above the volume.
+  const bars = history.bars.map((bar, index) => {
+    const remaining = history.bars.length - index
+    if (remaining === 1) return bar
+    const open = remaining > 100 ? close * 0.95 : remaining > 50 ? close : close * 1.05
+    return { ...bar, open, close, high: close * 1.1, low: close * 0.9 }
+  })
+  const historyRoute = /\/api\/history\?symbol=AAPL(&|$)/
+  const pretend = (route: Route) => route.fulfill({ json: { ...history, bars } })
+  await page.route(historyRoute, pretend)
+  try {
+    await page.reload()
+    await waitForChart()
+    await page.mouse.move(700, 10)
+    const { price } = await panes()
+    const strip = (left: number): Box => ({
+      x: price.x + price.width * left,
+      y: price.y + price.height * 0.18,
+      width: price.width * 0.12,
+      height: price.height * 0.15,
+    })
+    const { up, down, text } = themes.doji.chart
+    const drawn = (left: number, colour: string) => hasColor(strip(left), rgbOf(colour), EXACT_TOLERANCE)
+    check(await drawn(0.1, up), 'faltan las velas alcistas a la izquierda')
+    check(await drawn(0.65, down), 'faltan las velas bajistas a la derecha')
+    check(await drawn(0.37, text), 'faltan las velas neutras en el centro')
+    check(!(await drawn(0.37, up)) && !(await drawn(0.37, down)), 'las velas neutras se ven verdes o rojas')
+  } finally {
+    await page.unroute(historyRoute, pretend)
+    await page.reload()
+    await waitForChart()
+  }
+})
+
 await step('la leyenda del RSI sigue a su panel al arrastrar la línea que lo separa del precio', async () => {
   const label = page.getByText('RSI 14 close', { exact: true }).locator('../..')
   const gapOf = async () => {

@@ -4,6 +4,10 @@ Qué cambia en cada versión, contado para quien usa doji. El detalle de cada fu
 
 Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
+## Sin publicar
+
+- Las velas que abren y cierran al mismo precio se ven en un color neutro. Así, en el gráfico diario de USD/EUR ya no aparecen meses enteros en verde.
+
 ## 0.5.0 (28/12/2026)
 
 - doji gasta menos procesador, sobre todo con listas largas: casi nada mientras no se mueve ningún precio, algo menos cuando llegan en vivo, y vuelve antes a una acción que ya habías visto. Se ve y se actualiza igual que siempre.
