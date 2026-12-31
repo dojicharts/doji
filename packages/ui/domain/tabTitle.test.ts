@@ -20,6 +20,11 @@ test('Should show only the price when there is no previous close', () => {
   expect(tabTitle('KO', null, [bar('2026-11-23', 60)])).toBe('KO 60.00')
 })
 
+test('Should show the latest trade alone when its session is unknown even with a quote and two bars', () => {
+  const quote = { symbol: 'NVDA', price: 895.34, change: 5.22, changePercent: 0.59 }
+  expect(tabTitle('NVDA', quote, [bar('2026-11-20', 880), bar('2026-11-23', 890.12)], 890.12)).toBe('NVDA 890.12')
+})
+
 test('Should show only the symbol while its prices load', () => {
   expect(tabTitle('KO', null, [])).toBe('KO')
 })

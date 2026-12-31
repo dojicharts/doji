@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { LiveTick, Quote } from '../../shared/types'
 import type { OpenTickStream } from '../api/tickStream'
-import { useQuotes } from './useQuotes'
+import { useChartExtended, useChartQuote, useQuotes } from './useQuotes'
 
 const quote = (symbol: string, price: number): Quote => ({ symbol, price, change: 1, changePercent: 1 })
 
@@ -412,4 +412,53 @@ test('Should stop waiting for a symbol without a price when the others come live
   expect(result.current.loaded).toBe(false)
   await act(async () => vi.advanceTimersByTimeAsync(15_000))
   expect(result.current.loaded).toBe(true)
+})
+
+test('Should renew a regular price only when its own poll or regular tick confirms it', async () => {
+  vi.useFakeTimers()
+  const { open, opened } = fakeStream()
+  const fetcher = vi.fn(allAt(1_000)).mockRejectedValueOnce(new Error('offline'))
+  const { result, rerender } = renderHook(({ symbol }) => {
+    const prices = useQuotes(['AAPL', 'MSFT'], fetcher, false, open)
+    return { selected: useChartQuote(symbol, prices), quotes: prices.quotes }
+  }, { initialProps: { symbol: 'MSFT' } })
+  await act(async () => vi.advanceTimersByTimeAsync(15_000))
+  expect(result.current.selected?.price).toBe(10)
+  fetcher.mockRejectedValue(new Error('offline'))
+  await act(async () => vi.advanceTimersByTimeAsync(29_999))
+  act(() => opened[0].onTicks([liveTick('MSFT', 25, 2_000), { ...liveTick('AAPL', 19, 2_000), session: 'post' }]))
+  await act(async () => vi.advanceTimersByTimeAsync(1))
+  expect(result.current.selected?.price).toBe(25)
+  rerender({ symbol: 'AAPL' })
+  expect(result.current.selected).toBeUndefined()
+  expect(result.current.quotes.AAPL.price).toBe(10)
+  act(() => opened[0].onTicks([liveTick('AAPL', 12, 3_000)]))
+  expect(result.current.selected?.price).toBe(12)
+  await act(async () => vi.advanceTimersByTimeAsync(30_000))
+  expect(result.current.selected?.price).toBe(12)
+  rerender({ symbol: 'MSFT' })
+  expect(result.current.selected).toBeUndefined()
+})
+
+test('Should accept current post-market ticks without renewing the saved regular close on selection', async () => {
+  vi.useFakeTimers()
+  const { open, opened } = fakeStream()
+  const close = { ...timed('MSFT', 10, 1_000), extended: { session: 'post', price: 11, changePercent: 10 } as const }
+  const { result, rerender } = renderHook(({ symbol }) => {
+    const prices = useQuotes(['AAPL', 'MSFT'], async (wanted) => wanted.includes('MSFT') ? [close] : [], false, open)
+    return { selected: useChartQuote(symbol, prices), extended: useChartExtended(symbol, prices) }
+  }, { initialProps: { symbol: 'AAPL' } })
+  await act(async () => vi.advanceTimersByTimeAsync(0))
+  const tick = { ...liveTick('MSFT', 12, 2_000), session: 'post' as const }
+  act(() => opened[0].onTicks([tick]))
+  await act(async () => vi.advanceTimersByTimeAsync(20_000))
+  act(() => opened[0].onTicks([{ ...tick, price: 13 }]))
+  await act(async () => vi.advanceTimersByTimeAsync(11_500))
+  rerender({ symbol: 'MSFT' })
+  expect(result.current.selected).toBeUndefined()
+  expect(result.current.extended?.price).toBe(13)
+  act(() => opened[0].onTicks([{ ...tick, price: 14 }]))
+  expect(result.current.extended?.price).toBe(14)
+  rerender({ symbol: 'AAPL' })
+  expect(result.current.extended).toBeNull()
 })

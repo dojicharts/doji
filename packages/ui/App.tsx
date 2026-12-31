@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ThemeProvider } from 'styled-components'
 import { todayIso } from '../shared/dates'
 import { type Language, pickLanguage, resolveLanguage } from '../shared/i18n/languages'
@@ -37,7 +37,7 @@ import { earningsDay } from './domain/companyProfile'
 import { configFileName, serializeConfig, summaryOfConfig } from './domain/configFile'
 import { listFile } from './domain/listFiles'
 import { calendarItems, earningsSoon } from './domain/earningsCalendar'
-import { freshQuotes } from './domain/liveBar'
+import { freshQuotes, priceWithoutSession } from './domain/liveBar'
 import { newId } from './domain/newId'
 import { replayBars } from './domain/replay'
 import { mergeShown, visibleLines } from './domain/visibleLines'
@@ -48,9 +48,9 @@ import { newsText } from './domain/driveLook'
 import { METRIC_FIELDS, allSymbols, filterItems } from './domain/filters'
 import { onlyFlagged } from './domain/flags'
 import { adjustLinesForSplits } from './domain/splits'
+import { dateFormat, systemLanguages } from './i18n/formats'
 import { LanguageProvider, useLanguage, useT } from './i18n/LanguageContext'
 import { type Message, said } from './i18n/message'
-import { systemLanguages } from './i18n/formats'
 import { useAccountHidden } from './hooks/useAccountHidden'
 import { useAlerts, useAskToNotify } from './hooks/useAlerts'
 import { useArrival } from './hooks/useArrival'
@@ -67,7 +67,7 @@ import { useYahooStatus } from './hooks/useYahooStatus'
 import { useHistory } from './hooks/useHistory'
 import { useLivePrice } from './hooks/useLivePrice'
 import { usePrefetchHistories } from './hooks/usePrefetchHistories'
-import { useQuotes } from './hooks/useQuotes'
+import { useChartExtended, useChartQuote, useQuotes } from './hooks/useQuotes'
 import { useWatchlistSort } from './hooks/useWatchlistSort'
 import { useListImport } from './hooks/useListImport'
 import { useNewVersion } from './hooks/useNewVersion'
@@ -93,6 +93,8 @@ type WorkspaceProps = {
   dismissNews: (seen?: boolean) => void
   saveNow: () => Promise<boolean>
 }
+
+const FETCHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
 const NO_BARS: Bar[] = []
 
@@ -126,7 +128,6 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const selectSymbol = useCallback((symbol: string) => dispatch({ type: 'setSymbol', symbol }), [dispatch])
   const removeSymbol = useCallback((symbol: string) => dispatch({ type: 'removeFromWatchlist', symbol }), [dispatch])
   const flagSymbol = useCallback((symbol: string, color: FlagColor | null) => dispatch({ type: 'setFlag', symbol, color }), [dispatch])
-  const { status, history, errorCode, retry } = useHistory(state.symbol)
   const list = activeWatchlist(state)
   const listSymbols = symbolsOf(list.items).map((item) => item.symbol)
   const columns = state.watchlistColumns
@@ -150,10 +151,18 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const viewEarnings = everywhere ? calendar.earnings : listEarnings.earnings
   const filteredItems = filter ? filterItems(scopeItems, filter, { metrics, earnings: viewEarnings, today }) : list.items
   const extraSymbols = everywhere ? symbolsOf(filteredItems).slice(0, MAX_EXTRA_QUOTES).map((item) => item.symbol) : NO_FIELDS
-  const { quotes: tracked, live, loaded: quotesLoaded } = useQuotes([...new Set([...listSymbols, ...extraSymbols, state.symbol])])
+  const prices = useQuotes([...new Set([...listSymbols, ...extraSymbols, state.symbol])])
+  const { quotes: tracked, live, loaded: quotesLoaded } = prices
+  const currentQuote = useChartQuote(state.symbol, prices)
+  const { status, history: present, replayHistory, errorCode, loadingQuote, retry } = useHistory(state.symbol, currentQuote)
+  const replayer = useReplay({ bars: replayHistory?.bars ?? NO_BARS, timeframe: state.timeframe, symbol: state.symbol })
+  const { replay } = replayer
+  const history = replay.status === 'off' ? present : replayHistory
   const quotes = useMemo(() => freshQuotes(tracked, history), [tracked, history])
-  const livePrice = useLivePrice(history, quotes[state.symbol])
-  const extended = quotes[state.symbol]?.extended ?? null
+  const priceOnly = priceWithoutSession(tracked[state.symbol], present)
+  const selected = history && currentQuote ? quotes[state.symbol] : loadingQuote
+  const livePrice = useLivePrice(history, selected)
+  const extended = useChartExtended(state.symbol, prices)
   const { fired, dismiss } = useAlerts({ onFired: refresh })
   const askToNotify = useAskToNotify()
   const newVersion = useNewVersion()
@@ -226,10 +235,10 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const asked = choice && choice.id !== dismissedChoice ? choice : null
   const toldNews = driveNews.toast ? driveNews.news : null
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const bars = history?.info.symbol === state.symbol ? history.bars : []
-    document.title = tabTitle(state.symbol, quotes[state.symbol] ?? null, bars)
-  }, [history, quotes, state.symbol])
+    document.title = tabTitle(state.symbol, selected ?? null, bars, priceOnly)
+  }, [history, selected, state.symbol, priceOnly])
 
   useEffect(() => {
     if (!history || history.info.symbol !== state.symbol) return
@@ -247,8 +256,6 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   const inEuros = viewed !== history
   const viewCurrency = inEuros ? 'EUR' : 'original'
   const shownLines = useMemo(() => visibleLines(drawings, viewCurrency, state.drawingsHidden), [drawings, viewCurrency, state.drawingsHidden])
-  const replayer = useReplay({ bars: viewed?.bars ?? NO_BARS, timeframe: state.timeframe, symbol: state.symbol })
-  const { replay } = replayer
   const replayAt = replay.status === 'on' ? replay.cutoff : null
   const shownHistory = useMemo(
     () => (viewed && replayAt ? { ...viewed, bars: replayBars(viewed.bars, replayAt) } : viewed),
@@ -256,13 +263,19 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
   )
   const shownLive = inEuros && fx && fxBars ? euroLive(livePrice, fxBars, fx.factor) : livePrice
   const shownExtended = inEuros && fx && fxBars ? euroExtended(extended, fxBars, fx.factor) : extended
+  const historyNotice = history?.stale
+    ? Number.isFinite(Date.parse(history.fetchedAt))
+      ? t('chart.dataStale', { date: dateFormat(workspaceLanguage, FETCHED_AT).format(new Date(history.fetchedAt)) })
+      : t('chart.dataSaved')
+    : history?.source && t('chart.dataFromBackup', { source: history.source })
   const chartProps = {
     symbol: state.symbol,
-    status,
+    status: history ? 'ready' : status,
     history: shownHistory,
     errorCode,
     indicators: state.indicators,
     settings: state.chart,
+    loadingPrice: replay.status === 'off' ? loadingQuote?.price : undefined,
     live: replay.status === 'off' ? shownLive : null,
     extended: replay.status === 'off' ? shownExtended : null,
     asOf: replayAt,
@@ -372,6 +385,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
         />
       </Styles.Tools>
       <Styles.Chart>
+        {historyNotice && <Styles.HistoryNotice role="status">{historyNotice}</Styles.HistoryNotice>}
         <Styles.Panes>
           <Styles.Pane>
             <ChartArea {...chartProps} timeframe={state.timeframe} screenshotRef={screenshotRef} />
@@ -438,6 +452,7 @@ const Workspace = ({ state, dispatch, notice, noticeFromDrive, driveReload, unsa
             quotes={quotes}
             live={live}
             activeSymbol={state.symbol}
+            priceOnly={priceOnly}
             onSelect={selectSymbol}
             onRemove={removeSymbol}
             onMove={(from, to) => dispatch({ type: 'moveInWatchlist', from, to })}

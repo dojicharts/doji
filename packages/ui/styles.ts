@@ -30,15 +30,27 @@ export const Tools = styled.div`
 
 export const Chart = styled.main`
   grid-area: chart;
+  display: flex;
+  flex-direction: column;
   position: relative;
   min-width: 0;
   min-height: 0;
   background: ${(props) => props.theme.chart.bg};
 `
 
+export const HistoryNotice = styled.div`
+  padding: ${SPACE.xs}px ${SPACE.md}px;
+  text-align: center;
+  background: ${(props) => props.theme.ui.panel};
+  border-bottom: 1px solid ${(props) => props.theme.ui.border};
+  color: ${(props) => props.theme.ui.text};
+  ${font('body')}
+`
+
 export const Panes = styled.div`
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
 `
 
@@ -66,7 +78,7 @@ export const Message = styled.div`
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: ${(props) => props.theme.ui.textMuted};
+  color: ${(props) => props.theme.ui.text};
   font-size: 14px;
 `
 
@@ -128,16 +140,4 @@ export const SecondaryButton = styled.button<{ $compact?: boolean }>`
 export const FullScreen = styled.div`
   position: fixed;
   inset: 0;
-`
-
-export const Veil = styled.div`
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: ${(props) => props.theme.ui.veil};
-  color: ${(props) => props.theme.ui.textMuted};
-  font-size: 14px;
 `

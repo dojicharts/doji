@@ -1,5 +1,8 @@
 import type { History } from '../../shared/types'
 
+export const forSymbol = (history: History | null, symbol: string): history is History =>
+  history !== null && history.info.symbol.toUpperCase() === symbol.toUpperCase()
+
 export type HistoryStore = {
   get: (symbol: string) => History | null
   has: (symbol: string) => boolean
@@ -12,6 +15,7 @@ export const createHistoryStore = (limit: number = DEFAULT_LIMIT): HistoryStore 
   const kept = new Map<string, History>()
 
   const keep = (symbol: string, history: History): void => {
+    if (!forSymbol(history, symbol)) return
     const key = symbol.toUpperCase()
     kept.delete(key)
     kept.set(key, history)

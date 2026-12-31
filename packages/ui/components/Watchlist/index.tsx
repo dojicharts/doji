@@ -19,6 +19,7 @@ type WatchlistProps = {
   items: ListItem[]
   quotes: Record<string, Quote>
   activeSymbol: string
+  priceOnly?: number
   onSelect: (symbol: string) => void
   onRemove: (symbol: string) => void
   onMove: (from: number, to: number) => void
@@ -87,6 +88,7 @@ export const Watchlist = ({
   items,
   quotes,
   activeSymbol,
+  priceOnly,
   onSelect,
   onRemove,
   onMove,
@@ -233,6 +235,7 @@ export const Watchlist = ({
                 item={item}
                 quote={quotes[item.symbol]}
                 active={item.symbol === activeSymbol}
+                priceOnly={item.symbol === activeSymbol ? priceOnly : undefined}
                 earningsIn={earningsSoon?.[item.symbol.toUpperCase()]}
                 columns={columns}
                 metrics={metrics[item.symbol.toUpperCase()]}

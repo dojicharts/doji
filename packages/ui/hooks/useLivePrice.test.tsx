@@ -53,6 +53,15 @@ test('Should give the live price without a range while the history is of another
   expect(result.current?.high).toBeUndefined()
 })
 
+test('Should draw the first tick as soon as the matching history supplies its exchange zone', () => {
+  const tick = { ...quote(106, MIDDAY), timezone: undefined }
+  const { result, rerender } = setup()
+  rerender({ data: null, current: tick })
+  expect(result.current).toBeNull()
+  rerender({ data: { ...history(MIDDAY - 10_000), timezone: 'America/New_York' }, current: tick })
+  expect(result.current).toMatchObject({ day: '2026-11-24', price: 106, high: 106, low: 106 })
+})
+
 test('Should have no live price without a quote', () => {
   const { result, rerender } = setup()
   rerender({ data: history(MIDDAY - 10_000), current: undefined })

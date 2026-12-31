@@ -4,7 +4,7 @@ import { type LivePrice, type SeenTrades, livePriceOf, seeTrade, withSeenRange }
 
 export const useLivePrice = (history: History | null, quote: Quote | undefined): LivePrice | null => {
   const [seen, setSeen] = useState<SeenTrades | null>(null)
-  const live = livePriceOf(quote)
+  const live = livePriceOf(quote, history)
   const next = seeTrade(seen, history, live)
 
   if (next !== seen) setSeen(next)

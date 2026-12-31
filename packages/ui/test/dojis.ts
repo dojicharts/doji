@@ -10,6 +10,7 @@ import chart from '../../core/provider/__fixtures__/chart-aapl-split.json'
 import earnings from '../../core/provider/__fixtures__/earnings-aapl.json'
 import search from '../../core/provider/__fixtures__/search-apple.json'
 import spark from '../../core/provider/__fixtures__/spark.json'
+import { dayInZone } from '../../shared/dates'
 import type { AppState } from '../../shared/types'
 
 // Yahoo knows every symbol but this one.
@@ -30,8 +31,6 @@ const TWELVE_DATA = 'https://twelve.test'
 const ALPHA_VANTAGE = 'https://alpha.test'
 const FINNHUB = 'https://finnhub.test'
 const DAY_S = 86_400
-// The one day of prices the backups of histories know.
-const BACKUP_DAY = '2026-11-20'
 
 // What Drive has of a copy being uploaded in parts, and how many parts and multipart requests it has been sent.
 type Fakes = { startedAt: number; driveText: string | null; session: Uint8Array[] | null; sessionSize: number; chunks: number; multiparts: number }
@@ -40,10 +39,15 @@ const missing = (): HttpAnswer => answerOf({}, 404)
 
 const fileFor = (fakes: Fakes, text: string) => ({ id: 'file', md5Checksum: md5Hex(text), modifiedTime: new Date(fakes.startedAt).toISOString() })
 
-const chartOf = (symbol: string): unknown => {
+// The regular quote is a minute old. Give its session a candle, too, instead of
+// pairing a current trade with the last session in the archived split fixture.
+const chartOf = (symbol: string, startedAt: number): unknown => {
   const [result] = chart.chart.result
   const own = symbol === 'AAPL' ? {} : { longName: `${symbol} Inc.`, shortName: `${symbol} Inc.` }
-  return { chart: { ...chart.chart, result: [{ ...result, meta: { ...result.meta, ...own, symbol } }] } }
+  const time = Math.floor(startedAt / 1000) - 60
+  const timestamp = [...result.timestamp.slice(0, -1), time]
+  const meta = { ...result.meta, ...own, symbol, regularMarketTime: time - 1 }
+  return { chart: { ...chart.chart, result: [{ ...result, meta, timestamp }] } }
 }
 
 // Traded a minute before the test began, so that any live price is newer, whatever the day.
@@ -81,7 +85,7 @@ const yahoo = (url: URL, { startedAt }: Fakes): HttpAnswer => {
   const [, symbol = ''] = /\/(?:chart|quoteSummary)\/([^/]+)$/.exec(url.pathname) ?? []
   const asked = decodeURIComponent(symbol)
   if (asked === UNKNOWN_SYMBOL) return missing()
-  if (url.pathname.includes('/chart/')) return answerOf(chartOf(asked))
+  if (url.pathname.includes('/chart/')) return answerOf(chartOf(asked, startedAt))
   if (url.pathname.includes('/quoteSummary/')) return answerOf(summaryOf(asked, startedAt))
   if (url.pathname.endsWith('/spark')) {
     const symbols = (url.searchParams.get('symbols') ?? '').split(',').filter((one) => one !== UNKNOWN_SYMBOL)
@@ -100,13 +104,14 @@ const telegram = (url: URL): HttpAnswer => {
 
 // Each backup source in its own words, for any symbol and any key.
 const backup = (url: URL, { startedAt }: Fakes): HttpAnswer => {
+  const backupDay = dayInZone('America/New_York', startedAt - 60_000)
   if (url.origin === TWELVE_DATA) {
-    const day = { datetime: BACKUP_DAY, open: '1', high: '2', low: '1', close: '2', volume: '10' }
+    const day = { datetime: backupDay, open: '1', high: '2', low: '1', close: '2', volume: '10' }
     return answerOf({ status: 'ok', meta: { currency: 'USD', exchange: 'NYSE' }, values: [day] })
   }
   if (url.origin === ALPHA_VANTAGE) {
     const day = { '1. open': '1', '2. high': '2', '3. low': '1', '4. close': '2', '5. volume': '10' }
-    return answerOf({ 'Time Series (Daily)': { [BACKUP_DAY]: day } })
+    return answerOf({ 'Time Series (Daily)': { [backupDay]: day } })
   }
   // Traded after Yahoo's last price, and before the test began.
   return answerOf({ c: FINNHUB_PRICE, pc: 300, t: Math.floor(startedAt / 1000) - 30 })

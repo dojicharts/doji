@@ -8,8 +8,7 @@ import { splitBasis } from '../domain/splits'
 import { useAskToNotify } from '../hooks/useAlerts'
 import { useEarnings } from '../hooks/useEarnings'
 import { useSaveFile } from '../hooks/useSaveFile'
-import { dateFormat } from '../i18n/formats'
-import { useLanguage, useT } from '../i18n/LanguageContext'
+import { useT } from '../i18n/LanguageContext'
 import type { Tool } from '../state/appReducer'
 import { LineToolbar } from './LineToolbar'
 import { type Spot, toolbarSpot } from './toolbarSpot'
@@ -70,8 +69,6 @@ const DEFAULT_SPAN = 150
 
 const READ_ONLY_VIEWS: ViewStore = { get: (key) => sharedViewStore.get(key), set: () => undefined }
 
-const FETCHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
-
 export const ChartView = ({
   history,
   timeframe,
@@ -98,7 +95,6 @@ export const ChartView = ({
 }: ChartViewProps) => {
   const theme = useTheme()
   const t = useT()
-  const language = useLanguage()
   const askToNotify = useAskToNotify()
   const { containerRef, handles, data, rsiPaneTop, macdPaneTop, hover } = useChart({
     history,
@@ -324,14 +320,6 @@ export const ChartView = ({
         <Styles.AutoFit type="button" title={t('chart.autoFit.title')} onClick={fit}>
           {t('chart.autoFit')}
         </Styles.AutoFit>
-      )}
-      {history.source && !history.stale && (
-        <Styles.Notice role="status">{t('chart.dataFromBackup', { source: history.source })}</Styles.Notice>
-      )}
-      {history.stale && (
-        <Styles.Notice role="status">
-          {t('chart.dataStale', { date: dateFormat(language, FETCHED_AT).format(new Date(history.fetchedAt)) })}
-        </Styles.Notice>
       )}
     </Styles.Wrapper>
   )

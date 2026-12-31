@@ -1,5 +1,6 @@
 import { dayInZone } from '../../shared/dates'
 import type { Bar, History, Quote } from '../../shared/types'
+import { formatPrice } from '../chart/format'
 
 export type LivePrice = {
   symbol: string
@@ -20,22 +21,38 @@ export type SeenTrades = { symbol: string; day: string; trades: Trade[]; older?:
 
 const MAX_SEEN_TRADES = 300
 
-export const livePriceOf = (quote: Quote | undefined): LivePrice | null => {
-  if (!quote || quote.time === undefined || quote.timezone === undefined) return null
+const isSameSymbol = (history: History, trade: LivePrice | Quote): boolean =>
+  trade.symbol.toUpperCase() === history.info.symbol.toUpperCase()
+
+// A stream tick may arrive before the first poll identifies the exchange.
+const zoneOf = (quote: Quote, history?: History | null): string | undefined =>
+  quote.timezone ?? (history && isSameSymbol(history, quote) ? history.timezone : undefined)
+
+export const livePriceOf = (quote: Quote | undefined, history?: History | null): LivePrice | null => {
+  if (!quote || quote.time === undefined) return null
+  const zone = zoneOf(quote, history)
+  if (!zone) return null
   return {
     symbol: quote.symbol,
     price: quote.price,
     time: quote.time,
-    day: dayInZone(quote.timezone, quote.time),
+    day: dayInZone(zone, quote.time),
     volume: quote.volume ?? null,
     ...(quote.source === undefined ? {} : { source: quote.source }),
   }
 }
 
 const isNews = (history: History, last: Bar, live: LivePrice): boolean =>
-  live.symbol.toUpperCase() === history.info.symbol.toUpperCase() &&
-  live.day === last.time &&
-  (history.tradedAt === undefined || live.time > history.tradedAt)
+  isSameSymbol(history, live) && live.day === last.time && (history.tradedAt === undefined || live.time > history.tradedAt)
+
+export const confirmsClose = (history: History, live: LivePrice): boolean => {
+  const last = history.bars.at(-1)
+  if (!last) return false
+  if (!isSameSymbol(history, live) || live.day !== last.time) return false
+  if (live.time !== history.tradedAt) return isNews(history, last, live)
+  // Yahoo can return the same trade as 337.3299865722656 in the bar and 337.33 in the quote.
+  return formatPrice(live.price, live.symbol) === formatPrice(last.close, live.symbol)
+}
 
 export const withLivePrice = (history: History, live: LivePrice | null): Bar[] => {
   const last = history.bars.at(-1)
@@ -47,17 +64,26 @@ export const withLivePrice = (history: History, live: LivePrice | null): Bar[] =
   return [...history.bars.slice(0, -1), { ...last, high, low, close: live.price, volume }]
 }
 
-const tradeOf = (quote: Quote, history: History): { close: number; time: number; today: boolean } | null => {
+const newerTrade = (quote: Quote, history: History) => {
   const last = history.bars.at(-1)
   const { tradedAt } = history
   // The history's trade is Yahoo's, and is not measured against a backup's close.
-  if (quote.source !== undefined) return null
-  if (!last || tradedAt === undefined || quote.time === undefined || quote.timezone === undefined) return null
-  const news =
-    quote.symbol.toUpperCase() === history.info.symbol.toUpperCase() &&
-    tradedAt > quote.time &&
-    dayInZone(quote.timezone, tradedAt) === last.time
-  return news ? { close: last.close, time: tradedAt, today: dayInZone(quote.timezone, quote.time) === last.time } : null
+  if (!last || !isSameSymbol(history, quote) || quote.source !== undefined || history.source !== undefined) return null
+  if (tradedAt === undefined || quote.time === undefined || tradedAt <= quote.time) return null
+  return { last, tradedAt, quotedAt: quote.time }
+}
+
+// The timestamps tell us which price is newer even when we cannot identify the previous close yet.
+export const priceWithoutSession = (quote: Quote | undefined, history: History | null): number | undefined => {
+  if (!quote || !history || history.stale || zoneOf(quote, history)) return undefined
+  return newerTrade(quote, history)?.last.close
+}
+
+const tradeOf = (quote: Quote, history: History): { close: number; time: number; today: boolean } | null => {
+  const trade = newerTrade(quote, history)
+  const zone = zoneOf(quote, history)
+  if (!trade || !zone || dayInZone(zone, trade.tradedAt) !== trade.last.time) return null
+  return { close: trade.last.close, time: trade.tradedAt, today: dayInZone(zone, trade.quotedAt) === trade.last.time }
 }
 
 export const withHistoryTrade = (quote: Quote | undefined, history: History | null): Quote | undefined => {
@@ -82,9 +108,6 @@ export const freshQuotes = (quotes: Record<string, Quote>, history: History | nu
   const fresh = withHistoryTrade(quote, history)
   return symbol === undefined || fresh === undefined || fresh === quote ? quotes : { ...quotes, [symbol]: fresh }
 }
-
-const isSameSymbol = (history: History, live: LivePrice): boolean =>
-  live.symbol.toUpperCase() === history.info.symbol.toUpperCase()
 
 const sameTrades = (a: Trade[], b: Trade[]): boolean =>
   a.length === b.length && a.every((trade, index) => trade.time === b[index].time && trade.price === b[index].price)
