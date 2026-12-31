@@ -485,7 +485,13 @@ export const useChart = ({
   const cursorMode = settings.cursor
 
   const recipe = useMemo(() => {
-    const colors = { volumeUp: theme.chart.volumeUp, volumeDown: theme.chart.volumeDown, up: theme.chart.up, down: theme.chart.down }
+    const colors = {
+      volumeUp: theme.chart.volumeUp,
+      volumeDown: theme.chart.volumeDown,
+      up: theme.chart.up,
+      down: theme.chart.down,
+      neutralCandle: chartType === 'candles' ? theme.chart.text : undefined,
+    }
     const averages = averagesKey
       ? averagesKey.split(',').map((entry) => {
           const [kind, length] = entry.split(':')
@@ -508,6 +514,7 @@ export const useChart = ({
     timeframe,
     rsiLength,
     theme,
+    chartType,
     averagesKey,
     volumeMaVisible,
     volumeMaLength,

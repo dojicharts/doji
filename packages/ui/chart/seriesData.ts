@@ -1,3 +1,4 @@
+import type { CandlestickData } from 'lightweight-charts'
 import type { Bar, Timeframe } from '../../shared/types'
 import { toMonthly } from '../domain/monthly'
 import { ema, rsi, sma } from '../../shared/rsi'
@@ -22,7 +23,7 @@ export type MacdData = { line: ValuePoint[]; signal: ValuePoint[]; histogram: Co
 
 export type SeriesData = {
   bars: Bar[]
-  candles: { time: string; open: number; high: number; low: number; close: number }[]
+  candles: CandlestickData<string>[]
   closes: { time: string; value: number }[]
   volume: { time: string; value: number; color: string }[]
   volumeMa: ValuePoint[]
@@ -44,7 +45,7 @@ export type HoverValues = {
   macd: { line: number | null; signal: number | null; histogram: number | null } | null
 }
 
-type SeriesColors = { volumeUp: string; volumeDown: string; up?: string; down?: string }
+type SeriesColors = { volumeUp: string; volumeDown: string; up?: string; down?: string; neutralCandle?: string }
 
 export const RSI_MA_LENGTH = 14
 
@@ -82,7 +83,12 @@ const pointAt = (bars: Bar[], values: (number | null)[], index: number): ValuePo
 
 const toPoints = (bars: Bar[], values: (number | null)[]): ValuePoint[] => bars.map((_bar, index) => pointAt(bars, values, index))
 
-const toCandle = ({ time, open, high, low, close }: Bar) => ({ time, open, high, low, close })
+const toCandle = ({ time, open, high, low, close }: Bar, neutral?: string): CandlestickData<string> => {
+  const candle = { time, open, high, low, close }
+  // The chart defaults ties to the rising colour, even when the provider only has closing prices.
+  if (open === close && neutral) return { ...candle, color: neutral, borderColor: neutral, wickColor: neutral }
+  return candle
+}
 
 const toClose = ({ time, close }: Bar) => ({ time, value: close })
 
@@ -126,7 +132,7 @@ export const buildSeriesData = (
   const rsiValues = rsi(closes, rsiLength)
   return {
     bars,
-    candles: bars.map(toCandle),
+    candles: bars.map((bar) => toCandle(bar, colors.neutralCandle)),
     closes: bars.map(toClose),
     volume: bars.map((bar) => toVolume(bar, colors)),
     volumeMa: studies.volumeMa
@@ -169,7 +175,7 @@ export const tickSeriesData = (
   const waves = studies.macd && macd(closes, studies.macd.fast, studies.macd.slow, studies.macd.signal)
   return {
     bars,
-    candles: ending(base.candles, toCandle(bars[last])),
+    candles: ending(base.candles, toCandle(bars[last], colors.neutralCandle)),
     closes: ending(base.closes, toClose(bars[last])),
     volume: ending(base.volume, toVolume(bars[last], colors)),
     volumeMa: studies.volumeMa
