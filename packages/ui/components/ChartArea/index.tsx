@@ -1,6 +1,7 @@
-import { type RefObject, useState } from 'react'
+import type { RefObject } from 'react'
 import { displaySymbol } from '../../../shared/symbols'
 import type { ChartSettings, Drawing, DrawingKind, ExtendedQuote, History, Indicators, LineLook, ScaleMode, Timeframe, Holding } from '../../../shared/types'
+import { formatPrice } from '../../chart/format'
 import { ChartView } from '../../chart/ChartView'
 import type { LivePrice } from '../../domain/liveBar'
 import { useT } from '../../i18n/LanguageContext'
@@ -15,6 +16,7 @@ type ChartAreaProps = {
   timeframe: Timeframe
   indicators: Indicators
   settings: ChartSettings
+  loadingPrice?: number
   live?: LivePrice | null
   extended?: ExtendedQuote | null
   viewId?: string
@@ -36,12 +38,6 @@ type ChartAreaProps = {
   onIndicators?: (indicators: Indicators) => void
 }
 
-const NO_LINES: Drawing[] = []
-
-const ignore = (): void => undefined
-
-const hasBars = (history: History | null): history is History => history !== null && history.bars.length > 0
-
 export const ChartArea = ({
   symbol,
   status,
@@ -50,6 +46,7 @@ export const ChartArea = ({
   timeframe,
   indicators,
   settings,
+  loadingPrice,
   live = null,
   extended = null,
   viewId = 'main',
@@ -71,19 +68,20 @@ export const ChartArea = ({
   onIndicators,
 }: ChartAreaProps) => {
   const t = useT()
-  const [lastShown, setLastShown] = useState<History | null>(hasBars(history) ? history : null)
-  const loading = status === 'loading'
-  const shown = hasBars(history) ? history : loading ? lastShown : null
-
-  if (hasBars(history) && history !== lastShown) setLastShown(history)
-
-  if (loading && !shown) return <Styles.Message>{t('chart.loading')}</Styles.Message>
+  if (status === 'loading') {
+    return (
+      <Styles.Message role="status">
+        {t('chart.loadingSymbol', { symbol: displaySymbol(symbol) })}
+        {loadingPrice !== undefined && <span>{[formatPrice(loadingPrice, symbol), currency].filter(Boolean).join(' ')}</span>}
+      </Styles.Message>
+    )
+  }
 
   if (errorCode === 'not_found' || (history && history.bars.length === 0)) {
     return <Styles.Message>{t('chart.noData', { symbol: displaySymbol(symbol) })}</Styles.Message>
   }
 
-  if (!shown) {
+  if (!history) {
     return (
       <Styles.Message>
         {t('chart.loadFailed')}
@@ -95,32 +93,30 @@ export const ChartArea = ({
   }
 
   return (
-    <>
-      <ChartView
-        history={shown}
-        timeframe={timeframe}
-        indicators={indicators}
-        settings={settings}
-        live={live}
-        extended={loading ? null : extended}
-        viewId={viewId}
-        asOf={asOf}
-        onPickBar={onPickBar}
-        screenshotRef={screenshotRef}
-        lines={loading ? NO_LINES : lines}
-        tool={loading ? 'cursor' : tool}
-        onLinesChange={loading ? ignore : onLinesChange}
-        looks={looks}
-        onLook={loading ? ignore : onLook}
-        onToolDone={loading ? ignore : onToolDone}
-        onScale={onScale}
-        holding={loading ? undefined : holding}
-        currency={currency}
-        inEuros={inEuros}
-        locked={locked}
-        onIndicators={onIndicators}
-      />
-      {loading && <Styles.Veil role="status">{t('chart.loadingSymbol', { symbol: displaySymbol(symbol) })}</Styles.Veil>}
-    </>
+    <ChartView
+      key={symbol}
+      history={history}
+      timeframe={timeframe}
+      indicators={indicators}
+      settings={settings}
+      live={live}
+      extended={extended}
+      viewId={viewId}
+      asOf={asOf}
+      onPickBar={onPickBar}
+      screenshotRef={screenshotRef}
+      lines={lines}
+      tool={tool}
+      onLinesChange={onLinesChange}
+      looks={looks}
+      onLook={onLook}
+      onToolDone={onToolDone}
+      onScale={onScale}
+      holding={holding}
+      currency={currency}
+      inEuros={inEuros}
+      locked={locked}
+      onIndicators={onIndicators}
+    />
   )
 }

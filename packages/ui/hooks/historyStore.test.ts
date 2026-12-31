@@ -52,3 +52,13 @@ test('Should count a history kept again as recent', () => {
   expect(store.has('A')).toBe(true)
   expect(store.has('B')).toBe(false)
 })
+
+test('Should reject a history returned for the wrong symbol even before the chart opens', () => {
+  const store = createHistoryStore()
+  store.keep('MSFT', historyOf('AAPL'))
+  expect(store.has('MSFT')).toBe(false)
+  const valid = historyOf('msft')
+  store.keep('MSFT', valid)
+  store.keep('MSFT', historyOf('AAPL'))
+  expect(store.get('MSFT')).toBe(valid)
+})

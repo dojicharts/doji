@@ -3,8 +3,10 @@ import type { Bar, History, Quote } from '../../shared/types'
 import {
   type LivePrice,
   type SeenTrades,
+  confirmsClose,
   freshQuotes,
   livePriceOf,
+  priceWithoutSession,
   seeTrade,
   withHistoryTrade,
   withLivePrice,
@@ -60,6 +62,15 @@ test('Should have no live price without a quote, its time or its time zone', () 
   expect(livePriceOf(undefined)).toBeNull()
   expect(livePriceOf({ ...quote, time: undefined })).toBeNull()
   expect(livePriceOf({ ...quote, timezone: undefined })).toBeNull()
+})
+
+test('Should place an early tick in the session of its own exchange before the first poll', () => {
+  const data = history({ timezone: 'America/New_York' })
+  const tick = { symbol: 'AAPL', price: 105, change: 1, changePercent: 1, time: Date.parse('2026-11-25T00:01:00Z') }
+  const live = livePriceOf(tick, data)
+  expect(live?.day).toBe('2026-11-24')
+  expect(withLivePrice(data, live).at(-1)?.close).toBe(105)
+  expect(livePriceOf({ ...tick, symbol: 'MSFT' }, data)).toBeNull()
 })
 
 test('Should close the last bar at the live price and take its volume', () => {
@@ -134,6 +145,26 @@ const tracked = (over: Partial<Quote> = {}): Quote => ({
   timezone: 'America/New_York',
   volume: 4_000,
   ...over,
+})
+
+test('Should show only the newer close until the session of the tick is known', () => {
+  const tick = tracked({ timezone: undefined })
+  const data = history()
+  expect(priceWithoutSession(tick, data)).toBe(102)
+  expect(withHistoryTrade(tick, data)).toBe(tick)
+  expect(priceWithoutSession({ ...tick, time: data.tradedAt }, data)).toBeUndefined()
+  expect(priceWithoutSession({ ...tick, time: MIDDAY }, data)).toBeUndefined()
+  expect(priceWithoutSession({ ...tick, time: undefined }, data)).toBeUndefined()
+  expect(priceWithoutSession({ ...tick, symbol: 'MSFT' }, data)).toBeUndefined()
+  expect(priceWithoutSession({ ...tick, source: 'Finnhub' }, data)).toBeUndefined()
+  expect(priceWithoutSession(tick, history({ tradedAt: undefined }))).toBeUndefined()
+  expect(priceWithoutSession(tick, history({ bars: [] }))).toBeUndefined()
+  expect(priceWithoutSession(tick, history({ stale: true }))).toBeUndefined()
+  expect(priceWithoutSession(tick, history({ source: 'Twelve Data' }))).toBeUndefined()
+  expect(priceWithoutSession(tracked(), data)).toBeUndefined()
+  const known = history({ timezone: 'America/New_York' })
+  expect(priceWithoutSession(tick, known)).toBeUndefined()
+  expect(withHistoryTrade(tick, known)?.changePercent).toBeCloseTo(100 / 101)
 })
 
 test('Should take the last trade of the history when it is newer than the quote', () => {
@@ -302,4 +333,14 @@ test('Should remember no trade of a backup, so that nothing of it stays once Yah
   expect(withSeenRange(backup, seen)).toBe(backup)
   const after = seeTrade(seen, history(), live({ price: 104, time: MIDDAY + 2_000 }))
   expect(withSeenRange(live({ price: 104, time: MIDDAY + 2_000 }), after)).toMatchObject({ high: 104, low: 103 })
+})
+
+test('Should confirm a saved close only with a compatible regular trade', () => {
+  const kept = history({ tradedAt: MIDDAY })
+  expect(confirmsClose(kept, live({ price: 102 }))).toBe(true)
+  expect(confirmsClose(kept, live())).toBe(false)
+  expect(confirmsClose(kept, live({ time: MIDDAY - 1 }))).toBe(false)
+  expect(confirmsClose(kept, live({ time: MIDDAY + 1 }))).toBe(true)
+  expect(confirmsClose(kept, live({ symbol: 'MSFT', time: MIDDAY + 1 }))).toBe(false)
+  expect(confirmsClose(kept, live({ day: '2026-11-25', time: MIDDAY + 1 }))).toBe(false)
 })

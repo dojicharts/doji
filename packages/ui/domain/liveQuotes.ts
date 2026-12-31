@@ -3,11 +3,12 @@ import type { ExtendedQuote, LiveTick, Quote } from '../../shared/types'
 
 export type QuoteBook = {
   quotes: Record<string, Quote>
+  receivedAt: Record<string, number>
   tickedAt: Record<string, number>
   extendedAt: Record<string, number>
 }
 
-export const EMPTY_BOOK: QuoteBook = { quotes: {}, tickedAt: {}, extendedAt: {} }
+export const EMPTY_BOOK: QuoteBook = { quotes: {}, receivedAt: {}, tickedAt: {}, extendedAt: {} }
 export const LIVE_WINDOW_MS = 30_000
 
 const EXTENDED_HOLD_MS = 30_000
@@ -68,7 +69,8 @@ const applyTick = (book: QuoteBook, tick: LiveTick, now: number): QuoteBook => {
   const tickedAt = { ...book.tickedAt, [tick.symbol]: now }
   if (tick.session === 'regular') {
     if (quote?.source === undefined && quote?.time !== undefined && tick.time < quote.time) return book
-    return { ...book, quotes: { ...book.quotes, [tick.symbol]: withRegularTick(quote, tick) }, tickedAt }
+    const receivedAt = { ...book.receivedAt, [tick.symbol]: now }
+    return { ...book, quotes: { ...book.quotes, [tick.symbol]: withRegularTick(quote, tick) }, tickedAt, receivedAt }
   }
   if (!quote || quote.extended?.session !== tick.session) return withoutTick(book, tick.symbol)
   const extended: ExtendedQuote = {
@@ -77,6 +79,7 @@ const applyTick = (book: QuoteBook, tick: LiveTick, now: number): QuoteBook => {
     changePercent: percentOf(tick.price - quote.price, quote.price),
   }
   return {
+    ...book,
     quotes: { ...book.quotes, [tick.symbol]: { ...quote, extended } },
     tickedAt,
     extendedAt: { ...book.extendedAt, [tick.symbol]: now },
@@ -107,18 +110,19 @@ const mergePolled = (current: Quote | undefined, polled: Quote, holdExtended: bo
 export const applyTicks = (book: QuoteBook, ticks: LiveTick[], now: number): QuoteBook =>
   ticks.reduce((current, tick) => applyTick(current, tick, now), book)
 
-export const applyPolled = (book: QuoteBook, polled: Quote[], sentAt: number): QuoteBook => ({
-  ...book,
-  quotes: {
-    ...book.quotes,
-    ...Object.fromEntries(
-      polled.map((quote) => {
-        const tickedExtendedAt = book.extendedAt[quote.symbol] ?? Number.NEGATIVE_INFINITY
-        return [quote.symbol, mergePolled(book.quotes[quote.symbol], quote, tickedExtendedAt > sentAt - EXTENDED_HOLD_MS)]
-      }),
-    ),
-  },
-})
+export const applyPolled = (book: QuoteBook, polled: Quote[], sentAt: number, now = sentAt): QuoteBook => {
+  const quotes = { ...book.quotes }
+  const receivedAt = { ...book.receivedAt }
+  for (const quote of polled) {
+    const { symbol } = quote
+    const tickedExtendedAt = book.extendedAt[symbol] ?? Number.NEGATIVE_INFINITY
+    const merged = mergePolled(book.quotes[symbol], quote, tickedExtendedAt > sentAt - EXTENDED_HOLD_MS)
+    quotes[symbol] = merged
+    // An older poll may update the change without confirming the price we kept.
+    if (merged.time === quote.time && merged.source === quote.source) receivedAt[symbol] = now
+  }
+  return { ...book, quotes, receivedAt }
+}
 
 const tickedLately = (book: QuoteBook, symbol: string, now: number): boolean =>
   now - (book.tickedAt[symbol] ?? Number.NEGATIVE_INFINITY) < LIVE_WINDOW_MS

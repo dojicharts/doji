@@ -10,6 +10,7 @@ import type { DojiClient, EarningsCalendarAnswer, WatchMetricsAnswer } from './a
 import { App } from './App'
 import { formatPercent, formatPrice } from './chart/format'
 import { leaveFor } from './domain/leaveFor'
+import { sharedHistoryStore } from './hooks/historyStore'
 import { CONNECTIONS, type Connected, OVER_HTTP } from './test/connections'
 import { BACKUP_KEY, FINNHUB_PRICE, GOOGLE_EMAIL, LOGO_PNG, LOGO_SYMBOL, TELEGRAM_TOKEN, UNKNOWN_SYMBOL, makeTestDoji } from './test/dojis'
 
@@ -18,17 +19,20 @@ vi.mock('./chart/ChartView', () => ({
     history,
     lines,
     extended,
+    live,
     onPickBar,
   }: {
     history: History
     lines: Drawing[]
     extended?: ExtendedQuote | null
+    live?: { price: number } | null
     onPickBar?: (time: string) => void
   }) => (
     <>
       {onPickBar && <button onClick={() => onPickBar(history.bars.at(-2)?.time ?? '')}>pick a bar</button>}
+      <span data-testid="last-bar">{history.bars.at(-1)?.time}</span>
+      {live && <span data-testid="live-price">{live.price}</span>}
       <div>{`chart of ${history.info.symbol} · ${lines.filter((line) => 'alert' in line && line.alert).length} alerts`}</div>
-      {history.source && <div>{`data from ${history.source}`}</div>}
       {extended && <output aria-label="extended price">{`${extended.session} ${formatPrice(extended.price)} ${formatPercent(extended.changePercent)}`}</output>}
     </>
   ),
@@ -134,6 +138,123 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     await waitFor(() => expect(row('PEP Inc.').textContent).toContain(formatPrice(POLLED_PRICE, 'PEP')))
     expect(row('KO Inc.').getAttribute('aria-current')).toBe('true')
     await waitFor(() => expect(document.title).toContain(`KO ${formatPrice(POLLED_PRICE, 'KO')}`))
+  })
+
+  test('Should label a saved history once above both charts even if its date is unreadable', async () => {
+    const symbol = 'SAVED'
+    const test = await prepare({ ...list(symbol), secondChart: 'W' })
+    const data = await test.client.getHistory('AAPL')
+    const saved = { ...data, info: { ...data.info, symbol }, stale: true, fetchedAt: 'unreadable' }
+    test.show({ ...test.client, getHistory: async () => saved })
+    const notice = await screen.findByText('Saved data: no connection to the source')
+    expect(notice.getAttribute('role')).toBe('status')
+    expect(screen.getAllByText('chart of SAVED · 0 alerts')).toHaveLength(2)
+  })
+
+  test('Should withhold a delayed poll in the loading message and title when the saved trade is newer', async () => {
+    const symbol = 'OLDER'
+    const trade = Date.parse('2026-11-23T17:00:00Z')
+    const test = await prepare(list('AAPL', symbol))
+    const data = await test.client.getHistory('AAPL')
+    const bar = { time: '2026-11-23', open: 880, high: 900, low: 870, close: 890.12, volume: 1 }
+    const saved = { ...data, info: { ...data.info, symbol }, bars: [bar], tradedAt: trade, fetchedAt: new Date(Date.now() - 20_000).toISOString() }
+    sharedHistoryStore.keep(symbol, saved)
+    let deliver: (history: History) => void = () => undefined
+    const held = new Promise<History>((resolve) => {
+      deliver = resolve
+    })
+    test.show({
+      ...test.client,
+      getHistory: (wanted) => wanted === symbol ? held : test.client.getHistory(wanted),
+      getQuotes: async () => [{ symbol, price: 895.34, time: trade - 60_000, timezone: 'UTC', change: 1, changePercent: 1 }],
+    })
+    await screen.findByText('chart of AAPL · 0 alerts')
+    await waitFor(() => expect(row('OLDER Inc.').textContent).toContain('895.34'))
+    await test.user.click(row('OLDER Inc.'))
+    expect(screen.getByText('Loading OLDER…').textContent).toBe('Loading OLDER…')
+    expect(document.title).toBe(symbol)
+    deliver({ ...saved, fetchedAt: new Date().toISOString() })
+    await screen.findByText('chart of OLDER · 0 alerts')
+    expect(document.title).toContain('OLDER 890.12')
+  })
+
+  test('Should show the newer close in the selected row and tab before the first poll identifies the session', async () => {
+    const symbol = way === OVER_HTTP ? 'FIRST' : 'EARLY'
+    const test = await prepare(list('AAPL', symbol))
+    const data = await test.client.getHistory('AAPL')
+    const tradedAt = Date.parse('2026-11-23T18:00:00Z')
+    const bar = { time: '2026-11-23', open: 880, high: 900, low: 870, close: 890.12, volume: 1 }
+    const bars = [{ ...bar, time: '2026-11-20', close: 880 }, bar]
+    const saved = { ...data, info: { ...data.info, symbol }, bars, tradedAt, timezone: undefined, fetchedAt: new Date().toISOString() }
+    sharedHistoryStore.keep(symbol, saved)
+    let send: (ticks: LiveTick[]) => void = () => undefined
+    let respond: (history: History) => void = () => undefined
+    let poll: (quotes: Quote[]) => void = () => undefined
+    const held = new Promise<History>((resolve) => { respond = resolve })
+    const quotes = new Promise<Quote[]>((resolve) => { poll = resolve })
+    test.show({
+      ...test.client,
+      getHistory: (wanted) => wanted === symbol ? held : test.client.getHistory(wanted),
+      getQuotes: () => quotes,
+      openTicks: (_symbols, onTicks) => {
+        send = onTicks
+        return () => undefined
+      },
+    })
+    await screen.findByText('chart of AAPL · 0 alerts')
+    const tick: LiveTick = { symbol, price: 895.34, change: 5.22, changePercent: 0.59, session: 'regular', time: tradedAt - 60_000, volume: null }
+    act(() => send([tick]))
+    const target = row(`${symbol} Inc.`)
+    expect(target.textContent).toContain('895.34')
+    await test.user.click(target)
+    const checkPrice = () => {
+      expect(target.textContent).toContain('890.12—')
+      expect(target.textContent).not.toContain('%')
+      expect(document.title).toBe(`${symbol} 890.12`)
+    }
+    checkPrice()
+    await act(async () => respond({ ...saved, fetchedAt: new Date().toISOString() }))
+    checkPrice()
+    await act(async () => poll([{ symbol, price: 895.34, time: tick.time, change: 1, changePercent: 0.11, timezone: 'America/New_York' }]))
+    expect(target.textContent).toContain('890.12−0.47%')
+    expect(document.title).toBe(`${symbol} 890.12 ▼ −0.47%`)
+    act(() => send([{ ...tick, time: tradedAt + 1, price: 900 }]))
+    expect(target.textContent).toContain('900.00')
+    expect(document.title).toContain(`${symbol} 900.00 ▲`)
+  })
+
+  test('Should show only the selected price until its chart arrives, including a tick during the wait', async () => {
+    const symbol = way === OVER_HTTP ? 'SWITCH' : 'MOVE'
+    const test = await prepare(list('AAPL', symbol))
+    const time = Date.parse('2026-11-23T17:00:00Z')
+    let ticks: (values: LiveTick[]) => void = () => undefined
+    let deliver: (history: History) => void = () => undefined
+    const pending = new Promise<History>((resolve) => {
+      deliver = resolve
+    })
+    test.show({
+      ...test.client,
+      getHistory: (asked) => (asked === symbol ? pending : test.client.getHistory(asked)),
+      getQuotes: async () => [{ symbol, price: 890.12, change: 1, changePercent: 1, time, timezone: 'UTC' }],
+      openTicks: (_symbols, onTicks) => {
+        ticks = onTicks
+        return () => undefined
+      },
+    })
+    await screen.findByText('chart of AAPL · 0 alerts')
+    await waitFor(() => expect(row(`${symbol} Inc.`).textContent).toContain('890.12'))
+    await test.user.click(row(`${symbol} Inc.`))
+    expect(row(`${symbol} Inc.`).getAttribute('aria-current')).toBe('true')
+    expect(screen.queryByText(/chart of/)).toBeNull()
+    expect(screen.getByText(`Loading ${symbol}…`).textContent).toContain('890.12')
+    expect(document.title).toContain(`${symbol} 890.12`)
+    act(() => ticks([{ symbol, price: 895, change: 0, changePercent: 0, session: 'regular', time: time + 1, volume: null }]))
+    expect(document.title).toContain(`${symbol} 895.00`)
+    expect(screen.getByText(`Loading ${symbol}…`).textContent).toContain('895.00')
+    const data = await test.client.getHistory('AAPL')
+    deliver({ ...data, info: { ...data.info, symbol }, tradedAt: time })
+    expect(await screen.findByText(`chart of ${symbol} · 0 alerts`)).toBeTruthy()
+    expect(document.title).toContain(`${symbol} 895.00`)
   })
 
   test('Should keep sorted rows still until the same header is clicked and restore the sort after changing lists', async () => {
@@ -290,6 +411,35 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     })
     return { ...test, chart: () => screen.queryByRole('status', { name: 'extended price' })?.textContent ?? null }
   }
+
+  test('Should step through replay when the next session opens and wait for its bars on exit', async () => {
+    const test = await prepare(list('AAPL'))
+    let send: (ticks: LiveTick[]) => void = () => undefined
+    const data = await test.client.getHistory('AAPL')
+    const bars = ['2026-11-19', '2026-11-20', '2026-11-23'].map((time) => ({ ...data.bars[0], time, close: 3 }))
+    const tradedAt = Date.parse('2026-11-23T21:00:00Z')
+    test.show({
+      ...test.client,
+      getHistory: async () => ({ ...data, bars, tradedAt, timezone: 'America/New_York' }),
+      getQuotes: async () => [],
+      openTicks: (_symbols, onTicks) => {
+        send = onTicks
+        return () => undefined
+      },
+    })
+    await screen.findByText('chart of AAPL · 0 alerts')
+    await test.user.click(screen.getByRole('button', { name: 'Replay' }))
+    await test.user.click(await screen.findByRole('button', { name: 'pick a bar' }))
+    expect(screen.getByTestId('last-bar').textContent).toBe('2026-11-20')
+    act(() => send([{ symbol: 'AAPL', price: 9, time: tradedAt + 86_400_000, session: 'regular', volume: null, change: 6, changePercent: 200 }]))
+    expect(screen.getByTestId('last-bar').textContent).toBe('2026-11-20')
+    expect(screen.queryByTestId('live-price')).toBeNull()
+    await test.user.click(screen.getByRole('button', { name: 'Step forward' }))
+    expect(screen.getByTestId('last-bar').textContent).toBe('2026-11-23')
+    await test.user.click(screen.getByRole('button', { name: 'Exit replay' }))
+    expect(screen.queryByTestId('last-bar')).toBeNull()
+    expect(screen.getByText('Loading AAPL…').textContent).toContain('9.00')
+  }, 15_000)
 
   test('Should keep the extended price off the chart while replaying, and give it back on leaving', async () => {
     const { user, chart } = await extendedChart({})
@@ -971,7 +1121,7 @@ describe.each(CONNECTIONS)('%s', (way, connect) => {
     test.show()
     await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
     await test.user.click(await screen.findByRole('button', { name: 'Retry' }))
-    expect(await screen.findByText(`data from ${name}`)).toBeTruthy()
+    expect(await screen.findByText(`Data from ${name}: Yahoo is not answering`)).toBeTruthy()
     expect(screen.getByText(`chart of ${symbol} · 0 alerts`)).toBeTruthy()
     look()
     expect(await screen.findByText('Yahoo is not answering; using backup data')).toBeTruthy()

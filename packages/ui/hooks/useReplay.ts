@@ -18,9 +18,11 @@ export const useReplay = ({ bars, timeframe, symbol }: ReplayArgs) => {
     latest.current = { bars, timeframe }
   })
 
-  useEffect(() => {
+  const [replaySymbol, setReplaySymbol] = useState(symbol)
+  if (replaySymbol !== symbol) {
+    setReplaySymbol(symbol)
     setReplay(OFF)
-  }, [symbol])
+  }
 
   const start = useCallback(() => setReplay({ status: 'picking' }), [])
 

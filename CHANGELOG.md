@@ -6,6 +6,7 @@ Tu versión sale en la terminal al arrancar con `npm start`, detrás de `doji@`.
 
 ## Sin publicar
 
+- Al cambiar de acción, el gráfico muestra el precio de la acción elegida desde que lo conoce y avisa mientras lo busca.
 - Las velas que abren y cierran al mismo precio se ven en un color neutro. Así, en el gráfico diario de USD/EUR ya no aparecen meses enteros en verde.
 
 ## 0.5.0 (28/12/2026)

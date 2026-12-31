@@ -2116,7 +2116,159 @@ await step('cambia de tema', async () => {
   check((await savedState()).theme === 'light', 'el tema no se guardó')
 })
 
+await step('al cambiar de acción, la leyenda, la vela y el eje esperan el precio correcto o lo muestran en vivo', async () => {
+  const time = Date.parse('2026-11-24T17:00:00Z')
+  const history = (symbol: string, price: number, age = 0): History => ({
+    info: { symbol, name: symbol, exchange: 'NASDAQ' },
+    bars: Array.from({ length: 60 }, (_, i) => ({
+      time: new Date(time - (59 - i) * 86_400_000).toISOString().slice(0, 10),
+      open: price - 2, high: price + 1, low: price - 3, close: price, volume: 1000,
+    })),
+    splits: [],
+    fetchedAt: new Date(Date.now() - age).toISOString(),
+    tradedAt: time - 1000,
+    stale: false,
+  })
+  const quote: Quote = { symbol: 'NVDA', price: 890.12, change: 1, changePercent: 1, time, timezone: 'UTC' }
+  const tick: LiveTick = { ...quote, price: 895.34, time: time + 1000, session: 'regular', volume: null }
+  const state = await savedState()
+  for (const scenario of ['cold', 'live', 'older']) {
+    const live = scenario === 'live'
+    const older = scenario === 'older'
+    const tab = await context.newPage()
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let sendTick = false
+    let releasePoll: () => void = () => undefined
+    const poll = new Promise<void>((resolve) => {
+      releasePoll = resolve
+    })
+    try {
+      await tab.route('**/api/state', (route) => route.fulfill({ json: { ...state, symbol: 'AAPL' } }))
+      const previous = { ...tick, time: time - 2000 }
+      await tab.route('**/api/quotes?*', async (route) => {
+        if (older) {
+          await poll
+          return route.fulfill({ json: [{ ...quote, price: previous.price, time: previous.time }] })
+        }
+        return route.fulfill({ json: live ? [quote] : [] })
+      })
+      await tab.route(STREAM_ROUTE, (route) => {
+        const trades = older ? [previous] : sendTick ? [tick] : []
+        const body = trades.length ? `data: ${JSON.stringify(trades)}\n\n` : 'retry: 500\n\n'
+        return route.fulfill({ contentType: 'text/event-stream', body })
+      })
+      await tab.route('**/api/history?*', async (route) => {
+        const query = new URL(route.request().url()).searchParams
+        if (query.get('symbol') !== 'NVDA') return route.fulfill({ json: history('AAPL', 123.45) })
+        if (query.has('cached')) {
+          if (older) return route.fulfill({ json: history('NVDA', 890.12) })
+          const old = history('NVDA', 890.12, 60_000)
+          Object.assign(old.bars.at(-1)!, { close: 840.12, low: 840.12 })
+          return route.fulfill({ json: old })
+        }
+        await held
+        const fresh = history('NVDA', 890.12)
+        fresh.bars.at(-1)!.low = 840.12
+        await route.fulfill({ json: fresh })
+      })
+      // Sample only the last candles and the right scale. The legend at the
+      // left can still resize as the fonts and corporate events come in.
+      const canvas = (selected: string) => tab.waitForFunction((name) => {
+        if (document.querySelector<HTMLButtonElement>('aside button[aria-current="true"][title]')?.title !== name) return null
+        const nodes = document.querySelectorAll<HTMLCanvasElement>('.tv-lightweight-charts tr:first-child canvas')
+        const pane = nodes[0]
+        const axis = nodes[2]
+        if (!pane || !axis || pane.width <= 300 || !axis.width) return null
+        const pixels = axis.getContext('2d')?.getImageData(0, 0, axis.width, axis.height).data
+        if (!pixels?.some((channel, i) => i % 4 === 3 && channel !== 0)) return null
+        const end = document.createElement('canvas')
+        end.width = Math.ceil(pane.width / 3)
+        end.height = pane.height
+        end.getContext('2d')?.drawImage(pane, end.width - pane.width, 0)
+        return { pane: end.toDataURL(), axis: axis.toDataURL() }
+      }, selected).then((frame) => frame.jsonValue())
+      const close = async (value: string) => {
+        const legend = await tab.locator('[data-legend-row]').first().textContent()
+        check(!!legend && legend.includes('NVDA · 1D') && legend.includes(`C${value}`), `leyenda inesperada: ${legend}`)
+        check((await tab.title()).startsWith(`NVDA ${value}`), 'el título no siguió al cierre')
+      }
+      const cached = tab.waitForResponse(/history\?symbol=NVDA&cached=1/)
+      await tab.goto(url)
+      await cached
+      await tab.getByText('AAPL · 1D · NASDAQ').waitFor()
+      await tab.mouse.move(700, 10)
+      const before = await canvas('Apple Inc.')
+      if (!before) throw new Error('faltó el primer gráfico de AAPL')
+      const target = tab.getByTitle('NVIDIA Corporation')
+      if (live) await target.getByText('890.12').waitFor()
+      if (older) await target.getByText('895.34').waitFor()
+      const request = tab.waitForRequest(/history\?symbol=NVDA$/)
+      const first = tab.waitForFunction(() => {
+        const row = document.querySelector('button[title="NVIDIA Corporation"][aria-current="true"]')
+        if (!row) return null
+        const legend = document.querySelector('[data-legend-row]')?.textContent ?? ''
+        return { title: document.title, legend, row: row.textContent, canvases: document.querySelectorAll('.tv-lightweight-charts canvas').length }
+      })
+      const firstPaint = live ? canvas('NVIDIA Corporation') : null
+      await target.click()
+      const frame = await (await first).jsonValue()
+      if (!frame) throw new Error('faltó el primer cuadro de NVDA')
+      check(frame.title.startsWith('NVDA') && !frame.legend.includes('AAPL') && !frame.legend.includes('C840.12'), 'primer cuadro con datos anteriores')
+      if (older) {
+        check(frame.title === 'NVDA 890.12' && frame.legend.includes('C890.12'), 'el primer cuadro volvió al tick anterior a la vela')
+        check(!!frame.row?.includes('890.12—') && !frame.row.includes('%'), `fila sin sesión en el primer cuadro: ${frame.row}`)
+      } else if (live) {
+        check(frame.title.startsWith('NVDA 890.12'), 'faltó el precio vigente en el primer título')
+        check(frame.legend.includes('NVDA · 1D') && frame.legend.includes('C890.12'), 'faltó el cierre en el primer cuadro')
+      } else {
+        check(frame.canvases === 0 && frame.title === 'NVDA', 'quedó el gráfico anterior al seleccionar NVDA')
+      }
+      await request
+      const painted = await firstPaint
+      await tab.waitForTimeout(500)
+      if (live || older) {
+        await close('890.12')
+        if (live) check(!!painted && painted.pane !== before.pane && painted.axis !== before.axis, 'quedó la vela o el eje de AAPL')
+      } else {
+        check((await tab.title()) === 'NVDA' && (await tab.locator('.tv-lightweight-charts canvas').count()) === 0, 'quedó el precio anterior durante la carga')
+        await tab.getByText('Loading NVDA…').waitFor()
+      }
+      release()
+      await tab.getByText('NVDA · 1D · NASDAQ').waitFor()
+      await tab.waitForTimeout(300)
+      await close('890.12')
+      if (older) {
+        check(await target.textContent() === frame.row && await tab.title() === 'NVDA 890.12', 'el histórico recuperó el tick anterior')
+        releasePoll()
+        await tab.waitForFunction(() => document.title.startsWith('NVDA 890.12 ') && document.title.includes('%'))
+        await close('890.12')
+      }
+      if (live) {
+        const after = await canvas('NVIDIA Corporation')
+        check(!!after && after.pane === painted?.pane && after.axis === painted.axis, 'la primera vela o el primer eje no eran los de NVDA')
+        sendTick = true
+        await tab.waitForFunction(() => document.title.startsWith('NVDA 895.34'))
+        await close('895.34')
+      }
+    } finally {
+      release()
+      releasePoll()
+      await tab.close()
+    }
+  }
+})
+
 await step('cambiar a una acción de la lista no espera a la fuente', async () => {
+  const cached = /\/api\/history\?symbol=NVDA&cached=1$/
+  const history = (await (await fetch(`${url}/api/history?symbol=NVDA`)).json()) as History
+  await page.route(cached, (route) => route.fulfill({ json: { ...history, fetchedAt: new Date().toISOString(), stale: false } }))
+  const prefetched = page.waitForResponse(cached)
+  await page.reload()
+  await prefetched
+  await waitForChart()
   const fresh = /\/api\/history\?symbol=NVDA$/
   let held = 0
   await page.route(fresh, async (route) => {

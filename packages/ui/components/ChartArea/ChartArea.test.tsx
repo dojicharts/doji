@@ -43,6 +43,7 @@ type Props = {
   errorCode?: string | null
   tool?: Tool
   extended?: ExtendedQuote
+  loadingPrice?: number
 }
 
 const setup = (initial: Props = {}) => {
@@ -66,6 +67,7 @@ const setup = (initial: Props = {}) => {
         onToolDone={() => undefined}
         onRetry={onRetry}
         extended={props.extended}
+        loadingPrice={props.loadingPrice}
       />
     </ThemeProvider>
   )
@@ -75,7 +77,7 @@ const setup = (initial: Props = {}) => {
 
 test('Should say it is loading when there is nothing to show yet', () => {
   setup({ status: 'loading', history: null })
-  expect(screen.getByText('Loading…')).toBeTruthy()
+  expect(screen.getByText('Loading AAPL…')).toBeTruthy()
 })
 
 test('Should say when a symbol has no data', () => {
@@ -102,10 +104,10 @@ test('Should show the chart with its lines and tool once there is data', () => {
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-test('Should keep the previous chart on screen, without its lines or tools, while the next symbol loads', () => {
+test('Should remove the previous chart as soon as the next symbol is selected', () => {
   const { update } = setup()
   update({ symbol: 'MSFT', status: 'loading', history: null })
-  expect(screen.getByText('gráfico de AAPL · 0 líneas · cursor')).toBeTruthy()
+  expect(screen.queryByText(/gráfico de/)).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('Loading MSFT…')
 })
 
@@ -114,7 +116,7 @@ test('Should hand the chart its extended price, but not over the previous one wh
   const { update } = setup({ extended })
   expect(screen.getByText('fuera de horario a 231.1')).toBeTruthy()
   update({ symbol: 'MSFT', status: 'loading', history: null, extended })
-  expect(screen.getByText(/gráfico de AAPL/)).toBeTruthy()
+  expect(screen.queryByText(/gráfico de AAPL/)).toBeNull()
   expect(screen.queryByText(/fuera de horario/)).toBeNull()
 })
 
@@ -131,5 +133,16 @@ test('Should drop the previous chart when the next symbol fails', () => {
   update({ symbol: 'NOEXISTE', status: 'loading', history: null })
   update({ symbol: 'NOEXISTE', status: 'error', history: null, errorCode: 'not_found' })
   expect(screen.getByText('No data for NOEXISTE')).toBeTruthy()
+  expect(screen.queryByText(/gráfico de/)).toBeNull()
+})
+
+test('Should show only the selected price during loading and replace the canvas on a direct switch', () => {
+  const { update } = setup()
+  const previous = screen.getByText(/gráfico de AAPL/)
+  update({ symbol: 'MSFT', history: historyOf('MSFT') })
+  expect(previous.isConnected).toBe(false)
+  expect(screen.getByText(/gráfico de MSFT/)).toBeTruthy()
+  update({ symbol: 'NVDA', status: 'loading', history: null, loadingPrice: 890.12 })
+  expect(screen.getByRole('status').textContent).toContain('890.12')
   expect(screen.queryByText(/gráfico de/)).toBeNull()
 })

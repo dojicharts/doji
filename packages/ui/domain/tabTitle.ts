@@ -12,10 +12,11 @@ const arrowFor = (percent: number): string => {
 const titleOf = (symbol: string, price: number, percent: number): string =>
   `${displaySymbol(symbol)} ${formatPrice(price, symbol)} ${arrowFor(percent)}${formatPercent(percent)}`
 
-export const tabTitle = (symbol: string, quote: Quote | null, bars: Bar[]): string => {
+export const tabTitle = (symbol: string, quote: Quote | null, bars: Bar[], priceOnly?: number): string => {
+  const shown = displaySymbol(symbol)
+  if (priceOnly !== undefined) return `${shown} ${formatPrice(priceOnly, symbol)}`
   const last = bars.at(-1)
   const previous = bars.at(-2)
-  const shown = displaySymbol(symbol)
   if (quote) return titleOf(symbol, quote.price, quote.changePercent)
   if (!last) return shown
   if (!previous || previous.close === 0) return `${shown} ${formatPrice(last.close, symbol)}`

@@ -182,18 +182,6 @@ export const LegendPopoverHeader = styled.div`
   font-weight: 600;
 `
 
-export const Notice = styled.div`
-  position: absolute;
-  top: 8px;
-  right: 72px;
-  z-index: 3;
-  padding: ${SPACE.xs}px ${SPACE.sm}px;
-  border-radius: ${RADIUS.sm}px;
-  background: ${(props) => props.theme.ui.popup};
-  border: 1px solid ${(props) => props.theme.ui.border};
-  color: ${(props) => props.theme.ui.textMuted};
-`
-
 export const AutoFit = styled.button`
   position: absolute;
   right: 6px;

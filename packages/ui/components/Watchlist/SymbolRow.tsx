@@ -15,6 +15,7 @@ type SymbolRowProps = {
   item: SymbolInfo
   quote: Quote | undefined
   active: boolean
+  priceOnly?: number
   earningsIn?: number
   columns?: WatchColumn[]
   metrics?: SymbolMetrics
@@ -44,6 +45,7 @@ export const SymbolRow = ({
   item,
   quote,
   active,
+  priceOnly,
   earningsIn,
   columns = NO_COLUMNS,
   metrics,
@@ -58,7 +60,9 @@ export const SymbolRow = ({
   const t = useT()
   const extended = quote?.extended ?? null
   const extra = columns.length
-  const changeColor = quote ? (quote.change < 0 ? theme.ui.down : theme.ui.up) : undefined
+  const price = priceOnly ?? quote?.price
+  const regular = priceOnly === undefined ? quote : undefined
+  const changeColor = regular ? (regular.change < 0 ? theme.ui.down : theme.ui.up) : undefined
 
   return (
     <>
@@ -81,9 +85,9 @@ export const SymbolRow = ({
           )}
         </Styles.Symbol>
         <Styles.Number $wideOnly $extra={extra}>
-          {quote ? <LastPrice price={quote.price} symbol={item.symbol} /> : MISSING}
+          {price !== undefined ? <LastPrice price={price} symbol={item.symbol} /> : MISSING}
         </Styles.Number>
-        <Styles.Number $color={changeColor}>{quote ? formatPercent(quote.changePercent) : MISSING}</Styles.Number>
+        <Styles.Number $color={changeColor}>{regular ? formatPercent(regular.changePercent) : MISSING}</Styles.Number>
         {extended ? (
           <Styles.Number
             $widestOnly
